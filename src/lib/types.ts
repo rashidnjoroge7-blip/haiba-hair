@@ -1,0 +1,125 @@
+import { Timestamp } from 'firebase/firestore';
+
+export type PaymentStatus = 'PENDING' | 'COMPLETED' | 'FAILED' | 'REVERSED';
+
+export type FulfillmentStatus =
+  | 'Processing'
+  | 'Packed'
+  | 'Dispatched'
+  | 'Delivered'
+  | 'Cancelled';
+
+export interface Product {
+  id: string;
+  title: string;
+  slug: string;
+  sku: string;
+  category: string;
+  tags: string[];
+  priceKes: number;
+  compareAtKes: number;
+  stock: number;
+  lowStockThreshold: number;
+  published: boolean;
+  featured: boolean;
+  archived: boolean;
+  description: string;
+  details: string;
+  imageUrl: string;
+  pinnedRelatedIds: string[];
+  visualKey: string;
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
+export interface OrderLineItem {
+  productId: string;
+  title: string;
+  sku: string;
+  slug: string;
+  imageUrl: string;
+  visualKey: string;
+  quantity: number;
+  unitPriceKes: number;
+  lineTotalKes: number;
+}
+
+export interface Order {
+  merchantReference: string;
+  orderTrackingId: string;
+  customerUid: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  deliveryZoneId: string;
+  deliveryZoneName: string;
+  deliveryAddress: string;
+  deliveryFeeKes: number;
+  subtotalKes: number;
+  totalKes: number;
+  items: OrderLineItem[];
+  paymentStatus: PaymentStatus;
+  paymentMethod: string;
+  pesapalDescription: string;
+  fulfillmentStatus: FulfillmentStatus;
+  notes: string;
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
+export interface DeliveryZone {
+  id: string;
+  name: string;
+  eta: string;
+  feeKes: number;
+  enabled: boolean;
+}
+
+export interface StorefrontSettings {
+  announcementText: string;
+  announcementEnabled: boolean;
+  whatsappPhone: string;
+  supportPhone: string;
+  storeLocation: string;
+  maintenanceMode: boolean;
+  deliveryZones: DeliveryZone[];
+  updatedAt?: Timestamp | string;
+}
+
+export interface CartItem {
+  cartKey: string;
+  product: Product;
+  quantity: number;
+  variantLabel?: string;
+  unitPriceKes?: number;
+  sku?: string;
+}
+
+export interface PesapalConfigStatus {
+  mode: 'SANDBOX' | 'LIVE';
+  credentialsConfigured: boolean;
+  ipnConfigured: boolean;
+  ipnUrl: string;
+  callbackUrl: string;
+}
+
+export interface PesapalStatusResult {
+  orderTrackingId: string;
+  merchantReference: string;
+  paymentStatus: PaymentStatus;
+  paymentMethod: string;
+  description: string;
+  amount: number;
+  currency: string;
+  confirmationCode?: string;
+}
+
+export interface PesapalIpnEntry {
+  ipn_id: string;
+  url: string;
+  ipn_status_description: string;
+  ipn_notification_type?: string;
+  created_date: string;
+  warning?: string;
+  note?: string;
+}

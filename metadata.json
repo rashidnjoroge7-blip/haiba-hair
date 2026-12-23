@@ -1,0 +1,6 @@
+{
+  "name": "Pwani House",
+  "description": "Mombasa coastal living e-commerce storefront and admin portal with M-Pesa and card checkout powered by Pesapal API 3.0.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

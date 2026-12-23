@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Luxury Obsidian & Brushed Champagne Gold Palette */
+  --color-obsidian-950: #09090b;
+  --color-obsidian-900: #111114;
+  --color-obsidian-800: #19191d;
+  --color-obsidian-700: #27272c;
+
+  --color-gold-100: #f7eed6;
+  --color-gold-200: #ecdaa8;
+  --color-gold-300: #e0c376;
+  --color-gold-400: #d5b259;
+  --color-gold-500: #c8a24a;
+  --color-gold-600: #ad8835;
+  --color-gold-700: #8a6a26;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: #09090b;
+    color: #ffffff;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

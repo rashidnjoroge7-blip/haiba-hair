@@ -1,0 +1,144 @@
+export const KENYAN_PHONE_REGEX = /^(?:\+254|254|0)[17][0-9]{8}$/;
+
+export const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const SKU_REGEX = /^[A-Z0-9\-_]+$/;
+
+export function formatKes(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  return `KES ${safe.toLocaleString('en-KE')}`;
+}
+
+export function normalizeKenyanPhone(raw: string): string {
+  return raw.replace(/[\s\-()]/g, '').trim();
+}
+
+export function isValidKenyanPhone(raw: string): boolean {
+  return KENYAN_PHONE_REGEX.test(normalizeKenyanPhone(raw));
+}
+
+export function slugify(input: string): string {
+  return input
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+export function isSafeHttpOrAssetUrl(url: string): boolean {
+  if (!url) return true;
+  if (url.startsWith('/src/assets/images/')) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function formatDateTime(value: unknown): string {
+  if (!value) return '—';
+  if (typeof value === 'object' && value !== null && 'toDate' in value) {
+    const d = (value as { toDate: () => Date }).toDate();
+    return d.toLocaleString('en-KE', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+  const d = new Date(String(value));
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-KE', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function getWhatsAppHref(phone: string, message?: string): string {
+  const digits = phone.replace(/[^\d]/g, '');
+  const normalized = digits.startsWith('0') ? `254${digits.slice(1)}` : digits;
+  const query = message ? `?text=${encodeURIComponent(message)}` : '';
+  return `https://wa.me/${normalized}${query}`;
+}
+
+export interface WhatsAppOrderItem {
+  title: string;
+  sku?: string;
+  quantity: number;
+  unitPriceKes: number;
+}
+
+export interface WhatsAppOrderPayload {
+  items: WhatsAppOrderItem[];
+  deliveryZoneName?: string;
+  deliveryFeeKes?: number;
+  deliveryAddress?: string;
+  customerName?: string;
+  customerPhone?: string;
+}
+
+export function buildWhatsAppOrderMessage({
+  items,
+  deliveryZoneName,
+  deliveryFeeKes = 0,
+  deliveryAddress,
+  customerName,
+  customerPhone,
+}: WhatsAppOrderPayload): string {
+  const subtotal = items.reduce((sum, item) => sum + item.unitPriceKes * item.quantity, 0);
+  const total = subtotal + Math.max(0, deliveryFeeKes);
+
+  const lines: string[] = [
+    'Hello HaibaHair, I would like to place an order:',
+    '',
+    '*Items*',
+  ];
+
+  for (const item of items) {
+    const lineTotal = item.unitPriceKes * item.quantity;
+    const skuPart = item.sku ? ` (${item.sku})` : '';
+    lines.push(
+      `• ${item.quantity}x ${item.title}${skuPart} — ${formatKes(item.unitPriceKes)} each = ${formatKes(lineTotal)}`,
+    );
+  }
+
+  lines.push('');
+  lines.push(`Subtotal: ${formatKes(subtotal)}`);
+
+  if (deliveryZoneName) {
+    lines.push(`Delivery (${deliveryZoneName}): ${formatKes(deliveryFeeKes)}`);
+  }
+
+  lines.push(`*Total: ${formatKes(total)}*`);
+  lines.push('');
+  lines.push('*Delivery Details*');
+
+  if (customerName?.trim()) {
+    lines.push(`Name: ${customerName.trim()}`);
+  }
+  if (customerPhone?.trim()) {
+    lines.push(`Phone: ${customerPhone.trim()}`);
+  }
+  lines.push(
+    `Address: ${deliveryAddress?.trim() || 'To be confirmed in chat'}`,
+  );
+
+  return lines.join('\n');
+}
+
+export function getStockLabel(stock: number, threshold: number): {
+  label: 'In Stock' | 'Low Stock' | 'Out of Stock';
+  tone: 'success' | 'warning' | 'danger';
+} {
+  if (stock <= 0) {
+    return { label: 'Out of Stock', tone: 'danger' };
+  }
+  if (stock <= threshold) {
+    return { label: 'Low Stock', tone: 'warning' };
+  }
+  return { label: 'In Stock', tone: 'success' };
+}

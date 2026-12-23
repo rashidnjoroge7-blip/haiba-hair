@@ -1,0 +1,118 @@
+export type ProductStatus = 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+
+export type InventoryAdjustmentType = 'RESTOCK' | 'SALE' | 'CORRECTION' | 'RETURN';
+
+export interface Product {
+  id: string;
+  title: string;
+  slug: string;
+  sku: string;
+  category: string;
+  tags: string[];
+  /** Price in Kenyan Shillings (KES) */
+  price: number;
+  /** Optional compare-at / sale anchor price in KES (0 when unset) */
+  compareAtPrice: number;
+  stock: number;
+  lowStockThreshold: number;
+  status: ProductStatus;
+  featured: boolean;
+  shortDescription: string;
+  description: string;
+  details: string;
+  /** Ordered image list: images[0] is the primary thumbnail */
+  images: string[];
+  /** Explicitly pinned related product IDs (max 4) */
+  relatedProductIds: string[];
+  visualKey: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Category {
+  slug: string;
+  name: string;
+  productCount: number;
+  inStockCount: number;
+}
+
+export interface InventoryLogEntry {
+  id: string;
+  timestamp: string;
+  productId: string;
+  productTitle: string;
+  sku: string;
+  previousStock: number;
+  delta: number;
+  newStock: number;
+  adjustmentType: InventoryAdjustmentType;
+  reason: string;
+  adminUser: string;
+}
+
+export interface StockAdjustmentPayload {
+  productId: string;
+  adjustmentType: InventoryAdjustmentType;
+  /** Positive integer quantity to apply according to adjustmentType, or signed delta for CORRECTION */
+  quantityDelta: number;
+  reason: string;
+}
+
+export interface PaginatedProductsResponse {
+  products: Product[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  revalidatedAt: string;
+}
+
+export interface ProductDetailResponse {
+  product: Product;
+  relatedProducts: Product[];
+  revalidatedAt: string;
+}
+
+export interface ProductUpsertPayload {
+  title: string;
+  slug?: string;
+  sku: string;
+  category: string;
+  tags?: string[];
+  price: number;
+  compareAtPrice?: number;
+  stock?: number;
+  lowStockThreshold?: number;
+  status?: ProductStatus;
+  featured?: boolean;
+  shortDescription?: string;
+  description?: string;
+  details?: string;
+  images?: string[];
+  relatedProductIds?: string[];
+  visualKey?: string;
+}
+
+export interface DatabaseStatus {
+  configured: boolean;
+  projectId: string;
+  databaseId: string;
+  collection: 'products';
+  firestoreCount: number;
+  inventoryLogsCount: number;
+  settingsInitialized: boolean;
+  usingFallback: boolean;
+  lastSyncedAt: string;
+  lastError: string;
+}
+
+export interface SeedProductsResult {
+  seededCount: number;
+  updatedCount: number;
+  alreadyExisted: number;
+  totalInFirestore: number;
+  persistedToFirestore: boolean;
+  revalidatedAt: string;
+  error?: string;
+}
+

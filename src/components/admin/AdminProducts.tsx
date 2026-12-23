@@ -1,0 +1,427 @@
+import { useMemo, useState } from 'react';
+import { Archive, Database, Edit3, ExternalLink, Plus, Search, X } from 'lucide-react';
+import { formatKes, getStockLabel } from '../../lib/format';
+import { PRODUCT_CATEGORIES } from '../../lib/seedData';
+import type {
+  DatabaseStatus,
+  Product as CommerceProduct,
+  ProductStatus,
+} from '../../../types/commerce';
+import { ProductMedia } from '../ProductMedia';
+import { StatusBadge } from '../StatusText';
+
+interface AdminProductsProps {
+  products: CommerceProduct[];
+  databaseStatus: DatabaseStatus | null;
+  loading: boolean;
+  onNewProduct: () => void;
+  onEditProduct: (id: string) => void;
+  onViewLive: (slug: string) => void;
+  onUpdateProduct: (
+    id: string,
+    patch: Partial<{ status: ProductStatus; featured: boolean }>,
+  ) => Promise<void>;
+  onArchiveProduct: (id: string) => Promise<void>;
+  onSeedCatalog: () => Promise<void>;
+}
+
+type StatusTab = 'ALL' | 'ACTIVE' | 'DRAFT' | 'ARCHIVED';
+
+export function AdminProducts({
+  products,
+  databaseStatus,
+  loading,
+  onNewProduct,
+  onEditProduct,
+  onViewLive,
+  onUpdateProduct,
+  onArchiveProduct,
+  onSeedCatalog,
+}: AdminProductsProps) {
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('All');
+  const [statusTab, setStatusTab] = useState<StatusTab>('ALL');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [seeding, setSeeding] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<CommerceProduct | null>(null);
+
+  const handleSeed = async () => {
+    setSeeding(true);
+    try {
+      await onSeedCatalog();
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const availableCategories = useMemo(() => {
+    const set = new Set<string>(PRODUCT_CATEGORIES.filter((c) => c !== 'All'));
+    for (const p of products) {
+      if (p.category) set.add(p.category);
+    }
+    return ['All', ...Array.from(set).sort()];
+  }, [products]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((p) => {
+      if (statusTab !== 'ALL' && p.status !== statusTab) return false;
+      if (category !== 'All' && p.category !== category) return false;
+      if (q) {
+        return (
+          p.title.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          p.tags.some((t) => t.toLowerCase().includes(q))
+        );
+      }
+      return true;
+    });
+  }, [products, search, category, statusTab]);
+
+  const runUpdate = async (
+    id: string,
+    patch: Partial<{ status: ProductStatus; featured: boolean }>,
+  ) => {
+    setBusyId(id);
+    try {
+      await onUpdateProduct(id, patch);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const confirmArchive = async () => {
+    if (!archiveTarget) return;
+    setBusyId(archiveTarget.id);
+    try {
+      await onArchiveProduct(archiveTarget.id);
+      setArchiveTarget(null);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
+            Products Catalog
+          </h1>
+          <p className="text-sm text-zinc-400 mt-1">
+            Create, edit, publish, and organize HaibaHair units synced live to the storefront API.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onNewProduct}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>New Product</span>
+        </button>
+      </div>
+
+      {!loading && databaseStatus && (databaseStatus.usingFallback || databaseStatus.firestoreCount === 0) && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 rounded-xl bg-gold-500/10 border border-gold-500/35">
+          <div className="flex items-start gap-3">
+            <Database className="w-4 h-4 text-gold-300 shrink-0 mt-0.5" />
+            <div className="text-xs text-zinc-200">
+              <span className="font-semibold text-gold-300">Firestore products collection is empty.</span>{' '}
+              Showing starter preview items until you seed them into your live database.
+              {databaseStatus.lastError && (
+                <p className="text-rose-300 mt-1 break-words">{databaseStatus.lastError}</p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={seeding}
+            onClick={handleSeed}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>{seeding ? 'Seeding...' : 'Seed Products to Database'}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Filters Toolbar */}
+      <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
+        <div className="flex flex-col sm:flex-row gap-3 flex-1">
+          <div className="relative flex-1 max-w-xs">
+            <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search title, SKU, or tag..."
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-950 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+            />
+          </div>
+
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="px-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-950 text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+          >
+            {availableCategories.map((c) => (
+              <option key={c} value={c}>
+                {c === 'All' ? 'All Categories' : c}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-center gap-1 p-1 bg-obsidian-950 border border-zinc-800 rounded-lg overflow-x-auto">
+          {(
+            [
+              { id: 'ALL', label: `All (${products.length})` },
+              { id: 'ACTIVE', label: `Active (${products.filter((p) => p.status === 'ACTIVE').length})` },
+              { id: 'DRAFT', label: `Draft (${products.filter((p) => p.status === 'DRAFT').length})` },
+              { id: 'ARCHIVED', label: `Archived (${products.filter((p) => p.status === 'ARCHIVED').length})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStatusTab(tab.id)}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                statusTab === tab.id
+                  ? 'bg-gold-500 text-obsidian-950 font-semibold'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="bg-obsidian-900 border border-zinc-800 rounded-xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-400">
+                <th className="py-3 px-4">Product</th>
+                <th className="py-3 px-4">Category</th>
+                <th className="py-3 px-4">Price</th>
+                <th className="py-3 px-4">Stock</th>
+                <th className="py-3 px-4 text-center">Featured</th>
+                <th className="py-3 px-4 text-center">Status</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-800/80 text-xs">
+              {loading ? (
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <tr key={idx} className="animate-pulse">
+                    <td className="py-4 px-4" colSpan={7}>
+                      <div className="h-8 bg-zinc-800/60 rounded" />
+                    </td>
+                  </tr>
+                ))
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-sm text-zinc-400">
+                    No products match your current filter.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((product) => {
+                  const stockInfo = getStockLabel(product.stock, product.lowStockThreshold);
+                  const busy = busyId === product.id;
+
+                  return (
+                    <tr key={product.id} className="hover:bg-zinc-800/35">
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-12 h-9 rounded-md overflow-hidden bg-obsidian-950 border border-zinc-800 shrink-0">
+                            <ProductMedia
+                              src={product.images?.[0] || ''}
+                              alt={product.title}
+                              visualKey={product.visualKey}
+                              category={product.category}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-medium text-white truncate max-w-[230px]">
+                              {product.title}
+                            </p>
+                            <p className="text-[11px] font-mono text-zinc-500">{product.sku}</p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-4 text-zinc-300 whitespace-nowrap">
+                        {product.category}
+                      </td>
+
+                      <td className="py-3 px-4 font-mono tabular-nums whitespace-nowrap">
+                        <div className="text-gold-300 font-medium">{formatKes(product.price)}</div>
+                        {product.compareAtPrice > product.price && (
+                          <div className="text-[11px] text-zinc-500 line-through">
+                            {formatKes(product.compareAtPrice)}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="flex flex-col items-start gap-1">
+                          <StatusBadge
+                            label={
+                              stockInfo.label === 'Low Stock'
+                                ? `Low (${product.stock})`
+                                : stockInfo.label === 'Out of Stock'
+                                ? 'Out of Stock'
+                                : `In Stock (${product.stock})`
+                            }
+                            tone={stockInfo.tone}
+                          />
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-4 text-center">
+                        <button
+                          type="button"
+                          disabled={busy || product.status === 'ARCHIVED'}
+                          onClick={() => runUpdate(product.id, { featured: !product.featured })}
+                          aria-label={`Toggle featured for ${product.title}`}
+                          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors disabled:opacity-40 cursor-pointer ${
+                            product.featured ? 'bg-white' : 'bg-zinc-700'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-obsidian-950 transition-transform ${
+                              product.featured ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                            }`}
+                          />
+                        </button>
+                      </td>
+
+                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                        {product.status === 'ARCHIVED' ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => runUpdate(product.id, { status: 'DRAFT' })}
+                            className="px-2.5 py-1 rounded border border-zinc-700 text-[11px] font-medium text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                          >
+                            Restore Draft
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              runUpdate(product.id, {
+                                status: product.status === 'ACTIVE' ? 'DRAFT' : 'ACTIVE',
+                              })
+                            }
+                            className="cursor-pointer"
+                          >
+                            <StatusBadge
+                              label={product.status === 'ACTIVE' ? 'Active' : 'Draft'}
+                              tone={product.status === 'ACTIVE' ? 'success' : 'neutral'}
+                            />
+                          </button>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onEditProduct(product.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-zinc-700 text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+
+                          {product.status === 'ACTIVE' && (
+                            <button
+                              type="button"
+                              onClick={() => onViewLive(product.slug)}
+                              title="View live product page"
+                              aria-label={`View live ${product.title}`}
+                              className="p-1.5 rounded-md border border-zinc-700 text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {product.status !== 'ARCHIVED' && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setArchiveTarget(product)}
+                              title="Archive product"
+                              aria-label={`Archive ${product.title}`}
+                              className="p-1.5 rounded-md border border-zinc-700 text-zinc-400 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer"
+                            >
+                              <Archive className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Soft-Archive Confirmation Modal */}
+      {archiveTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm archive product"
+        >
+          <div className="absolute inset-0 bg-black/75" onClick={() => setArchiveTarget(null)} />
+          <div className="relative z-10 w-full max-w-md bg-obsidian-900 border border-zinc-800 rounded-xl p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-white">Archive Product?</h2>
+                <p className="text-xs text-zinc-400 mt-1">
+                  This hides <span className="text-white font-medium">{archiveTarget.title}</span> from the storefront while preserving historical order records.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setArchiveTarget(null)}
+                aria-label="Close modal"
+                className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setArchiveTarget(null)}
+                className="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-zinc-500 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busyId === archiveTarget.id}
+                onClick={confirmArchive}
+                className="px-4 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-500 disabled:opacity-60 cursor-pointer"
+              >
+                {busyId === archiveTarget.id ? 'Archiving...' : 'Archive Product'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

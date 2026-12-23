@@ -1,0 +1,218 @@
+import { useEffect } from 'react';
+import { Heart, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
+import { formatKes, getStockLabel } from '../lib/format';
+import type { Product } from '../lib/types';
+import { ProductMedia } from './ProductMedia';
+
+interface WishlistDrawerProps {
+  open: boolean;
+  products: Product[];
+  onClose: () => void;
+  onViewProduct: (slug: string) => void;
+  onAddToCart: (product: Product, qty?: number) => void;
+  onAddAllToCart: () => void;
+  onRemove: (productId: string) => void;
+  onClearAll: () => void;
+}
+
+export function WishlistDrawer({
+  open,
+  products,
+  onClose,
+  onViewProduct,
+  onAddToCart,
+  onAddAllToCart,
+  onRemove,
+  onClearAll,
+}: WishlistDrawerProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const inStockCount = products.filter((p) => p.stock > 0).length;
+  const totalValueKes = products.reduce((sum, p) => sum + p.priceKes, 0);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Saved wishlist"
+    >
+      <div
+        className="absolute inset-0 bg-black/70 backdrop-blur-[2px]"
+        onClick={onClose}
+      />
+      <aside className="relative z-10 w-full max-w-md bg-obsidian-950 h-full flex flex-col border-l border-zinc-800 shadow-2xl">
+        <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+          <div>
+            <h2 className="font-display text-lg text-white">Saved Favorites</h2>
+            <p className="text-xs text-zinc-400">
+              {products.length} {products.length === 1 ? 'piece' : 'pieces'} saved on this device
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close wishlist"
+            className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 py-4 divide-y divide-zinc-800/80">
+          {products.length === 0 ? (
+            <div className="py-20 text-center flex flex-col items-center">
+              <div className="w-12 h-12 rounded-full bg-obsidian-900 border border-zinc-800 flex items-center justify-center text-gold-400 mb-4">
+                <Heart className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-medium text-white mb-1">No favorites saved yet</p>
+              <p className="text-xs text-zinc-400 mb-6 max-w-xs leading-relaxed">
+                Tap the heart icon on any wig, bundle, or closure to keep a curated shortlist here.
+              </p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-white hover:border-gold-500 hover:text-gold-300 transition-colors cursor-pointer"
+              >
+                Explore Collection
+              </button>
+            </div>
+          ) : (
+            products.map((product) => {
+              const stockInfo = getStockLabel(product.stock, product.lowStockThreshold);
+              const outOfStock = product.stock <= 0;
+
+              return (
+                <div key={product.id} className="py-4 flex gap-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onViewProduct(product.slug);
+                    }}
+                    className="w-20 h-20 rounded-lg overflow-hidden bg-obsidian-900 border border-zinc-800 hover:border-gold-500/50 shrink-0 cursor-pointer"
+                    aria-label={`View ${product.title}`}
+                  >
+                    <ProductMedia
+                      src={product.imageUrl}
+                      alt={product.title}
+                      visualKey={product.visualKey}
+                      category={product.category}
+                    />
+                  </button>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onViewProduct(product.slug);
+                        }}
+                        className="text-left text-sm font-medium text-white hover:text-gold-300 transition-colors truncate cursor-pointer"
+                      >
+                        {product.title}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRemove(product.id)}
+                        aria-label={`Remove ${product.title} from wishlist`}
+                        className="text-zinc-500 hover:text-rose-400 transition-colors p-0.5 shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      {product.category} ·{' '}
+                      <span
+                        className={
+                          outOfStock
+                            ? 'text-rose-400'
+                            : stockInfo.label === 'Low Stock'
+                            ? 'text-gold-300'
+                            : 'text-zinc-400'
+                        }
+                      >
+                        {stockInfo.label}
+                      </span>
+                    </p>
+
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-sm font-mono tabular-nums font-medium text-gold-300">
+                          {formatKes(product.priceKes)}
+                        </span>
+                        {product.compareAtKes > product.priceKes && (
+                          <span className="text-[11px] font-mono tabular-nums text-zinc-500 line-through">
+                            {formatKes(product.compareAtKes)}
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={outOfStock}
+                        onClick={() => onAddToCart(product, 1)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                          outOfStock
+                            ? 'bg-zinc-900 text-zinc-600 border border-zinc-800 cursor-not-allowed'
+                            : 'bg-white text-obsidian-950 hover:bg-gold-500 cursor-pointer'
+                        }`}
+                      >
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                        <span>{outOfStock ? 'Sold Out' : 'Add'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {products.length > 0 && (
+          <div className="px-6 py-5 border-t border-zinc-800 bg-obsidian-900 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-zinc-400">Saved Value</span>
+              <span className="text-base font-mono tabular-nums font-semibold text-gold-300">
+                {formatKes(totalValueKes)}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              disabled={inStockCount === 0}
+              onClick={onAddAllToCart}
+              className="w-full py-3 rounded-lg bg-gold-500 text-obsidian-950 text-sm font-semibold hover:bg-gold-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <ShoppingBag className="w-4 h-4 shrink-0" />
+              <span>
+                {inStockCount === 0
+                  ? 'All Saved Pieces Sold Out'
+                  : `Add ${inStockCount} In-Stock ${inStockCount === 1 ? 'Piece' : 'Pieces'} to Bag`}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClearAll}
+              className="w-full py-1.5 text-xs font-medium text-zinc-400 hover:text-rose-300 transition-colors cursor-pointer"
+            >
+              Clear Wishlist
+            </button>
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}

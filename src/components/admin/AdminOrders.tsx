@@ -1,0 +1,372 @@
+import { useMemo, useState } from 'react';
+import { MessageCircle, Phone, RefreshCw, Search, X } from 'lucide-react';
+import { formatDateTime, formatKes, getWhatsAppHref } from '../../lib/format';
+import type {
+  FulfillmentStatus,
+  Order,
+  PaymentStatus,
+  PesapalStatusResult,
+} from '../../lib/types';
+import { StatusBadge, getFulfillmentTone, getPaymentTone } from '../StatusText';
+
+interface AdminOrdersProps {
+  orders: Order[];
+  onUpdateFulfillment: (
+    merchantReference: string,
+    status: FulfillmentStatus,
+    notes: string,
+  ) => Promise<void>;
+  onUpdatePayment: (
+    merchantReference: string,
+    payment: {
+      orderTrackingId: string;
+      paymentStatus: PaymentStatus;
+      paymentMethod: string;
+      pesapalDescription: string;
+    },
+  ) => Promise<void>;
+}
+
+const PAYMENT_FILTERS: Array<'ALL' | PaymentStatus> = ['ALL', 'PENDING', 'COMPLETED', 'FAILED', 'REVERSED'];
+const FULFILLMENT_STATES: FulfillmentStatus[] = ['Processing', 'Packed', 'Dispatched', 'Delivered', 'Cancelled'];
+
+export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment }: AdminOrdersProps) {
+  const [search, setSearch] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState<'ALL' | PaymentStatus>('ALL');
+  const [fulfillmentFilter, setFulfillmentFilter] = useState<'ALL' | FulfillmentStatus>('ALL');
+  const [activeOrderRef, setActiveOrderRef] = useState<string | null>(null);
+  const [notesDraft, setNotesDraft] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [verifyFeedback, setVerifyFeedback] = useState('');
+  const [savingFulfillment, setSavingFulfillment] = useState(false);
+
+  const activeOrder = orders.find((o) => o.merchantReference === activeOrderRef) || null;
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (paymentFilter !== 'ALL' && o.paymentStatus !== paymentFilter) return false;
+      if (fulfillmentFilter !== 'ALL' && o.fulfillmentStatus !== fulfillmentFilter) return false;
+      if (q) {
+        return (
+          o.merchantReference.toLowerCase().includes(q) ||
+          o.customerName.toLowerCase().includes(q) ||
+          o.customerPhone.toLowerCase().includes(q) ||
+          o.customerEmail.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [orders, search, paymentFilter, fulfillmentFilter]);
+
+  const openOrder = (order: Order) => {
+    setActiveOrderRef(order.merchantReference);
+    setNotesDraft(order.notes || '');
+    setVerifyFeedback('');
+  };
+
+  const handleFulfillmentChange = async (status: FulfillmentStatus) => {
+    if (!activeOrder) return;
+    setSavingFulfillment(true);
+    try {
+      await onUpdateFulfillment(activeOrder.merchantReference, status, notesDraft);
+    } finally {
+      setSavingFulfillment(false);
+    }
+  };
+
+  const handleReverify = async () => {
+    if (!activeOrder) return;
+    if (!activeOrder.orderTrackingId) {
+      setVerifyFeedback('No Pesapal OrderTrackingId recorded on this order yet.');
+      return;
+    }
+    setVerifying(true);
+    setVerifyFeedback('');
+    try {
+      const resp = await fetch(
+        `/api/pesapal/status?orderTrackingId=${encodeURIComponent(activeOrder.orderTrackingId)}`,
+      );
+      const data = (await resp.json()) as PesapalStatusResult & { message?: string };
+      if (!resp.ok) {
+        setVerifyFeedback(data.message || 'Could not reach Pesapal status service.');
+      } else {
+        await onUpdatePayment(activeOrder.merchantReference, {
+          orderTrackingId: data.orderTrackingId,
+          paymentStatus: data.paymentStatus,
+          paymentMethod: data.paymentMethod,
+          pesapalDescription: data.description,
+        });
+        setVerifyFeedback(`Verified with Pesapal: ${data.paymentStatus} (${data.paymentMethod}).`);
+      }
+    } catch {
+      setVerifyFeedback('Network error while checking Pesapal.');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
+          Orders &amp; Fulfillment
+        </h1>
+        <p className="text-sm text-zinc-400 mt-1">
+          Inspect discreet Kenya dispatches, message buyers on WhatsApp, and re-verify pending Pesapal payments.
+        </p>
+      </div>
+
+      <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search reference, phone, or email..."
+            className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-950 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            value={paymentFilter}
+            onChange={(e) => setPaymentFilter(e.target.value as 'ALL' | PaymentStatus)}
+            className="px-3 py-2 text-xs rounded-lg border border-zinc-700 bg-obsidian-950 text-white"
+          >
+            {PAYMENT_FILTERS.map((p) => (
+              <option key={p} value={p}>
+                {p === 'ALL' ? 'All Payment States' : p}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={fulfillmentFilter}
+            onChange={(e) => setFulfillmentFilter(e.target.value as 'ALL' | FulfillmentStatus)}
+            className="px-3 py-2 text-xs rounded-lg border border-zinc-700 bg-obsidian-950 text-white"
+          >
+            <option value="ALL">All Fulfillment States</option>
+            {FULFILLMENT_STATES.map((f) => (
+              <option key={f} value={f}>{f}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="bg-obsidian-900 border border-zinc-800 rounded-xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-400">
+                <th className="py-3 px-4">Reference</th>
+                <th className="py-3 px-4">Customer</th>
+                <th className="py-3 px-4">Delivery Area</th>
+                <th className="py-3 px-4">Payment</th>
+                <th className="py-3 px-4">Fulfillment</th>
+                <th className="py-3 px-4 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-800/80 text-xs">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-14 text-center text-sm text-zinc-400">
+                    No matching orders found.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((order) => (
+                  <tr
+                    key={order.merchantReference}
+                    onClick={() => openOrder(order)}
+                    className="hover:bg-zinc-800/40 cursor-pointer"
+                  >
+                    <td className="py-3.5 px-4 font-mono text-white whitespace-nowrap">
+                      <div>{order.merchantReference}</div>
+                      <div className="text-[11px] text-zinc-500 font-sans">
+                        {formatDateTime(order.createdAt)}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="font-medium text-white">{order.customerName}</div>
+                      <div className="text-[11px] text-zinc-400 font-mono">{order.customerPhone}</div>
+                    </td>
+                    <td className="py-3.5 px-4 text-zinc-300">{order.deliveryZoneName}</td>
+                    <td className="py-3.5 px-4">
+                      <StatusBadge
+                        label={order.paymentStatus}
+                        tone={getPaymentTone(order.paymentStatus)}
+                      />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <StatusBadge
+                        label={order.fulfillmentStatus}
+                        tone={getFulfillmentTone(order.fulfillmentStatus)}
+                      />
+                    </td>
+                    <td className="py-3.5 px-4 text-right font-mono tabular-nums font-medium text-gold-300 whitespace-nowrap">
+                      {formatKes(order.totalKes)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {activeOrder && (
+        <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
+          <div className="absolute inset-0 bg-black/70" onClick={() => setActiveOrderRef(null)} />
+          <aside className="relative z-10 w-full max-w-lg bg-obsidian-950 h-full border-l border-zinc-800 flex flex-col shadow-2xl">
+            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+              <div>
+                <h2 className="font-mono text-base font-semibold text-white">
+                  {activeOrder.merchantReference}
+                </h2>
+                <p className="text-xs text-zinc-400">{formatDateTime(activeOrder.createdAt)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveOrderRef(null)}
+                className="p-2 rounded-lg text-zinc-400 hover:bg-zinc-900 hover:text-white cursor-pointer"
+                aria-label="Close drawer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold text-zinc-400">Customer &amp; Delivery</h3>
+                <p className="text-sm font-semibold text-white">{activeOrder.customerName}</p>
+                <p className="text-xs text-zinc-400">{activeOrder.customerEmail}</p>
+                <p className="text-xs text-zinc-300 pt-1">
+                  <span className="font-medium text-white">{activeOrder.deliveryZoneName}:</span>{' '}
+                  {activeOrder.deliveryAddress}
+                </p>
+                <div className="pt-2 flex flex-wrap gap-2">
+                  <a
+                    href={`tel:${activeOrder.customerPhone}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500"
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    <span>Call {activeOrder.customerPhone}</span>
+                  </a>
+                  <a
+                    href={getWhatsAppHref(
+                      activeOrder.customerPhone,
+                      `Hello ${activeOrder.customerName}, regarding your HaibaHair order ${activeOrder.merchantReference}...`,
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/15 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
+                  </a>
+                </div>
+              </div>
+
+              <div className="pt-5 border-t border-zinc-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-zinc-400">Pesapal Payment</h3>
+                  <StatusBadge
+                    label={activeOrder.paymentStatus}
+                    tone={getPaymentTone(activeOrder.paymentStatus)}
+                  />
+                </div>
+                <p className="text-xs text-zinc-400">
+                  Method: <span className="font-medium text-white">{activeOrder.paymentMethod}</span>
+                </p>
+                {activeOrder.orderTrackingId && (
+                  <p className="text-[11px] font-mono text-zinc-500 break-all">
+                    Tracking ID: {activeOrder.orderTrackingId}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={verifying}
+                  onClick={handleReverify}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-gold-500/40 bg-obsidian-900 text-xs font-medium text-gold-300 hover:bg-gold-500/10 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${verifying ? 'animate-spin' : ''}`} />
+                  <span>{verifying ? 'Checking Pesapal...' : 'Re-verify Payment with Pesapal'}</span>
+                </button>
+                {verifyFeedback && (
+                  <p className="text-xs text-gold-200 bg-gold-500/10 border border-gold-500/30 rounded-md p-2.5">
+                    {verifyFeedback}
+                  </p>
+                )}
+              </div>
+
+              <div className="pt-5 border-t border-zinc-800 space-y-3">
+                <h3 className="text-xs font-semibold text-zinc-400">Items</h3>
+                <ul className="divide-y divide-zinc-800 text-xs">
+                  {activeOrder.items.map((item) => (
+                    <li key={`${item.productId}-${item.sku}`} className="py-2.5 flex justify-between gap-3">
+                      <div>
+                        <p className="font-medium text-white">{item.title}</p>
+                        <p className="text-zinc-400">Qty {item.quantity} · {formatKes(item.unitPriceKes)}</p>
+                      </div>
+                      <span className="font-mono tabular-nums text-gold-300">
+                        {formatKes(item.lineTotalKes)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="pt-3 border-t border-zinc-800 space-y-1.5 text-xs">
+                  <div className="flex justify-between text-zinc-400">
+                    <span>Subtotal</span>
+                    <span className="font-mono tabular-nums text-white">{formatKes(activeOrder.subtotalKes)}</span>
+                  </div>
+                  <div className="flex justify-between text-zinc-400">
+                    <span>Delivery Fee</span>
+                    <span className="font-mono tabular-nums text-white">{formatKes(activeOrder.deliveryFeeKes)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm font-semibold text-white pt-1">
+                    <span>Total</span>
+                    <span className="font-mono tabular-nums text-gold-300">{formatKes(activeOrder.totalKes)}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-5 border-t border-zinc-800 space-y-3">
+                <h3 className="text-xs font-semibold text-zinc-400">Fulfillment Status</h3>
+                <div className="flex flex-wrap gap-2">
+                  {FULFILLMENT_STATES.map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={savingFulfillment}
+                      onClick={() => handleFulfillmentChange(st)}
+                      className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
+                        activeOrder.fulfillmentStatus === st
+                          ? 'bg-gold-500 text-obsidian-950 border-gold-500 font-semibold'
+                          : 'bg-obsidian-900 text-zinc-300 border-zinc-700 hover:border-gold-500/60'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-zinc-400 mb-1">Internal Notes</label>
+                  <textarea
+                    rows={2}
+                    value={notesDraft}
+                    onChange={(e) => setNotesDraft(e.target.value)}
+                    onBlur={() => handleFulfillmentChange(activeOrder.fulfillmentStatus)}
+                    placeholder="Rider name, courier waybill number, or delivery notes..."
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs text-white placeholder:text-zinc-500"
+                  />
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}

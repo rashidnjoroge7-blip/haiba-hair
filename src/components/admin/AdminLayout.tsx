@@ -1,0 +1,240 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Layers,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Package,
+  Settings,
+  ShoppingCart,
+  X,
+} from 'lucide-react';
+import { signOut } from 'firebase/auth';
+import { auth } from '../../lib/firebase';
+import { StatusBadge } from '../StatusText';
+
+interface AdminLayoutProps {
+  currentPath: string;
+  userEmail: string | null;
+  onNavigate: (path: string) => void;
+  onBackToStore: () => void;
+  children: React.ReactNode;
+}
+
+const NAV_ITEMS = [
+  { label: 'Dashboard', path: '/admin', icon: LayoutDashboard },
+  { label: 'Products', path: '/admin/products', icon: Layers },
+  { label: 'Inventory', path: '/admin/inventory', icon: Package },
+  { label: 'Orders', path: '/admin/orders', icon: ShoppingCart },
+  { label: 'Settings', path: '/admin/settings', icon: Settings },
+];
+
+export function AdminLayout({
+  currentPath,
+  userEmail,
+  onNavigate,
+  onBackToStore,
+  children,
+}: AdminLayoutProps) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [envMode, setEnvMode] = useState<'SANDBOX' | 'LIVE'>('SANDBOX');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/pesapal/config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { mode?: 'SANDBOX' | 'LIVE' } | null) => {
+        if (active && data?.mode) setEnvMode(data.mode);
+      })
+      .catch(() => {
+        // default to SANDBOX display
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isActive = (path: string) => {
+    if (path === '/admin') return currentPath === '/admin';
+    return currentPath.startsWith(path);
+  };
+
+  const breadcrumb = (() => {
+    if (currentPath.startsWith('/admin/products/new')) return 'Products / New Product';
+    if (currentPath.startsWith('/admin/products/')) return 'Products / Edit Product';
+    if (currentPath.startsWith('/admin/products')) return 'Products';
+    if (currentPath.startsWith('/admin/inventory/new')) return 'Products / New Product';
+    if (currentPath.startsWith('/admin/inventory/')) return 'Products / Edit Product';
+    if (currentPath.startsWith('/admin/inventory')) return 'Inventory Control';
+    if (currentPath.startsWith('/admin/orders')) return 'Orders & Fulfillment';
+    if (currentPath.startsWith('/admin/settings')) return 'Storefront & Settings';
+    return 'Dashboard Overview';
+  })();
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+    onNavigate('/admin/login');
+  };
+
+  const SidebarContent = (
+    <div className="flex flex-col h-full bg-obsidian-900 border-r border-zinc-800 text-zinc-200">
+      <div className="h-16 px-4 flex items-center justify-between border-b border-zinc-800">
+        {!collapsed && (
+          <button
+            type="button"
+            onClick={() => onNavigate('/admin')}
+            className="font-display text-lg text-white whitespace-nowrap truncate cursor-pointer"
+          >
+            Haiba<span className="text-gold-400">Hair</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setCollapsed((c) => !c)}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="hidden lg:inline-flex p-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
+        >
+          {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(false)}
+          aria-label="Close navigation"
+          className="lg:hidden p-1.5 rounded-md text-zinc-400 hover:text-white"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <nav className="flex-1 p-3 space-y-1">
+        {NAV_ITEMS.map(({ label, path, icon: Icon }) => {
+          const active = isActive(path);
+          return (
+            <button
+              key={path}
+              type="button"
+              onClick={() => {
+                onNavigate(path);
+                setMobileOpen(false);
+              }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                active
+                  ? 'bg-gold-500 text-obsidian-950 font-semibold'
+                  : 'text-zinc-300 hover:text-white hover:bg-zinc-800/80'
+              }`}
+              title={collapsed ? label : undefined}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              {!collapsed && <span className="truncate">{label}</span>}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="p-3 border-t border-zinc-800 space-y-1">
+        <button
+          type="button"
+          onClick={onBackToStore}
+          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-zinc-300 hover:text-gold-300 hover:bg-zinc-800/70 cursor-pointer"
+        >
+          <ExternalLink className="w-4 h-4 shrink-0" />
+          {!collapsed && <span className="truncate">View Storefront</span>}
+        </button>
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-zinc-300 hover:text-rose-300 hover:bg-zinc-800/70 cursor-pointer"
+        >
+          <LogOut className="w-4 h-4 shrink-0" />
+          {!collapsed && <span className="truncate">Logout</span>}
+        </button>
+        {!collapsed && userEmail && (
+          <p className="px-3 pt-2 text-[11px] text-zinc-500 truncate">{userEmail}</p>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-obsidian-950 text-white flex">
+      <aside
+        className={`hidden lg:block shrink-0 transition-all duration-200 ${
+          collapsed ? 'w-16' : 'w-60'
+        }`}
+      >
+        <div className="sticky top-0 h-screen">{SidebarContent}</div>
+      </aside>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div className="absolute inset-0 bg-black/70" onClick={() => setMobileOpen(false)} />
+          <div className="relative z-10 w-64 h-full">{SidebarContent}</div>
+        </div>
+      )}
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 h-16 bg-obsidian-950/95 backdrop-blur-sm border-b border-zinc-800 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open menu"
+              className="lg:hidden p-2 -ml-2 rounded-lg text-zinc-400 hover:bg-zinc-800"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <p className="text-sm text-zinc-400 truncate">
+              <span className="text-zinc-500">Admin / </span>
+              <span className="font-medium text-white">{breadcrumb}</span>
+            </p>
+            <div className="hidden sm:block shrink-0">
+              <StatusBadge
+                label={envMode}
+                tone={envMode === 'LIVE' ? 'success' : 'warning'}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            {userEmail && (
+              <span className="hidden xl:inline text-xs text-zinc-400 truncate max-w-[180px]">
+                {userEmail}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onBackToStore}
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              <span>Storefront</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('/admin/products/new')}
+              className="px-3.5 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Add Product
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              aria-label="Logout"
+              className="hidden sm:inline-flex p-2 rounded-lg border border-zinc-800 text-zinc-400 hover:text-rose-300 hover:border-rose-500/40 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
