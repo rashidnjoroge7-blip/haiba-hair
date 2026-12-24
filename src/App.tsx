@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { AlertCircle, Check } from 'lucide-react';
+import { AdminGmail, type GmailDraft } from './components/admin/AdminGmail';
 import { AdminInventory } from './components/admin/AdminInventory';
 import { AdminLayout } from './components/admin/AdminLayout';
 import { AdminLogin } from './components/admin/AdminLogin';
@@ -32,6 +33,7 @@ import {
   updateAdminProductApi,
 } from './lib/adminApi';
 import { auth, testConnection } from './lib/firebase';
+import { buildOrderEmailDraft } from './lib/gmailApi';
 import { DEFAULT_SETTINGS, INITIAL_PRODUCTS } from './lib/seedData';
 import {
   checkIsAuthorizedAdmin,
@@ -157,6 +159,7 @@ export default function App() {
   const [databaseStatus, setDatabaseStatus] = useState<DatabaseStatus | null>(null);
   const [loadingAdminData, setLoadingAdminData] = useState(false);
   const [adminError, setAdminError] = useState('');
+  const [emailDraft, setEmailDraft] = useState<GmailDraft | null>(null);
 
   const navigate = useCallback((nextPath: string) => {
     const clean = nextPath.startsWith('/') ? nextPath : `/${nextPath}`;
@@ -646,6 +649,17 @@ export default function App() {
               orders={adminOrders}
               onUpdateFulfillment={handleUpdateFulfillment}
               onUpdatePayment={handleUpdatePayment}
+              onEmailOrder={(order) => {
+                setEmailDraft(buildOrderEmailDraft(order));
+                navigate('/admin/gmail');
+              }}
+            />
+          ) : path.startsWith('/admin/gmail') ? (
+            <AdminGmail
+              orders={adminOrders}
+              initialDraft={emailDraft}
+              onConsumeDraft={() => setEmailDraft(null)}
+              onNotify={showToast}
             />
           ) : path.startsWith('/admin/settings') ? (
             <AdminSettings settings={settings} onSaveSettings={handleSaveSettings} />

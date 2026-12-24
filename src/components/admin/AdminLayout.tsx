@@ -6,6 +6,7 @@ import {
   Layers,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   Package,
   Settings,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { signOut } from 'firebase/auth';
 import { auth } from '../../lib/firebase';
+import { clearGmailAccessToken } from '../../lib/gmailAuth';
 import { StatusBadge } from '../StatusText';
 
 interface AdminLayoutProps {
@@ -29,6 +31,7 @@ const NAV_ITEMS = [
   { label: 'Products', path: '/admin/products', icon: Layers },
   { label: 'Inventory', path: '/admin/inventory', icon: Package },
   { label: 'Orders', path: '/admin/orders', icon: ShoppingCart },
+  { label: 'Email', path: '/admin/gmail', icon: Mail },
   { label: 'Settings', path: '/admin/settings', icon: Settings },
 ];
 
@@ -71,11 +74,13 @@ export function AdminLayout({
     if (currentPath.startsWith('/admin/inventory/')) return 'Products / Edit Product';
     if (currentPath.startsWith('/admin/inventory')) return 'Inventory Control';
     if (currentPath.startsWith('/admin/orders')) return 'Orders & Fulfillment';
+    if (currentPath.startsWith('/admin/gmail')) return 'Customer Email (Gmail)';
     if (currentPath.startsWith('/admin/settings')) return 'Storefront & Settings';
     return 'Dashboard Overview';
   })();
 
   const handleSignOut = async () => {
+    clearGmailAccessToken();
     await signOut(auth);
     onNavigate('/admin/login');
   };

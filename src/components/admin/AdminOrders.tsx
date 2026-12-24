@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { MessageCircle, Phone, RefreshCw, Search, X } from 'lucide-react';
+import { Mail, MessageCircle, Phone, RefreshCw, Search, X } from 'lucide-react';
 import { formatDateTime, formatKes, getWhatsAppHref } from '../../lib/format';
 import type {
   FulfillmentStatus,
@@ -25,12 +25,13 @@ interface AdminOrdersProps {
       pesapalDescription: string;
     },
   ) => Promise<void>;
+  onEmailOrder?: (order: Order) => void;
 }
 
 const PAYMENT_FILTERS: Array<'ALL' | PaymentStatus> = ['ALL', 'PENDING', 'COMPLETED', 'FAILED', 'REVERSED'];
 const FULFILLMENT_STATES: FulfillmentStatus[] = ['Processing', 'Packed', 'Dispatched', 'Delivered', 'Cancelled'];
 
-export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment }: AdminOrdersProps) {
+export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEmailOrder }: AdminOrdersProps) {
   const [search, setSearch] = useState('');
   const [paymentFilter, setPaymentFilter] = useState<'ALL' | PaymentStatus>('ALL');
   const [fulfillmentFilter, setFulfillmentFilter] = useState<'ALL' | FulfillmentStatus>('ALL');
@@ -266,6 +267,16 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment }: Ad
                     <MessageCircle className="w-3.5 h-3.5" />
                     <span>WhatsApp</span>
                   </a>
+                  {onEmailOrder && (
+                    <button
+                      type="button"
+                      onClick={() => onEmailOrder(activeOrder)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-gold-500/40 bg-gold-500/10 text-xs font-medium text-gold-300 hover:bg-gold-500/20 cursor-pointer"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      <span>Send Email</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
