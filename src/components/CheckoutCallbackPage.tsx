@@ -62,7 +62,14 @@ export function CheckoutCallbackPage({ onContinueShopping }: CheckoutCallbackPag
   }, [trackingId]);
 
   const displayRef = statusResult?.merchantReference || merchantRef || receipt?.merchantReference || '—';
-  const paymentState = statusResult?.paymentStatus || 'PENDING';
+  const rawPaymentState = statusResult?.paymentStatus || 'PENDING';
+  const hasReceiptMismatch = Boolean(
+    rawPaymentState === 'COMPLETED' &&
+      statusResult &&
+      ((statusResult.currency && statusResult.currency.toUpperCase() !== 'KES') ||
+        (receipt?.totalKes && Math.abs(statusResult.amount - receipt.totalKes) > 1)),
+  );
+  const paymentState = hasReceiptMismatch ? 'PENDING' : rawPaymentState;
 
   return (
     <main className="max-w-xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
@@ -93,6 +100,8 @@ export function CheckoutCallbackPage({ onContinueShopping }: CheckoutCallbackPag
                     ? 'Payment Failed'
                     : paymentState === 'REVERSED'
                     ? 'Payment Reversed'
+                    : hasReceiptMismatch
+                    ? 'Payment Under Review'
                     : 'Payment Pending'}
                 </h1>
                 <p className="text-sm text-zinc-300 mt-1 leading-relaxed">
@@ -100,6 +109,8 @@ export function CheckoutCallbackPage({ onContinueShopping }: CheckoutCallbackPag
                     ? 'Thank you for choosing HaibaHair. Your order is being prepared in signature matte packaging for discreet dispatch.'
                     : paymentState === 'FAILED'
                     ? 'Your payment did not go through. No funds were captured—you may try checking out again.'
+                    : hasReceiptMismatch
+                    ? 'We received a payment update whose amount or currency needs a quick review by our team. Please share your reference with HaibaHair support.'
                     : 'We are still awaiting final payment confirmation from Pesapal or your mobile money provider.'}
                 </p>
               </div>

@@ -16,6 +16,7 @@ import type {
   DeliveryZone,
   PesapalConfigStatus,
   PesapalIpnEntry,
+  PesapalIpnEvent,
   StorefrontSettings,
 } from '../../lib/types';
 import { StatusBadge } from '../StatusText';
@@ -40,6 +41,8 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
   const [ipnError, setIpnError] = useState('');
   const [ipnWarning, setIpnWarning] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [ipnEvents, setIpnEvents] = useState<PesapalIpnEvent[] | null>(null);
+  const [loadingEvents, setLoadingEvents] = useState(false);
 
   useEffect(() => {
     setDraft(settings);
@@ -139,6 +142,38 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
     }
   };
 
+  const handleLoadIpnEvents = async () => {
+    setLoadingEvents(true);
+    setIpnError('');
+    try {
+      const idToken = await auth.currentUser?.getIdToken();
+      const resp = await fetch('/api/pesapal/ipn-events', {
+        method: 'GET',
+        headers: {
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
+      });
+      const data = (await resp.json()) as {
+        events?: PesapalIpnEvent[];
+        message?: string;
+      };
+      if (!resp.ok) {
+        setIpnError(data.message || 'Unable to load recent IPN events.');
+      } else {
+        setIpnEvents(data.events || []);
+      }
+    } catch {
+      setIpnError('Unable to reach server for recent IPN events.');
+    } finally {
+      setLoadingEvents(false);
+    }
+  };
+
+  const isPesapalReady = Boolean(
+    pesapalStatus?.ready ??
+      (pesapalStatus?.credentialsConfigured && pesapalStatus?.ipnConfigured),
+  );
+
   const updateZone = (index: number, patch: Partial<DeliveryZone>) => {
     setDraft((prev) => ({
       ...prev,
@@ -215,12 +250,17 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
             <div>
               <h2 className="text-sm font-semibold text-white">Pesapal API 3.0 Gateway &amp; IPN</h2>
               <p className="text-xs text-zinc-400">
-                Integration marked as pending. Register or retrieve your IPN ID here, then paste it into Secrets as PESAPAL_IPN_ID when ready.
+                {isPesapalReady
+                  ? 'Pesapal credentials and IPN ID are configured. Checkout validates totals server-side before redirecting to Pesapal.'
+                  : 'Add missing secrets in Settings → Secrets, register your IPN URL below, and save the returned ID as PESAPAL_IPN_ID.'}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <StatusBadge label="Pending" tone="warning" />
+            <StatusBadge
+              label={isPesapalReady ? 'Active' : 'Pending'}
+              tone={isPesapalReady ? 'success' : 'warning'}
+            />
             {pesapalStatus && (
               <StatusBadge
                 label={pesapalStatus.mode}
@@ -246,6 +286,30 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
                 tone={pesapalStatus.ipnConfigured ? 'success' : 'warning'}
               />
             </div>
+          </div>
+        )}
+
+        {pesapalStatus?.ipnIssue && (
+          <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-semibold text-rose-100">Invalid PESAPAL_IPN_ID Format</p>
+              <p>{pesapalStatus.ipnIssue}</p>
+            </div>
+          </div>
+        )}
+
+        {pesapalStatus?.missingSecrets && pesapalStatus.missingSecrets.length > 0 && (
+          <div className="p-3.5 rounded-lg bg-gold-500/10 border border-gold-500/30 text-xs text-gold-200 space-y-1.5">
+            <p className="font-semibold text-gold-300">Required server secrets still missing or invalid:</p>
+            <p className="font-mono text-[11px] text-white">
+              {pesapalStatus.missingSecrets.join(', ')}
+            </p>
+            <p className="text-[11px] text-gold-200/90">
+              Set <span className="font-mono">PESAPAL_BASE_URL</span> to{' '}
+              <span className="font-mono">https://cybqa.pesapal.com/pesapalv3</span> (sandbox) or{' '}
+              <span className="font-mono">https://pay.pesapal.com/v3</span> (live).
+            </p>
           </div>
         )}
 
@@ -297,6 +361,16 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
             >
               <List className="w-3.5 h-3.5" />
               <span>{loadingIpnList ? 'Loading List...' : 'Retrieve Registered IPNs'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={loadingEvents}
+              onClick={handleLoadIpnEvents}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-medium text-white hover:border-gold-500 disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingEvents ? 'animate-spin' : ''}`} />
+              <span>{loadingEvents ? 'Checking...' : 'View Recent IPN Events'}</span>
             </button>
           </div>
         </div>
@@ -405,6 +479,65 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
                               </>
                             )}
                           </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {ipnEvents !== null && (
+          <div className="border border-zinc-800 rounded-lg overflow-hidden">
+            <div className="px-4 py-2.5 bg-obsidian-950 border-b border-zinc-800">
+              <h3 className="text-xs font-semibold text-white">
+                Recent IPN Notifications ({ipnEvents.length})
+              </h3>
+            </div>
+            {ipnEvents.length === 0 ? (
+              <p className="p-4 text-xs text-zinc-400">
+                No IPN webhook callbacks have been received since the last server restart.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-zinc-800 text-[11px] text-zinc-400">
+                      <th className="py-2 px-3">Received</th>
+                      <th className="py-2 px-3">Reference</th>
+                      <th className="py-2 px-3">Tracking ID</th>
+                      <th className="py-2 px-3">Status</th>
+                      <th className="py-2 px-3 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/80">
+                    {ipnEvents.map((ev, idx) => (
+                      <tr key={`${ev.orderTrackingId}-${idx}`} className="hover:bg-zinc-800/35">
+                        <td className="py-2 px-3 text-zinc-400 whitespace-nowrap">
+                          {formatDateTime(ev.receivedAt)}
+                        </td>
+                        <td className="py-2 px-3 font-mono text-white whitespace-nowrap">
+                          {ev.merchantReference || '—'}
+                        </td>
+                        <td className="py-2 px-3 font-mono text-[11px] text-zinc-400 max-w-[180px] truncate">
+                          {ev.orderTrackingId}
+                        </td>
+                        <td className="py-2 px-3">
+                          {ev.verifiedStatus ? (
+                            <StatusBadge
+                              label={ev.verifiedStatus}
+                              tone={ev.verifiedStatus === 'COMPLETED' ? 'success' : ev.verifiedStatus === 'FAILED' ? 'danger' : 'warning'}
+                            />
+                          ) : (
+                            <span className="text-zinc-500">Unverified</span>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums text-gold-300 whitespace-nowrap">
+                          {typeof ev.verifiedAmount === 'number'
+                            ? `${ev.verifiedCurrency || 'KES'} ${ev.verifiedAmount.toLocaleString()}`
+                            : '—'}
                         </td>
                       </tr>
                     ))}

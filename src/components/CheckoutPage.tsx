@@ -1,10 +1,23 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowLeft, AlertCircle, Lock } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, AlertCircle, Lock, ShieldCheck } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { formatKes, isValidKenyanPhone, normalizeKenyanPhone } from '../lib/format';
 import { createOrder } from '../lib/storeService';
-import type { CartItem, Order, StorefrontSettings } from '../lib/types';
+import type { CartItem, Order, PesapalConfigStatus, StorefrontSettings } from '../lib/types';
 import { PaymentBadges } from './PaymentBadges';
+
+function isTrustedPesapalUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    return (
+      parsed.protocol === 'https:' &&
+      (host === 'pesapal.com' || host.endsWith('.pesapal.com'))
+    );
+  } catch {
+    return false;
+  }
+}
 
 interface CheckoutPageProps {
   items: CartItem[];
@@ -35,6 +48,27 @@ export function CheckoutPage({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [savedPendingOrder, setSavedPendingOrder] = useState<{ reference: string; message: string } | null>(null);
+  const [gatewayStatus, setGatewayStatus] = useState<PesapalConfigStatus | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/pesapal/config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: PesapalConfigStatus | null) => {
+        if (active && data) setGatewayStatus(data);
+      })
+      .catch(() => {
+        // leave null; fallback to neutral copy
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isPesapalReady = Boolean(
+    gatewayStatus?.ready ??
+      (gatewayStatus?.credentialsConfigured && gatewayStatus?.ipnConfigured),
+  );
 
   const selectedZone = enabledZones.find((z) => z.id === zoneId) || enabledZones[0];
   const subtotal = items.reduce(
@@ -152,7 +186,12 @@ export function CheckoutPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           merchantReference,
-          amountKes: totalKes,
+          deliveryZoneId: selectedZone.id,
+          items: order.items.map((item) => ({
+            productId: item.productId,
+            sku: item.sku,
+            quantity: item.quantity,
+          })),
           description: `HaibaHair Order ${merchantReference}`,
           customer: {
             fullName: trimmedName,
@@ -167,6 +206,7 @@ export function CheckoutPage({
       const data = (await resp.json()) as {
         redirectUrl?: string;
         orderTrackingId?: string;
+        amountKes?: number;
         error?: string;
         message?: string;
       };
@@ -181,6 +221,28 @@ export function CheckoutPage({
         });
         setSubmitting(false);
         return;
+      }
+
+      if (!isTrustedPesapalUrl(data.redirectUrl)) {
+        setErrorMsg('Received an unexpected payment link. Please contact HaibaHair support before retrying.');
+        setSubmitting(false);
+        return;
+      }
+
+      try {
+        sessionStorage.setItem(
+          'haibahair_last_order',
+          JSON.stringify({
+            merchantReference: order.merchantReference,
+            orderTrackingId: data.orderTrackingId || '',
+            customerName: order.customerName,
+            totalKes: typeof data.amountKes === 'number' ? data.amountKes : order.totalKes,
+            deliveryZoneName: order.deliveryZoneName,
+            items: order.items,
+          }),
+        );
+      } catch {
+        // Non-blocking
       }
 
       onClearCart();
@@ -404,11 +466,23 @@ export function CheckoutPage({
           </button>
 
           <PaymentBadges compact />
-          <p className="text-[11px] text-gold-200 bg-gold-500/10 border border-gold-500/30 rounded-md px-3 py-2 leading-relaxed">
-            <span className="font-semibold text-gold-300">Pesapal integration pending:</span> Online M-Pesa/card processing will activate once credentials are connected. Submitting saves your order as Pending, or use <span className="font-medium text-white">Checkout via WhatsApp</span> from your bag.
-          </p>
+          {isPesapalReady ? (
+            <p className="flex items-start gap-2 text-[11px] text-emerald-200 bg-emerald-500/10 border border-emerald-500/30 rounded-md px-3 py-2 leading-relaxed">
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <span>
+                <span className="font-semibold text-emerald-300">
+                  Pesapal {gatewayStatus?.mode === 'LIVE' ? 'Live' : 'Sandbox'} ready:
+                </span>{' '}
+                Totals are verified on our server before redirecting you to Pesapal’s encrypted hosted checkout for M-Pesa, Visa, or Mastercard.
+              </span>
+            </p>
+          ) : (
+            <p className="text-[11px] text-gold-200 bg-gold-500/10 border border-gold-500/30 rounded-md px-3 py-2 leading-relaxed">
+              <span className="font-semibold text-gold-300">Pesapal setup pending:</span> Online M-Pesa/card processing activates automatically once credentials and IPN ID are set in Secrets. Submitting saves your order as Pending, or use <span className="font-medium text-white">Checkout via WhatsApp</span> from your bag.
+            </p>
+          )}
           <p className="text-[11px] text-zinc-500 leading-relaxed">
-            Once active, you will be redirected to Pesapal’s encrypted hosted checkout for M-Pesa, Visa, or Mastercard. We never store card or PIN details.
+            We never store card numbers or M-Pesa PINs. All payments are processed directly by Pesapal.
           </p>
         </div>
       </form>

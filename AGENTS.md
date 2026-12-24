@@ -42,6 +42,8 @@ src/
     adminApi.ts               # Typed fetch wrappers attaching Firebase Bearer ID tokens
     firebase.ts               # Firebase Web SDK initialization & error helpers
     format.ts                 # KES currency, dates, stock badges, Kenyan phone validation
+    gmailApi.ts               # Direct Gmail REST API helpers & order email draft builder
+    gmailAuth.ts              # Client-side GoogleAuthProvider OAuth (in-memory token only)
     seedData.ts               # Starter HaibaHair catalog & default Mombasa delivery zones
     storeService.ts           # Direct Firestore client SDK helpers (orders, settings, admin check)
     types.ts                  # Storefront UI types
@@ -49,12 +51,13 @@ src/
   components/
     StoreHeader.tsx, StoreFooter.tsx, StorefrontHome.tsx
     ProductDetailPage.tsx, ProductMedia.tsx, PaymentBadges.tsx, StatusText.tsx
-    CartDrawer.tsx, CartPage.tsx, CheckoutPage.tsx, CheckoutCallbackPage.tsx
-    WhatsAppCheckoutPanel.tsx, ErrorBoundary.tsx
+    CartDrawer.tsx, CartPage.tsx, WishlistDrawer.tsx
+    CheckoutPage.tsx, CheckoutCallbackPage.tsx
+    WhatsAppCheckoutPanel.tsx, GoogleSignInButton.tsx, ErrorBoundary.tsx
     admin/
       AdminLayout.tsx, AdminLogin.tsx, AdminOverview.tsx
       AdminProducts.tsx, AdminProductForm.tsx, AdminInventory.tsx
-      AdminOrders.tsx, AdminSettings.tsx
+      AdminOrders.tsx, AdminGmail.tsx, AdminSettings.tsx
 ```
 
 ## Key Commands

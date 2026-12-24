@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Mail, MessageCircle, Phone, RefreshCw, Search, X } from 'lucide-react';
+import { auth } from '../../lib/firebase';
 import { formatDateTime, formatKes, getWhatsAppHref } from '../../lib/format';
 import type {
   FulfillmentStatus,
   Order,
   PaymentStatus,
+  PesapalIpnEvent,
   PesapalStatusResult,
 } from '../../lib/types';
 import { StatusBadge, getFulfillmentTone, getPaymentTone } from '../StatusText';
@@ -37,6 +39,7 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEm
   const [fulfillmentFilter, setFulfillmentFilter] = useState<'ALL' | FulfillmentStatus>('ALL');
   const [activeOrderRef, setActiveOrderRef] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState('');
+  const [trackingIdDraft, setTrackingIdDraft] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [verifyFeedback, setVerifyFeedback] = useState('');
   const [savingFulfillment, setSavingFulfillment] = useState(false);
@@ -63,6 +66,7 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEm
   const openOrder = (order: Order) => {
     setActiveOrderRef(order.merchantReference);
     setNotesDraft(order.notes || '');
+    setTrackingIdDraft(order.orderTrackingId || '');
     setVerifyFeedback('');
   };
 
@@ -76,32 +80,98 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEm
     }
   };
 
-  const handleReverify = async () => {
+  const verifyByTrackingId = async (trackingId: string) => {
     if (!activeOrder) return;
-    if (!activeOrder.orderTrackingId) {
-      setVerifyFeedback('No Pesapal OrderTrackingId recorded on this order yet.');
+    const cleanTrackingId = trackingId.trim();
+    if (!cleanTrackingId || !/^[a-zA-Z0-9\-_]{4,128}$/.test(cleanTrackingId)) {
+      setVerifyFeedback('Enter a valid Pesapal OrderTrackingId first.');
       return;
     }
+
     setVerifying(true);
     setVerifyFeedback('');
     try {
       const resp = await fetch(
-        `/api/pesapal/status?orderTrackingId=${encodeURIComponent(activeOrder.orderTrackingId)}`,
+        `/api/pesapal/status?orderTrackingId=${encodeURIComponent(cleanTrackingId)}`,
       );
       const data = (await resp.json()) as PesapalStatusResult & { message?: string };
       if (!resp.ok) {
         setVerifyFeedback(data.message || 'Could not reach Pesapal status service.');
-      } else {
-        await onUpdatePayment(activeOrder.merchantReference, {
-          orderTrackingId: data.orderTrackingId,
-          paymentStatus: data.paymentStatus,
-          paymentMethod: data.paymentMethod,
-          pesapalDescription: data.description,
-        });
-        setVerifyFeedback(`Verified with Pesapal: ${data.paymentStatus} (${data.paymentMethod}).`);
+        return;
       }
+
+      if (
+        data.merchantReference &&
+        data.merchantReference !== activeOrder.merchantReference
+      ) {
+        setVerifyFeedback(
+          `Reference mismatch: Pesapal returned ${data.merchantReference}, expected ${activeOrder.merchantReference}. Order was NOT updated.`,
+        );
+        return;
+      }
+
+      if (data.paymentStatus === 'COMPLETED') {
+        const currencyOk = (data.currency || '').toUpperCase() === 'KES';
+        const amountOk =
+          typeof data.amount === 'number' && data.amount >= activeOrder.totalKes - 0.01;
+        if (!currencyOk || !amountOk) {
+          setVerifyFeedback(
+            `Amount/currency mismatch: Pesapal reports ${data.currency || 'unknown'} ${data.amount}, expected KES ${activeOrder.totalKes}. Kept order Pending for manual review.`,
+          );
+          return;
+        }
+      }
+
+      await onUpdatePayment(activeOrder.merchantReference, {
+        orderTrackingId: data.orderTrackingId,
+        paymentStatus: data.paymentStatus,
+        paymentMethod: data.paymentMethod,
+        pesapalDescription: data.description,
+      });
+      setTrackingIdDraft(data.orderTrackingId);
+      setVerifyFeedback(
+        `Verified with Pesapal: ${data.paymentStatus} (${data.paymentMethod}, ${data.currency} ${data.amount}).`,
+      );
     } catch {
       setVerifyFeedback('Network error while checking Pesapal.');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleReverify = async () => {
+    if (!activeOrder) return;
+    await verifyByTrackingId(trackingIdDraft || activeOrder.orderTrackingId);
+  };
+
+  const handleMatchFromIpn = async () => {
+    if (!activeOrder) return;
+    setVerifying(true);
+    setVerifyFeedback('');
+    try {
+      const idToken = await auth.currentUser?.getIdToken();
+      const resp = await fetch('/api/pesapal/ipn-events', {
+        headers: { ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}) },
+      });
+      const data = (await resp.json()) as { events?: PesapalIpnEvent[]; message?: string };
+      if (!resp.ok) {
+        setVerifyFeedback(data.message || 'Unable to check recent IPN events.');
+        return;
+      }
+      const match = (data.events || []).find(
+        (ev) => ev.merchantReference === activeOrder.merchantReference && ev.orderTrackingId,
+      );
+      if (!match) {
+        setVerifyFeedback(
+          `No recent IPN webhook found for ${activeOrder.merchantReference}. You can paste the OrderTrackingId manually above.`,
+        );
+        return;
+      }
+      setTrackingIdDraft(match.orderTrackingId);
+      setVerifying(false);
+      await verifyByTrackingId(match.orderTrackingId);
+    } catch {
+      setVerifyFeedback('Network error while checking recent IPN events.');
     } finally {
       setVerifying(false);
     }
@@ -291,20 +361,37 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEm
                 <p className="text-xs text-zinc-400">
                   Method: <span className="font-medium text-white">{activeOrder.paymentMethod}</span>
                 </p>
-                {activeOrder.orderTrackingId && (
-                  <p className="text-[11px] font-mono text-zinc-500 break-all">
-                    Tracking ID: {activeOrder.orderTrackingId}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  disabled={verifying}
-                  onClick={handleReverify}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-gold-500/40 bg-obsidian-900 text-xs font-medium text-gold-300 hover:bg-gold-500/10 disabled:opacity-50 cursor-pointer"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${verifying ? 'animate-spin' : ''}`} />
-                  <span>{verifying ? 'Checking Pesapal...' : 'Re-verify Payment with Pesapal'}</span>
-                </button>
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-400 mb-1">
+                    Pesapal OrderTrackingId
+                  </label>
+                  <input
+                    type="text"
+                    value={trackingIdDraft}
+                    onChange={(e) => setTrackingIdDraft(e.target.value)}
+                    placeholder="Paste OrderTrackingId from IPN or receipt..."
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-mono text-white placeholder:text-zinc-500"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={verifying}
+                    onClick={handleReverify}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-gold-500/40 bg-obsidian-900 text-xs font-medium text-gold-300 hover:bg-gold-500/10 disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${verifying ? 'animate-spin' : ''}`} />
+                    <span>{verifying ? 'Checking Pesapal...' : 'Re-verify Payment with Pesapal'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={verifying}
+                    onClick={handleMatchFromIpn}
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-200 hover:border-gold-500 disabled:opacity-50 cursor-pointer"
+                  >
+                    <span>Find in Recent IPNs</span>
+                  </button>
+                </div>
                 {verifyFeedback && (
                   <p className="text-xs text-gold-200 bg-gold-500/10 border border-gold-500/30 rounded-md p-2.5">
                     {verifyFeedback}

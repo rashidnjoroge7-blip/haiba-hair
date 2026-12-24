@@ -99,8 +99,24 @@ export interface PesapalConfigStatus {
   mode: 'SANDBOX' | 'LIVE';
   credentialsConfigured: boolean;
   ipnConfigured: boolean;
+  ipnFormatValid?: boolean;
+  ipnIssue?: string;
+  ready?: boolean;
+  missingSecrets?: string[];
   ipnUrl: string;
   callbackUrl: string;
+}
+
+export interface PesapalIpnEvent {
+  orderTrackingId: string;
+  merchantReference: string;
+  notificationType: string;
+  receivedAt: string;
+  verifiedStatus?: PaymentStatus;
+  paymentMethod?: string;
+  verifiedAmount?: number;
+  verifiedCurrency?: string;
+  confirmationCode?: string;
 }
 
 export interface PesapalStatusResult {

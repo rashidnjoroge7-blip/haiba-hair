@@ -1192,6 +1192,80 @@ async function checkSettingsDocExists(): Promise<boolean> {
   }
 }
 
+const FALLBACK_DELIVERY_ZONES: Record<string, { id: string; name: string; feeKes: number; enabled: boolean }> = {
+  'mombasa-island': { id: 'mombasa-island', name: 'Mombasa Island', feeKes: 250, enabled: true },
+  nyali: { id: 'nyali', name: 'Nyali', feeKes: 200, enabled: true },
+  bamburi: { id: 'bamburi', name: 'Bamburi', feeKes: 300, enabled: true },
+  shanzu: { id: 'shanzu', name: 'Shanzu', feeKes: 400, enabled: true },
+  likoni: { id: 'likoni', name: 'Likoni', feeKes: 450, enabled: true },
+  changamwe: { id: 'changamwe', name: 'Changamwe', feeKes: 350, enabled: true },
+  'outside-mombasa': { id: 'outside-mombasa', name: 'Nairobi & Nationwide — Courier', feeKes: 600, enabled: true },
+};
+
+export async function getPublicDeliveryZone(
+  zoneId: string,
+): Promise<{ id: string; name: string; feeKes: number; enabled: boolean } | null> {
+  const cleanId = zoneId.trim();
+  if (!cleanId) return null;
+
+  if (FIRESTORE_BASE) {
+    try {
+      const resp = await fetch(`${FIRESTORE_BASE}/settings/storefront`);
+      if (resp.ok) {
+        const doc = (await resp.json()) as {
+          fields?: {
+            deliveryZones?: {
+              arrayValue?: {
+                values?: Array<{
+                  mapValue?: {
+                    fields?: {
+                      id?: { stringValue?: string };
+                      name?: { stringValue?: string };
+                      feeKes?: { integerValue?: string; doubleValue?: number };
+                      enabled?: { booleanValue?: boolean };
+                    };
+                  };
+                }>;
+              };
+            };
+          };
+        };
+        const entries = doc.fields?.deliveryZones?.arrayValue?.values || [];
+        for (const entry of entries) {
+          const f = entry.mapValue?.fields;
+          const id = f?.id?.stringValue?.trim();
+          if (id === cleanId) {
+            const rawFee = f?.feeKes?.integerValue ?? f?.feeKes?.doubleValue ?? 0;
+            return {
+              id,
+              name: f?.name?.stringValue?.trim() || id,
+              feeKes: Math.max(0, Math.round(Number(rawFee) || 0)),
+              enabled: Boolean(f?.enabled?.booleanValue),
+            };
+          }
+        }
+        return null;
+      }
+    } catch {
+      // Fallback to default zone schedule if Firestore settings doc cannot be read
+    }
+  }
+
+  return FALLBACK_DELIVERY_ZONES[cleanId] || null;
+}
+
+export async function getActiveProductsByIds(productIds: string[]): Promise<Map<string, Product>> {
+  await ensureFreshPublicCache();
+  const wanted = new Set(productIds);
+  const map = new Map<string, Product>();
+  for (const product of memoryProducts) {
+    if (product.status === 'ACTIVE' && wanted.has(product.id)) {
+      map.set(product.id, product);
+    }
+  }
+  return map;
+}
+
 export async function getDatabaseStatus(bearerToken?: string): Promise<DatabaseStatus> {
   let settingsInitialized = false;
   if (bearerToken) {

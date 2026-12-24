@@ -60,10 +60,17 @@ export function getPesapalBaseUrl(): string {
     .replace(/\/+$/, '');
   try {
     const parsed = new URL(raw);
-    if (parsed.protocol !== 'https:' || !ALLOWED_PESAPAL_HOSTS.has(parsed.hostname)) {
+    if (
+      parsed.protocol !== 'https:' ||
+      !ALLOWED_PESAPAL_HOSTS.has(parsed.hostname) ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash
+    ) {
       return 'https://cybqa.pesapal.com/pesapalv3';
     }
-    return raw;
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
   } catch {
     return 'https://cybqa.pesapal.com/pesapalv3';
   }
@@ -78,6 +85,47 @@ export function arePesapalCredentialsConfigured(): boolean {
     process.env.PESAPAL_CONSUMER_KEY?.trim() &&
       process.env.PESAPAL_CONSUMER_SECRET?.trim(),
   );
+}
+
+const PESAPAL_IPN_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function normalizePesapalIpnId(raw: string): string {
+  return raw.trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
+export function isValidPesapalIpnId(raw: string): boolean {
+  return PESAPAL_IPN_UUID_RE.test(normalizePesapalIpnId(raw));
+}
+
+export function describePesapalIpnEnvIssue(rawEnvValue: string): string | null {
+  const cleaned = normalizePesapalIpnId(rawEnvValue);
+  if (!cleaned) return null;
+  if (PESAPAL_IPN_UUID_RE.test(cleaned)) return null;
+  if (/^https?:\/\//i.test(cleaned)) {
+    return 'PESAPAL_IPN_ID looks like a URL instead of a Pesapal IPN UUID. Use Register IPN URL (or Retrieve Registered IPNs) below and save the returned UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx).';
+  }
+  return 'PESAPAL_IPN_ID is not a valid UUID format (expected xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx). Register or retrieve your IPN ID below and update the secret.';
+}
+
+export function getPesapalMissingSecrets(activeIpnId: string): string[] {
+  const missing: string[] = [];
+  if (!process.env.PESAPAL_CONSUMER_KEY?.trim()) missing.push('PESAPAL_CONSUMER_KEY');
+  if (!process.env.PESAPAL_CONSUMER_SECRET?.trim()) missing.push('PESAPAL_CONSUMER_SECRET');
+  if (!isValidPesapalIpnId(activeIpnId)) missing.push('PESAPAL_IPN_ID');
+  return missing;
+}
+
+export function isTrustedPesapalRedirectUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    return (
+      parsed.protocol === 'https:' &&
+      (host === 'pesapal.com' || host.endsWith('.pesapal.com'))
+    );
+  } catch {
+    return false;
+  }
 }
 
 interface PesapalErrorPayload {
@@ -372,6 +420,18 @@ export async function submitPesapalOrder(input: PesapalSubmitOrderInput): Promis
   orderTrackingId: string;
   merchantReference: string;
 }> {
+  if (!Number.isFinite(input.amountKes) || input.amountKes <= 0) {
+    throw new PesapalApiError('Order amount must be greater than 0 KES.', 400, 'INVALID_AMOUNT');
+  }
+  const normalizedIpnId = normalizePesapalIpnId(input.ipnId);
+  if (!isValidPesapalIpnId(normalizedIpnId)) {
+    throw new PesapalApiError(
+      'PESAPAL_IPN_ID must be a valid Pesapal IPN UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx). Register or retrieve your IPN ID in Admin -> Settings.',
+      400,
+      'INVALID_IPN_ID',
+    );
+  }
+
   const token = await getPesapalToken();
   const baseUrl = getPesapalBaseUrl();
 
@@ -385,7 +445,7 @@ export async function submitPesapalOrder(input: PesapalSubmitOrderInput): Promis
     amount: Number(input.amountKes.toFixed(2)),
     description: input.description.slice(0, 100),
     callback_url: input.callbackUrl,
-    notification_id: input.ipnId,
+    notification_id: normalizedIpnId,
     billing_address: {
       email_address: input.customer.email,
       phone_number: input.customer.phone,
@@ -430,8 +490,7 @@ export async function submitPesapalOrder(input: PesapalSubmitOrderInput): Promis
     );
   }
 
-  const redirectHost = new URL(data.redirect_url).hostname;
-  if (!redirectHost.endsWith('pesapal.com')) {
+  if (!isTrustedPesapalRedirectUrl(data.redirect_url)) {
     throw new PesapalApiError(
       'Received an unexpected payment redirect address.',
       502,

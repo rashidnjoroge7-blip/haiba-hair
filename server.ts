@@ -8,9 +8,13 @@ import { z } from 'zod';
 import {
   PesapalApiError,
   arePesapalCredentialsConfigured,
+  describePesapalIpnEnvIssue,
   getPesapalIpnList,
+  getPesapalMissingSecrets,
   getPesapalMode,
   getPesapalTransactionStatus,
+  isValidPesapalIpnId,
+  normalizePesapalIpnId,
   registerPesapalIpn,
   submitPesapalOrder,
 } from './lib/pesapal.ts';
@@ -19,7 +23,9 @@ import {
   adjustInventoryAdmin,
   archiveProductAdmin,
   createProductAdmin,
+  getActiveProductsByIds,
   getDatabaseStatus,
+  getPublicDeliveryZone,
   getPublicProductBySlug,
   listAllProductsAdmin,
   listCategories,
@@ -28,6 +34,8 @@ import {
   seedProductsDatabaseAdmin,
   updateProductAdmin,
 } from './lib/db.ts';
+import { getProductVariantConfig, resolveSelectedVariant } from './src/lib/variants.ts';
+import type { Product as StoreProduct } from './src/lib/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -137,10 +145,17 @@ function resolveAppBaseUrl(req: Request): string {
   return `${proto}://${host}`;
 }
 
-let runtimeIpnId: string = (process.env.PESAPAL_IPN_ID || '').trim();
+let runtimeIpnId: string = '';
 
 function getActiveIpnId(): string {
-  return (process.env.PESAPAL_IPN_ID || runtimeIpnId || '').trim();
+  const envIpn = normalizePesapalIpnId(process.env.PESAPAL_IPN_ID || '');
+  if (isValidPesapalIpnId(envIpn)) return envIpn;
+  if (isValidPesapalIpnId(runtimeIpnId)) return normalizePesapalIpnId(runtimeIpnId);
+  return '';
+}
+
+function getIpnEnvIssue(): string | null {
+  return describePesapalIpnEnvIssue(process.env.PESAPAL_IPN_ID || '');
 }
 
 function handlePesapalError(res: Response, error: unknown, fallbackMessage: string): void {
@@ -165,6 +180,9 @@ interface IpnEvent {
   receivedAt: string;
   verifiedStatus?: string;
   paymentMethod?: string;
+  verifiedAmount?: number;
+  verifiedCurrency?: string;
+  confirmationCode?: string;
 }
 const recentIpnEvents: IpnEvent[] = [];
 
@@ -173,9 +191,16 @@ const registerIpnSchema = z.object({
   notificationType: z.enum(['GET', 'POST']).optional(),
 });
 
+const checkoutItemSchema = z.object({
+  productId: z.string().trim().min(1).max(128).regex(/^[a-zA-Z0-9_\-]+$/),
+  sku: z.string().trim().max(80).optional(),
+  quantity: z.number().int().min(1).max(50),
+});
+
 const checkoutSchema = z.object({
   merchantReference: z.string().min(4).max(64).regex(/^[A-Z0-9\-_]+$/),
-  amountKes: z.number().finite().positive().max(50_000_000),
+  deliveryZoneId: z.string().trim().min(1).max(64),
+  items: z.array(checkoutItemSchema).min(1).max(25),
   description: z.string().min(3).max(100),
   customer: z.object({
     fullName: z.string().min(2).max(120),
@@ -185,6 +210,34 @@ const checkoutSchema = z.object({
     city: z.string().min(2).max(80).default('Mombasa'),
   }),
 });
+
+function computeAuthoritativeUnitPrice(
+  product: StoreProduct,
+  requestedSku?: string,
+): { unitPriceKes: number; matchedSku: string } | null {
+  const cleanSku = (requestedSku || product.sku).trim();
+  if (!cleanSku || cleanSku === product.sku) {
+    return { unitPriceKes: Math.round(product.priceKes), matchedSku: product.sku };
+  }
+  const config = getProductVariantConfig(product);
+  if (!config) return null;
+
+  const secondaryChoices = config.secondaryOptions?.length ? config.secondaryOptions : [undefined];
+  for (const primary of config.primaryOptions) {
+    for (const secondary of secondaryChoices) {
+      const candidate = resolveSelectedVariant(
+        product,
+        config,
+        primary.id,
+        secondary?.id || '',
+      );
+      if (candidate.sku === cleanSku) {
+        return { unitPriceKes: candidate.unitPriceKes, matchedSku: candidate.sku };
+      }
+    }
+  }
+  return null;
+}
 
 const safeImageUrlSchema = z
   .string()
@@ -442,10 +495,20 @@ async function startServer(): Promise<void> {
   // Safe public gateway readiness indicator (never exposes keys or secrets)
   app.get('/api/pesapal/config', (req, res) => {
     const baseAppUrl = resolveAppBaseUrl(req);
+    const activeIpnId = getActiveIpnId();
+    const ipnIssue = getIpnEnvIssue();
+    const credentialsConfigured = arePesapalCredentialsConfigured();
+    const ipnConfigured = Boolean(activeIpnId);
+    const missingSecrets = getPesapalMissingSecrets(activeIpnId);
+    res.set('Cache-Control', 'no-store');
     res.json({
       mode: getPesapalMode(),
-      credentialsConfigured: arePesapalCredentialsConfigured(),
-      ipnConfigured: Boolean(getActiveIpnId()),
+      credentialsConfigured,
+      ipnConfigured,
+      ipnFormatValid: !ipnIssue,
+      ...(ipnIssue && !isValidPesapalIpnId(runtimeIpnId) ? { ipnIssue } : {}),
+      ready: credentialsConfigured && ipnConfigured,
+      missingSecrets,
       ipnUrl: `${baseAppUrl}/api/pesapal/ipn`,
       callbackUrl: `${baseAppUrl}/checkout/callback`,
     });
@@ -501,13 +564,13 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // Create Pesapal SubmitOrderRequest (hosted M-Pesa / Visa / Mastercard checkout)
+  // Create Pesapal SubmitOrderRequest (server computes authoritative order total)
   app.post('/api/pesapal/checkout', async (req, res) => {
     const parsed = checkoutSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
         error: 'VALIDATION_ERROR',
-        message: 'Please double-check your customer details and Kenyan phone number (07XX or +254...).',
+        message: 'Please double-check your customer details, delivery area, and Kenyan phone number (07XX or +254...).',
       });
       return;
     }
@@ -522,25 +585,106 @@ async function startServer(): Promise<void> {
 
     const ipnId = getActiveIpnId();
     if (!ipnId) {
+      const ipnIssue = getIpnEnvIssue();
       res.status(503).json({
         error: 'PESAPAL_IPN_MISSING',
-        message: 'PESAPAL_IPN_ID is not configured yet. Open Admin -> Settings and register your IPN URL first.',
+        message:
+          ipnIssue ||
+          'PESAPAL_IPN_ID is not configured yet. Open Admin -> Settings and register your IPN URL first.',
       });
       return;
     }
 
     try {
+      const zone = await getPublicDeliveryZone(parsed.data.deliveryZoneId);
+      if (!zone || !zone.enabled) {
+        res.status(400).json({
+          error: 'INVALID_DELIVERY_ZONE',
+          message: 'The selected delivery zone is unavailable. Please refresh checkout and pick an active zone.',
+        });
+        return;
+      }
+
+      const productMap = await getActiveProductsByIds(parsed.data.items.map((i) => i.productId));
+      const qtyByProduct = new Map<string, number>();
+      let subtotalKes = 0;
+
+      for (const item of parsed.data.items) {
+        const record = productMap.get(item.productId);
+        if (!record) {
+          res.status(400).json({
+            error: 'PRODUCT_UNAVAILABLE',
+            message: 'One or more items in your bag are no longer available. Please review your bag.',
+          });
+          return;
+        }
+        const totalQtyForProduct = (qtyByProduct.get(record.id) || 0) + item.quantity;
+        if (totalQtyForProduct > record.stock) {
+          res.status(409).json({
+            error: 'INSUFFICIENT_STOCK',
+            message: `Only ${record.stock} unit(s) of "${record.title}" are currently in stock.`,
+          });
+          return;
+        }
+        qtyByProduct.set(record.id, totalQtyForProduct);
+
+        const storeProduct: StoreProduct = {
+          id: record.id,
+          title: record.title,
+          slug: record.slug,
+          sku: record.sku,
+          category: record.category,
+          tags: record.tags,
+          priceKes: record.price,
+          compareAtKes: record.compareAtPrice || 0,
+          stock: record.stock,
+          lowStockThreshold: record.lowStockThreshold,
+          published: record.status === 'ACTIVE',
+          featured: record.featured,
+          archived: record.status === 'ARCHIVED',
+          description: record.description,
+          details: record.details,
+          imageUrl: record.images[0] || '',
+          pinnedRelatedIds: record.relatedProductIds,
+          visualKey: record.visualKey,
+        };
+
+        const resolved = computeAuthoritativeUnitPrice(storeProduct, item.sku);
+        if (!resolved) {
+          res.status(400).json({
+            error: 'INVALID_VARIANT',
+            message: `Selected option for "${record.title}" could not be verified.`,
+          });
+          return;
+        }
+        subtotalKes += resolved.unitPriceKes * item.quantity;
+      }
+
+      const authoritativeTotalKes = subtotalKes + zone.feeKes;
+      if (!Number.isFinite(authoritativeTotalKes) || authoritativeTotalKes <= 0) {
+        res.status(400).json({
+          error: 'INVALID_TOTAL',
+          message: 'Calculated order total is invalid.',
+        });
+        return;
+      }
+
       const baseAppUrl = resolveAppBaseUrl(req);
       const result = await submitPesapalOrder({
         merchantReference: parsed.data.merchantReference,
-        amountKes: parsed.data.amountKes,
+        amountKes: authoritativeTotalKes,
         description: parsed.data.description,
         callbackUrl: `${baseAppUrl}/checkout/callback`,
         ipnId,
         customer: parsed.data.customer,
       });
 
-      res.json(result);
+      res.json({
+        ...result,
+        amountKes: authoritativeTotalKes,
+        deliveryFeeKes: zone.feeKes,
+        subtotalKes,
+      });
     } catch (error) {
       handlePesapalError(res, error, 'Unable to reach Pesapal right now.');
     }
@@ -600,6 +744,12 @@ async function startServer(): Promise<void> {
           const verified = await getPesapalTransactionStatus(orderTrackingId);
           event.verifiedStatus = verified.paymentStatus;
           event.paymentMethod = verified.paymentMethod;
+          event.verifiedAmount = verified.amount;
+          event.verifiedCurrency = verified.currency;
+          event.confirmationCode = verified.confirmationCode;
+          if (!event.merchantReference && verified.merchantReference) {
+            event.merchantReference = verified.merchantReference;
+          }
         } catch {
           // Do not block Pesapal IPN acknowledgement if upstream lookup momentarily fails
         }
