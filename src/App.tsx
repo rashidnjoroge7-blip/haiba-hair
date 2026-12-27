@@ -1236,6 +1236,13 @@ export default function App() {
             </div>
           )}
 
+          <Suspense
+            fallback={
+              <div className="p-8 rounded-xl border border-zinc-800 bg-obsidian-900 text-sm text-zinc-400">
+                Loading section...
+              </div>
+            }
+          >
           {isNewProductRoute ? (
             <ErrorBoundary variant="section" sectionName="Add Product" resetKey={path}>
               <AdminProductForm
@@ -1333,11 +1340,12 @@ export default function App() {
                 }}
               />
             </ErrorBoundary>
-          ) : path.startsWith('/admin/customers') ? (
-            <ErrorBoundary variant="section" sectionName="Customers" resetKey={path}>
+          ) : path.startsWith('/admin/customers') || path.startsWith('/admin/crm') ? (
+            <ErrorBoundary variant="section" sectionName="Customers & CRM" resetKey={path}>
               <AdminCustomers
                 orders={adminOrders}
                 inventoryLogs={inventoryLogs}
+                loading={loadingAdminData}
                 onEmailCustomer={(email, name) => {
                   setEmailDraft({
                     to: email,
@@ -1389,6 +1397,7 @@ export default function App() {
               />
             </ErrorBoundary>
           )}
+          </Suspense>
         </AdminLayout>
         </Suspense>
         {toast && (

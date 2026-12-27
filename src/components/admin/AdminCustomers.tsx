@@ -8,6 +8,7 @@ import type { InventoryLogEntry } from '../../../types/commerce';
 interface AdminCustomersProps {
   orders: Order[];
   inventoryLogs: InventoryLogEntry[];
+  loading?: boolean;
   onEmailCustomer?: (email: string, name: string) => void;
 }
 
@@ -24,34 +25,74 @@ interface CustomerProfile {
   preferredItems: string[];
 }
 
+function getOrderTimestampMs(createdAt: unknown): { ms: number; iso: string } {
+  if (!createdAt) return { ms: 0, iso: '' };
+  if (typeof createdAt === 'object') {
+    const obj = createdAt as {
+      toMillis?: unknown;
+      toDate?: unknown;
+      seconds?: unknown;
+    };
+    if (typeof obj.toDate === 'function') {
+      try {
+        const d = (obj.toDate as () => Date)();
+        if (d instanceof Date && !Number.isNaN(d.getTime())) {
+          return { ms: d.getTime(), iso: d.toISOString() };
+        }
+      } catch {
+        // ignore invalid Timestamp
+      }
+    }
+    if (typeof obj.toMillis === 'function') {
+      try {
+        const ms = Number((obj.toMillis as () => number)());
+        if (Number.isFinite(ms) && ms > 0) {
+          return { ms, iso: new Date(ms).toISOString() };
+        }
+      } catch {
+        // ignore invalid Timestamp
+      }
+    }
+    if (typeof obj.seconds === 'number' && Number.isFinite(obj.seconds)) {
+      const ms = obj.seconds * 1000;
+      return { ms, iso: new Date(ms).toISOString() };
+    }
+    return { ms: 0, iso: '' };
+  }
+  const str = String(createdAt);
+  const parsed = Date.parse(str);
+  return { ms: Number.isFinite(parsed) ? parsed : 0, iso: str };
+}
+
 export function AdminCustomers({
-  orders,
-  inventoryLogs,
+  orders = [],
+  inventoryLogs = [],
+  loading = false,
   onEmailCustomer,
 }: AdminCustomersProps) {
   const [search, setSearch] = useState('');
 
   const customers = useMemo<CustomerProfile[]>(() => {
+    const safeOrders = Array.isArray(orders) ? orders : [];
     const map = new Map<string, CustomerProfile & { itemCounts: Map<string, number>; lastTs: number }>();
 
-    for (const order of orders) {
-      const normPhone = normalizeKenyanPhone(order.customerPhone || '');
-      const key = normPhone || (order.customerEmail || '').trim().toLowerCase() || order.merchantReference;
-      const ts =
-        typeof order.createdAt === 'object' && order.createdAt && 'toMillis' in order.createdAt
-          ? order.createdAt.toMillis()
-          : Date.parse(String(order.createdAt || '')) || 0;
+    for (const order of safeOrders) {
+      if (!order) continue;
+      const normPhone = normalizeKenyanPhone(String(order.customerPhone || ''));
+      const normEmail = String(order.customerEmail || '').trim().toLowerCase();
+      const key = normPhone || normEmail || String(order.merchantReference || 'unknown');
+      const { ms: ts, iso: orderIso } = getOrderTimestampMs(order.createdAt);
 
       const existing = map.get(key) || {
         key,
-        name: order.customerName || 'Customer',
-        email: order.customerEmail || '',
-        phone: order.customerPhone || '',
-        zone: order.deliveryZoneName || '',
+        name: String(order.customerName || 'Customer'),
+        email: String(order.customerEmail || ''),
+        phone: String(order.customerPhone || ''),
+        zone: String(order.deliveryZoneName || ''),
         orderCount: 0,
         totalSpentKes: 0,
         completedSpentKes: 0,
-        lastOrderAt: String(order.createdAt || ''),
+        lastOrderAt: orderIso,
         preferredItems: [],
         itemCounts: new Map<string, number>(),
         lastTs: 0,
@@ -64,16 +105,19 @@ export function AdminCustomers({
       }
       if (ts >= existing.lastTs) {
         existing.lastTs = ts;
-        existing.lastOrderAt =
-          typeof order.createdAt === 'object' && order.createdAt && 'toDate' in order.createdAt
-            ? order.createdAt.toDate().toISOString()
-            : String(order.createdAt || '');
-        if (order.customerName) existing.name = order.customerName;
-        if (order.deliveryZoneName) existing.zone = order.deliveryZoneName;
+        if (orderIso) existing.lastOrderAt = orderIso;
+        if (order.customerName) existing.name = String(order.customerName);
+        if (order.deliveryZoneName) existing.zone = String(order.deliveryZoneName);
       }
-      for (const item of order.items || []) {
-        const label = item.title.split('(')[0].trim();
-        existing.itemCounts.set(label, (existing.itemCounts.get(label) || 0) + item.quantity);
+      if (!existing.email && order.customerEmail) existing.email = String(order.customerEmail);
+      if (!existing.phone && order.customerPhone) existing.phone = String(order.customerPhone);
+
+      const items = Array.isArray(order.items) ? order.items : [];
+      for (const item of items) {
+        if (!item) continue;
+        const label = String(item.title || 'Hair Unit').split('(')[0].trim();
+        const qty = Number(item.quantity) || 1;
+        existing.itemCounts.set(label, (existing.itemCounts.get(label) || 0) + qty);
       }
       map.set(key, existing);
     }
@@ -89,20 +133,22 @@ export function AdminCustomers({
       .sort((a, b) => b.totalSpentKes - a.totalSpentKes);
   }, [orders]);
 
-  const whatsappSalesCount = useMemo(
-    () => inventoryLogs.filter((l) => l.adjustmentType === 'SALE' && l.reason.includes('[WHATSAPP]')).length,
-    [inventoryLogs],
-  );
+  const whatsappSalesCount = useMemo(() => {
+    const safeLogs = Array.isArray(inventoryLogs) ? inventoryLogs : [];
+    return safeLogs.filter(
+      (l) => l && l.adjustmentType === 'SALE' && String(l.reason || '').includes('[WHATSAPP]'),
+    ).length;
+  }, [inventoryLogs]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return customers;
     return customers.filter(
       (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.phone.toLowerCase().includes(q) ||
-        c.email.toLowerCase().includes(q) ||
-        c.zone.toLowerCase().includes(q),
+        String(c.name || '').toLowerCase().includes(q) ||
+        String(c.phone || '').toLowerCase().includes(q) ||
+        String(c.email || '').toLowerCase().includes(q) ||
+        String(c.zone || '').toLowerCase().includes(q),
     );
   }, [customers, search]);
 
@@ -137,16 +183,16 @@ export function AdminCustomers({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
-            Customer Directory
+            Customers &amp; CRM
           </h1>
           <p className="text-sm text-zinc-400 mt-1">
-            Repeat buyer profiles built from existing orders with zero extra database reads.
+            Repeat buyer profiles, lifetime spend, and one-click follow-ups built from your orders.
           </p>
         </div>
         <button
           type="button"
           onClick={handleExportCsv}
-          disabled={filtered.length === 0}
+          disabled={filtered.length === 0 || loading}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-semibold text-white hover:border-gold-500 hover:text-gold-300 disabled:opacity-40 cursor-pointer shrink-0 self-start sm:self-auto"
         >
           <Download className="w-4 h-4" />

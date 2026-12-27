@@ -34,7 +34,7 @@ const NAV_ITEMS = [
   { label: 'Products', path: '/admin/products', icon: Layers },
   { label: 'Inventory', path: '/admin/inventory', icon: Package },
   { label: 'Orders', path: '/admin/orders', icon: ShoppingCart },
-  { label: 'Customers', path: '/admin/customers', icon: Users },
+  { label: 'Customers (CRM)', path: '/admin/customers', icon: Users },
   { label: 'Promotions', path: '/admin/promotions', icon: Tag },
   { label: 'Reviews', path: '/admin/reviews', icon: MessageSquare },
   { label: 'Email', path: '/admin/gmail', icon: Mail },
@@ -69,6 +69,9 @@ export function AdminLayout({
 
   const isActive = (path: string) => {
     if (path === '/admin') return currentPath === '/admin';
+    if (path === '/admin/customers') {
+      return currentPath.startsWith('/admin/customers') || currentPath.startsWith('/admin/crm');
+    }
     return currentPath.startsWith(path);
   };
 
@@ -80,7 +83,9 @@ export function AdminLayout({
     if (currentPath.startsWith('/admin/inventory/')) return 'Products / Edit Product';
     if (currentPath.startsWith('/admin/inventory')) return 'Inventory Control';
     if (currentPath.startsWith('/admin/orders')) return 'Orders & Fulfillment';
-    if (currentPath.startsWith('/admin/customers')) return 'Customer Directory';
+    if (currentPath.startsWith('/admin/customers') || currentPath.startsWith('/admin/crm')) {
+      return 'Customers & CRM';
+    }
     if (currentPath.startsWith('/admin/promotions')) return 'Promotions & Discounts';
     if (currentPath.startsWith('/admin/reviews')) return 'Review Moderation';
     if (currentPath.startsWith('/admin/gmail')) return 'Customer Email (Gmail)';
@@ -124,7 +129,7 @@ export function AdminLayout({
         </button>
       </div>
 
-      <nav className="flex-1 p-3 space-y-1">
+      <nav className="flex-1 overflow-y-auto p-3 space-y-1">
         {NAV_ITEMS.map(({ label, path, icon: Icon }) => {
           const active = isActive(path);
           return (

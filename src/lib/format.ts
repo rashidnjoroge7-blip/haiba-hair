@@ -92,17 +92,24 @@ export function isSafeHttpOrAssetUrl(url: string): boolean {
 
 export function formatDateTime(value: unknown): string {
   if (!value) return '—';
-  if (typeof value === 'object' && value !== null && 'toDate' in value) {
-    const d = (value as { toDate: () => Date }).toDate();
-    return d.toLocaleString('en-KE', {
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+  let d: Date;
+  if (typeof value === 'object' && value !== null) {
+    const obj = value as { toDate?: unknown; seconds?: unknown };
+    if (typeof obj.toDate === 'function') {
+      try {
+        d = (obj.toDate as () => Date)();
+      } catch {
+        return '—';
+      }
+    } else if (typeof obj.seconds === 'number' && Number.isFinite(obj.seconds)) {
+      d = new Date(obj.seconds * 1000);
+    } else {
+      return '—';
+    }
+  } else {
+    d = new Date(String(value));
   }
-  const d = new Date(String(value));
-  if (Number.isNaN(d.getTime())) return '—';
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '—';
   return d.toLocaleString('en-KE', {
     day: '2-digit',
     month: 'short',
