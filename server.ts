@@ -477,7 +477,8 @@ const seedProductsSchema = z.object({
   overwriteExisting: z.boolean().optional(),
 });
 
-async function startServer(): Promise<void> {
+export async function createApp(options: { attachStatic?: boolean } = {}): Promise<express.Express> {
+  const { attachStatic = true } = options;
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -1208,6 +1209,10 @@ async function startServer(): Promise<void> {
     });
   });
 
+  if (!attachStatic) {
+    return app;
+  }
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -1221,10 +1226,22 @@ async function startServer(): Promise<void> {
       express.static(distPath, {
         index: false,
         setHeaders(res, filePath) {
-          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          const baseName = path.basename(filePath);
+          const isServiceWorkerOrManifest =
+            baseName === 'sw.js' ||
+            baseName === 'registerSW.js' ||
+            baseName === 'manifest.webmanifest' ||
+            /^workbox-.*\.js$/i.test(baseName);
+
+          if (isServiceWorkerOrManifest || filePath.endsWith('.html')) {
+            res.setHeader(
+              'Cache-Control',
+              'no-store, no-cache, must-revalidate, proxy-revalidate',
+            );
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-          } else if (filePath.endsWith('.html')) {
-            res.setHeader('Cache-Control', 'no-cache');
           } else {
             res.setHeader('Cache-Control', 'public, max-age=86400');
           }
@@ -1232,11 +1249,21 @@ async function startServer(): Promise<void> {
       }),
     );
     app.get('*', (_req, res) => {
-      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader(
+        'Cache-Control',
+        'no-store, no-cache, must-revalidate, proxy-revalidate',
+      );
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
+  return app;
+}
+
+async function startServer(): Promise<void> {
+  const app = await createApp({ attachStatic: true });
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`HaibaHair server listening on http://localhost:${PORT}`);
     if (IS_PROD) {
@@ -1261,7 +1288,9 @@ async function startServer(): Promise<void> {
   process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
