@@ -346,6 +346,19 @@ function docToProduct(doc: FsDoc): Product | null {
     ? rawRelated.filter((r): r is string => typeof r === 'string' && Boolean(r.trim())).slice(0, 4)
     : [];
 
+  const rawLengths = fromFsValue(f.lengths);
+  const lengths = Array.isArray(rawLengths)
+    ? rawLengths.filter((x): x is string => typeof x === 'string' && Boolean(x.trim())).slice(0, 12)
+    : [];
+  const rawColors = fromFsValue(f.colors);
+  const colors = Array.isArray(rawColors)
+    ? rawColors.filter((x): x is string => typeof x === 'string' && Boolean(x.trim())).slice(0, 12)
+    : [];
+  const rawDensities = fromFsValue(f.densities);
+  const densities = Array.isArray(rawDensities)
+    ? rawDensities.filter((x): x is string => typeof x === 'string' && Boolean(x.trim())).slice(0, 8)
+    : [];
+
   return {
     id,
     title: String(fromFsValue(f.title) || id),
@@ -365,6 +378,21 @@ function docToProduct(doc: FsDoc): Product | null {
     images,
     relatedProductIds,
     visualKey: String(fromFsValue(f.visualKey) || 'lace-wig'),
+    ...(lengths.length ? { lengths } : {}),
+    ...(colors.length ? { colors } : {}),
+    ...(densities.length ? { densities } : {}),
+    ...(typeof fromFsValue(f.texture) === 'string' && String(fromFsValue(f.texture)).trim()
+      ? { texture: String(fromFsValue(f.texture)).trim() }
+      : {}),
+    ...(typeof fromFsValue(f.laceType) === 'string' && String(fromFsValue(f.laceType)).trim()
+      ? { laceType: String(fromFsValue(f.laceType)).trim() }
+      : {}),
+    ...(typeof fromFsValue(f.hairOrigin) === 'string' && String(fromFsValue(f.hairOrigin)).trim()
+      ? { hairOrigin: String(fromFsValue(f.hairOrigin)).trim() }
+      : {}),
+    ...(typeof fromFsValue(f.capSize) === 'string' && String(fromFsValue(f.capSize)).trim()
+      ? { capSize: String(fromFsValue(f.capSize)).trim() }
+      : {}),
     createdAt: String(fromFsValue(f.createdAt) || doc.createTime || NOW_ISO),
     updatedAt: String(fromFsValue(f.updatedAt) || doc.updateTime || NOW_ISO),
   };
@@ -413,6 +441,13 @@ function productToFsFields(p: Product): Record<string, FsValue> {
     images: toFsValue(cleanImages),
     pinnedRelatedIds: toFsValue(p.relatedProductIds.slice(0, 4).map((id) => id.trim().slice(0, 128)).filter(Boolean)),
     visualKey: toFsValue((p.visualKey || p.category.toLowerCase()).slice(0, 40)),
+    lengths: toFsValue((p.lengths || []).slice(0, 12).map((x) => x.trim().slice(0, 24)).filter(Boolean)),
+    colors: toFsValue((p.colors || []).slice(0, 12).map((x) => x.trim().slice(0, 48)).filter(Boolean)),
+    densities: toFsValue((p.densities || []).slice(0, 8).map((x) => x.trim().slice(0, 24)).filter(Boolean)),
+    texture: toFsValue((p.texture || '').trim().slice(0, 60)),
+    laceType: toFsValue((p.laceType || '').trim().slice(0, 60)),
+    hairOrigin: toFsValue((p.hairOrigin || '').trim().slice(0, 80)),
+    capSize: toFsValue((p.capSize || '').trim().slice(0, 60)),
   };
 }
 
@@ -824,6 +859,13 @@ export async function createProductAdmin(
     images,
     relatedProductIds: (payload.relatedProductIds || []).slice(0, 4),
     visualKey: (payload.visualKey || payload.category.toLowerCase()).slice(0, 40),
+    lengths: (payload.lengths || []).map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 12),
+    colors: (payload.colors || []).map((x) => x.trim().slice(0, 48)).filter(Boolean).slice(0, 12),
+    densities: (payload.densities || []).map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 8),
+    texture: (payload.texture || '').trim().slice(0, 60),
+    laceType: (payload.laceType || '').trim().slice(0, 60),
+    hairOrigin: (payload.hairOrigin || '').trim().slice(0, 80),
+    capSize: (payload.capSize || '').trim().slice(0, 60),
     createdAt: now,
     updatedAt: now,
   };
@@ -949,6 +991,26 @@ export async function updateProductAdmin(
       patch.visualKey !== undefined
         ? patch.visualKey.slice(0, 40)
         : existing.visualKey,
+    lengths:
+      patch.lengths !== undefined
+        ? patch.lengths.map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 12)
+        : existing.lengths,
+    colors:
+      patch.colors !== undefined
+        ? patch.colors.map((x) => x.trim().slice(0, 48)).filter(Boolean).slice(0, 12)
+        : existing.colors,
+    densities:
+      patch.densities !== undefined
+        ? patch.densities.map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 8)
+        : existing.densities,
+    texture:
+      patch.texture !== undefined ? patch.texture.trim().slice(0, 60) : existing.texture,
+    laceType:
+      patch.laceType !== undefined ? patch.laceType.trim().slice(0, 60) : existing.laceType,
+    hairOrigin:
+      patch.hairOrigin !== undefined ? patch.hairOrigin.trim().slice(0, 80) : existing.hairOrigin,
+    capSize:
+      patch.capSize !== undefined ? patch.capSize.trim().slice(0, 60) : existing.capSize,
     updatedAt: new Date().toISOString(),
   };
 

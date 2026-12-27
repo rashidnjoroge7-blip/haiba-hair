@@ -28,6 +28,13 @@ export interface Product {
   imageUrl: string;
   pinnedRelatedIds: string[];
   visualKey: string;
+  lengths?: string[];
+  colors?: string[];
+  densities?: string[];
+  texture?: string;
+  laceType?: string;
+  hairOrigin?: string;
+  capSize?: string;
   createdAt?: Timestamp | string;
   updatedAt?: Timestamp | string;
 }

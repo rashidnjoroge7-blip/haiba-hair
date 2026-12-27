@@ -1,0 +1,33 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'rashidnjoroge7@gmail.com';
+    }
+
+    function isAllowedProductImage() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|avif)');
+    }
+
+    // Product catalog images: publicly readable, upload/delete restricted to verified admin
+    match /products/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isVerifiedAdmin() && isAllowedProductImage();
+      allow delete: if isVerifiedAdmin();
+    }
+
+    // Default deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

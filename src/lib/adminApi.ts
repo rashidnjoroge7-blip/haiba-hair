@@ -33,6 +33,13 @@ export function commerceToStoreProduct(p: CommerceProduct): StoreProduct {
     imageUrl: p.images?.[0] || '',
     pinnedRelatedIds: p.relatedProductIds || [],
     visualKey: p.visualKey || p.category.toLowerCase(),
+    ...(p.lengths?.length ? { lengths: p.lengths } : {}),
+    ...(p.colors?.length ? { colors: p.colors } : {}),
+    ...(p.densities?.length ? { densities: p.densities } : {}),
+    ...(p.texture ? { texture: p.texture } : {}),
+    ...(p.laceType ? { laceType: p.laceType } : {}),
+    ...(p.hairOrigin ? { hairOrigin: p.hairOrigin } : {}),
+    ...(p.capSize ? { capSize: p.capSize } : {}),
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
   };

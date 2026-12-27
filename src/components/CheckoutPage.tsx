@@ -163,24 +163,6 @@ export function CheckoutPage({
     };
 
     try {
-      await createOrder(order);
-      onOrderCreated(order);
-
-      try {
-        sessionStorage.setItem(
-          'haibahair_last_order',
-          JSON.stringify({
-            merchantReference: order.merchantReference,
-            customerName: order.customerName,
-            totalKes: order.totalKes,
-            deliveryZoneName: order.deliveryZoneName,
-            items: order.items,
-          }),
-        );
-      } catch {
-        // Non-blocking
-      }
-
       const resp = await fetch('/api/pesapal/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -207,11 +189,36 @@ export function CheckoutPage({
         redirectUrl?: string;
         orderTrackingId?: string;
         amountKes?: number;
+        subtotalKes?: number;
+        deliveryFeeKes?: number;
         error?: string;
         message?: string;
       };
 
       if (!resp.ok || !data.redirectUrl) {
+        if (resp.status >= 400 && resp.status < 500) {
+          setErrorMsg(
+            data.message || 'Please review your order details and try again.',
+          );
+          setSubmitting(false);
+          return;
+        }
+        await createOrder(order);
+        onOrderCreated(order);
+        try {
+          sessionStorage.setItem(
+            'haibahair_last_order',
+            JSON.stringify({
+              merchantReference: order.merchantReference,
+              customerName: order.customerName,
+              totalKes: order.totalKes,
+              deliveryZoneName: order.deliveryZoneName,
+              items: order.items,
+            }),
+          );
+        } catch {
+          // Non-blocking
+        }
         onClearCart();
         setSavedPendingOrder({
           reference: merchantReference,
@@ -229,16 +236,44 @@ export function CheckoutPage({
         return;
       }
 
+      const rawTrackingId = (data.orderTrackingId || '').trim();
+      const safeTrackingId = /^[a-zA-Z0-9\-_]{4,128}$/.test(rawTrackingId) ? rawTrackingId : '';
+      const serverSubtotal =
+        typeof data.subtotalKes === 'number' && Number.isFinite(data.subtotalKes) && data.subtotalKes > 0
+          ? Math.round(data.subtotalKes)
+          : Math.round(order.subtotalKes);
+      const serverDeliveryFee =
+        typeof data.deliveryFeeKes === 'number' &&
+        Number.isFinite(data.deliveryFeeKes) &&
+        data.deliveryFeeKes >= 0
+          ? Math.round(data.deliveryFeeKes)
+          : Math.round(order.deliveryFeeKes);
+      const serverTotal = serverSubtotal + serverDeliveryFee;
+
+      const persistedOrder: Order = {
+        ...order,
+        orderTrackingId: safeTrackingId,
+        subtotalKes: serverSubtotal,
+        deliveryFeeKes: serverDeliveryFee,
+        totalKes: serverTotal,
+        pesapalDescription: safeTrackingId
+          ? 'Redirected to Pesapal hosted checkout'
+          : order.pesapalDescription,
+      };
+
+      await createOrder(persistedOrder);
+      onOrderCreated(persistedOrder);
+
       try {
         sessionStorage.setItem(
           'haibahair_last_order',
           JSON.stringify({
-            merchantReference: order.merchantReference,
-            orderTrackingId: data.orderTrackingId || '',
-            customerName: order.customerName,
-            totalKes: typeof data.amountKes === 'number' ? data.amountKes : order.totalKes,
-            deliveryZoneName: order.deliveryZoneName,
-            items: order.items,
+            merchantReference: persistedOrder.merchantReference,
+            orderTrackingId: persistedOrder.orderTrackingId,
+            customerName: persistedOrder.customerName,
+            totalKes: persistedOrder.totalKes,
+            deliveryZoneName: persistedOrder.deliveryZoneName,
+            items: persistedOrder.items,
           }),
         );
       } catch {

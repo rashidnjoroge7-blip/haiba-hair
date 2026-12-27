@@ -80,12 +80,33 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEm
     }
   };
 
+  const extractOrderTrackingId = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (trimmed.includes('OrderTrackingId=')) {
+      try {
+        const candidateUrl = trimmed.startsWith('http')
+          ? new URL(trimmed)
+          : new URL(trimmed.startsWith('/') ? trimmed : `/${trimmed}`, window.location.origin);
+        const param = candidateUrl.searchParams.get('OrderTrackingId');
+        if (param) return param.trim();
+      } catch {
+        const match = trimmed.match(/OrderTrackingId=([a-zA-Z0-9\-_]{4,128})/i);
+        if (match) return match[1];
+      }
+    }
+    return trimmed;
+  };
+
   const verifyByTrackingId = async (trackingId: string) => {
     if (!activeOrder) return;
-    const cleanTrackingId = trackingId.trim();
+    const cleanTrackingId = extractOrderTrackingId(trackingId);
     if (!cleanTrackingId || !/^[a-zA-Z0-9\-_]{4,128}$/.test(cleanTrackingId)) {
-      setVerifyFeedback('Enter a valid Pesapal OrderTrackingId first.');
+      setVerifyFeedback('Enter a valid Pesapal OrderTrackingId UUID (or paste the full /checkout/callback URL).');
       return;
+    }
+    if (cleanTrackingId !== trackingIdDraft) {
+      setTrackingIdDraft(cleanTrackingId);
     }
 
     setVerifying(true);

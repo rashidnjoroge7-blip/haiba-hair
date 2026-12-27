@@ -118,9 +118,12 @@ function handleRepositoryError(res: Response, error: unknown, fallbackMessage: s
   });
 }
 
+const SAFE_LOCAL_IMAGE_RE = /^\/(?:src\/assets\/)?images\/[a-zA-Z0-9_\-]+\.(?:jpg|jpeg|png|webp|avif)$/;
+
 function isSafeImageUrl(val: string): boolean {
   if (!val) return true;
-  if (val.startsWith('/src/assets/images/')) return true;
+  if (SAFE_LOCAL_IMAGE_RE.test(val)) return true;
+  if (/\s/.test(val)) return false;
   try {
     const parsed = new URL(val);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
@@ -268,6 +271,13 @@ const createProductSchema = z.object({
   images: z.array(safeImageUrlSchema).max(8).optional(),
   relatedProductIds: z.array(z.string().trim().max(128)).max(4).optional(),
   visualKey: z.string().trim().max(40).optional(),
+  lengths: z.array(z.string().trim().max(24)).max(12).optional(),
+  colors: z.array(z.string().trim().max(48)).max(12).optional(),
+  densities: z.array(z.string().trim().max(24)).max(8).optional(),
+  texture: z.string().trim().max(60).optional(),
+  laceType: z.string().trim().max(60).optional(),
+  hairOrigin: z.string().trim().max(80).optional(),
+  capSize: z.string().trim().max(60).optional(),
 });
 
 const updateProductSchema = createProductSchema.partial();
@@ -506,7 +516,7 @@ async function startServer(): Promise<void> {
       credentialsConfigured,
       ipnConfigured,
       ipnFormatValid: !ipnIssue,
-      ...(ipnIssue && !isValidPesapalIpnId(runtimeIpnId) ? { ipnIssue } : {}),
+      ...(ipnIssue ? { ipnIssue } : {}),
       ready: credentialsConfigured && ipnConfigured,
       missingSecrets,
       ipnUrl: `${baseAppUrl}/api/pesapal/ipn`,

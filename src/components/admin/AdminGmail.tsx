@@ -4,6 +4,7 @@ import {
   CheckCheck,
   Inbox,
   Mail,
+  Paperclip,
   PenSquare,
   RefreshCw,
   Reply,
@@ -12,17 +13,23 @@ import {
   ShieldCheck,
   Trash2,
   Unplug,
+  Upload,
   X,
 } from 'lucide-react';
 import {
   buildOrderEmailDraft,
   fetchGmailProfile,
+  formatAttachmentSize,
   getGmailMessageDetail,
   GmailApiError,
   listGmailMessages,
   markGmailRead,
+  MAX_GMAIL_ATTACHMENT_BYTES,
+  MAX_GMAIL_ATTACHMENTS,
+  readFileAsAttachment,
   sendGmailMessage,
   trashGmailMessage,
+  type GmailAttachmentPayload,
   type GmailMessageDetail,
   type GmailMessageSummary,
   type GmailProfile,
@@ -41,6 +48,7 @@ export interface GmailDraft {
   subject: string;
   body: string;
   threadId?: string;
+  attachments?: GmailAttachmentPayload[];
 }
 
 interface AdminGmailProps {
@@ -145,6 +153,8 @@ export function AdminGmail({
   const [draft, setDraft] = useState<GmailDraft>(EMPTY_DRAFT);
   const [draftError, setDraftError] = useState('');
   const [selectedOrderRef, setSelectedOrderRef] = useState('');
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [readingFiles, setReadingFiles] = useState(false);
 
   const [pendingSend, setPendingSend] = useState<GmailDraft | null>(null);
   const [sending, setSending] = useState(false);
@@ -156,6 +166,7 @@ export function AdminGmail({
 
   const listReqId = useRef(0);
   const detailReqId = useRef(0);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleApiError = useCallback((err: unknown, fallback: string) => {
     if (err instanceof GmailApiError && err.status === 401) {
@@ -288,6 +299,11 @@ export function AdminGmail({
     setNeedsReauth(false);
     setErrorMsg('');
     setComposeOpen(false);
+    setDraft(EMPTY_DRAFT);
+    setDraftError('');
+    setIsDraggingFiles(false);
+    setReadingFiles(false);
+    if (attachmentInputRef.current) attachmentInputRef.current.value = '';
     setPendingSend(null);
     setPendingTrash(null);
     onNotify?.('Gmail disconnected');
@@ -312,10 +328,87 @@ export function AdminGmail({
   };
 
   const openCompose = (prefill: GmailDraft = EMPTY_DRAFT) => {
-    setDraft(prefill);
+    setDraft({ ...prefill, attachments: prefill.attachments || [] });
     setDraftError('');
     setSelectedOrderRef('');
+    setIsDraggingFiles(false);
+    setReadingFiles(false);
+    if (attachmentInputRef.current) attachmentInputRef.current.value = '';
     setComposeOpen(true);
+  };
+
+  const closeCompose = () => {
+    setComposeOpen(false);
+    setIsDraggingFiles(false);
+    setReadingFiles(false);
+    setDraftError('');
+    if (attachmentInputRef.current) attachmentInputRef.current.value = '';
+  };
+
+  const handleAddFiles = async (fileList: FileList | File[]) => {
+    const incoming = Array.from(fileList);
+    if (incoming.length === 0) return;
+
+    const current = draft.attachments || [];
+    const remainingSlots = MAX_GMAIL_ATTACHMENTS - current.length;
+    if (remainingSlots <= 0) {
+      setDraftError(`Maximum of ${MAX_GMAIL_ATTACHMENTS} attachments per email reached.`);
+      return;
+    }
+
+    let runningBytes = current.reduce((sum, att) => sum + att.size, 0);
+    const errors: string[] = [];
+    const toProcess = incoming.slice(0, remainingSlots);
+    if (incoming.length > remainingSlots) {
+      errors.push(`Only the first ${remainingSlots} file(s) were added (max ${MAX_GMAIL_ATTACHMENTS} attachments).`);
+    }
+
+    setReadingFiles(true);
+    setDraftError('');
+    const added: GmailAttachmentPayload[] = [];
+
+    try {
+      for (const file of toProcess) {
+        if (file.size <= 0) {
+          errors.push(`"${file.name}" is empty and was skipped.`);
+          continue;
+        }
+        if (runningBytes + file.size > MAX_GMAIL_ATTACHMENT_BYTES) {
+          errors.push(
+            `"${file.name}" would exceed the ${formatAttachmentSize(MAX_GMAIL_ATTACHMENT_BYTES)} total attachment limit.`,
+          );
+          continue;
+        }
+        try {
+          const encoded = await readFileAsAttachment(file);
+          runningBytes += encoded.size;
+          added.push(encoded);
+        } catch (err) {
+          errors.push(err instanceof Error ? err.message : `Could not read "${file.name}".`);
+        }
+      }
+
+      if (added.length > 0) {
+        setDraft((prev) => ({
+          ...prev,
+          attachments: [...(prev.attachments || []), ...added],
+        }));
+      }
+      if (errors.length > 0) {
+        setDraftError(errors[0]);
+      }
+    } finally {
+      setReadingFiles(false);
+      if (attachmentInputRef.current) attachmentInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveAttachment = (index: number) => {
+    setDraft((prev) => ({
+      ...prev,
+      attachments: (prev.attachments || []).filter((_, i) => i !== index),
+    }));
+    setDraftError('');
   };
 
   const handleReply = () => {
@@ -342,7 +435,12 @@ export function AdminGmail({
     const order = orders.find((o) => o.merchantReference === merchantRef);
     if (!order) return;
     const built = buildOrderEmailDraft(order);
-    setDraft({ to: built.to, subject: built.subject, body: built.body });
+    setDraft((prev) => ({
+      to: built.to,
+      subject: built.subject,
+      body: built.body,
+      attachments: prev.attachments || [],
+    }));
     setDraftError('');
   };
 
@@ -377,6 +475,8 @@ export function AdminGmail({
       setComposeOpen(false);
       setDraft(EMPTY_DRAFT);
       setSelectedOrderRef('');
+      setIsDraggingFiles(false);
+      if (attachmentInputRef.current) attachmentInputRef.current.value = '';
       if (activeTab === 'SENT' || activeTab === 'ALL') {
         loadMessages(accessToken, activeTab, appliedSearch);
       }
@@ -798,7 +898,7 @@ export function AdminGmail({
         >
           <div
             className="absolute inset-0 bg-black/75 backdrop-blur-[1px]"
-            onClick={() => setComposeOpen(false)}
+            onClick={closeCompose}
           />
           <form
             onSubmit={handleReviewSend}
@@ -815,7 +915,7 @@ export function AdminGmail({
               </div>
               <button
                 type="button"
-                onClick={() => setComposeOpen(false)}
+                onClick={closeCompose}
                 aria-label="Close composer"
                 className="p-2 rounded-lg text-zinc-400 hover:bg-zinc-900 hover:text-white cursor-pointer"
               >
@@ -880,6 +980,119 @@ export function AdminGmail({
                 />
               </div>
 
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-medium text-zinc-400">
+                    Attachments (optional)
+                  </label>
+                  <span className="text-[11px] font-mono tabular-nums text-zinc-500">
+                    {(draft.attachments || []).length}/{MAX_GMAIL_ATTACHMENTS} ·{' '}
+                    {formatAttachmentSize(
+                      (draft.attachments || []).reduce((sum, att) => sum + att.size, 0),
+                    )}{' '}
+                    / {formatAttachmentSize(MAX_GMAIL_ATTACHMENT_BYTES)}
+                  </span>
+                </div>
+
+                <input
+                  ref={attachmentInputRef}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files?.length) {
+                      void handleAddFiles(e.target.files);
+                    }
+                  }}
+                />
+
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    if (!readingFiles && (draft.attachments || []).length < MAX_GMAIL_ATTACHMENTS) {
+                      attachmentInputRef.current?.click();
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (!readingFiles && (draft.attachments || []).length < MAX_GMAIL_ATTACHMENTS) {
+                        attachmentInputRef.current?.click();
+                      }
+                    }
+                  }}
+                  onDragEnter={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsDraggingFiles(true);
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!isDraggingFiles) setIsDraggingFiles(true);
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.currentTarget === e.target) setIsDraggingFiles(false);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsDraggingFiles(false);
+                    if (e.dataTransfer.files?.length) {
+                      void handleAddFiles(e.dataTransfer.files);
+                    }
+                  }}
+                  className={`rounded-lg border border-dashed px-4 py-3.5 text-center transition-colors cursor-pointer ${
+                    isDraggingFiles
+                      ? 'border-gold-400 bg-gold-500/12 text-gold-200'
+                      : 'border-zinc-700 bg-obsidian-900/70 text-zinc-400 hover:border-gold-500/60 hover:text-zinc-200'
+                  } ${readingFiles ? 'opacity-60 pointer-events-none' : ''}`}
+                >
+                  <div className="flex items-center justify-center gap-2 text-xs">
+                    <Upload className={`w-4 h-4 ${isDraggingFiles ? 'text-gold-300' : 'text-zinc-500'}`} />
+                    <span>
+                      {readingFiles
+                        ? 'Preparing attachments...'
+                        : 'Drag & drop files here, or click to browse'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-500 mt-1">
+                    Invoices, care guides, or product photos · up to {MAX_GMAIL_ATTACHMENTS} files,{' '}
+                    {formatAttachmentSize(MAX_GMAIL_ATTACHMENT_BYTES)} total
+                  </p>
+                </div>
+
+                {(draft.attachments || []).length > 0 && (
+                  <ul className="mt-2.5 space-y-1.5">
+                    {(draft.attachments || []).map((att, idx) => (
+                      <li
+                        key={`${att.filename}-${att.size}-${idx}`}
+                        className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-obsidian-900 border border-zinc-800 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Paperclip className="w-3.5 h-3.5 text-gold-400 shrink-0" />
+                          <span className="text-zinc-200 truncate">{att.filename}</span>
+                          <span className="text-[11px] font-mono tabular-nums text-zinc-500 shrink-0">
+                            {formatAttachmentSize(att.size)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveAttachment(idx)}
+                          aria-label={`Remove ${att.filename}`}
+                          className="p-1 rounded text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 cursor-pointer shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
               {draftError && (
                 <div className="flex items-center gap-2 p-3 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
                   <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
@@ -891,14 +1104,15 @@ export function AdminGmail({
             <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-2.5 bg-obsidian-900/60">
               <button
                 type="button"
-                onClick={() => setComposeOpen(false)}
+                onClick={closeCompose}
                 className="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-white hover:border-zinc-500 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 transition-colors cursor-pointer"
+                disabled={readingFiles}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 transition-colors cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Review &amp; Send</span>
@@ -944,6 +1158,33 @@ export function AdminGmail({
               <div className="p-3 rounded-lg bg-obsidian-900 border border-zinc-800 max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-zinc-300 leading-relaxed">
                 {pendingSend.body}
               </div>
+              {pendingSend.attachments && pendingSend.attachments.length > 0 && (
+                <div className="p-3 rounded-lg bg-obsidian-900 border border-zinc-800 space-y-1.5">
+                  <p className="text-zinc-400 font-medium">
+                    Attachments ({pendingSend.attachments.length} ·{' '}
+                    {formatAttachmentSize(
+                      pendingSend.attachments.reduce((sum, att) => sum + att.size, 0),
+                    )}
+                    )
+                  </p>
+                  <ul className="space-y-1">
+                    {pendingSend.attachments.map((att, idx) => (
+                      <li
+                        key={`${att.filename}-${idx}`}
+                        className="flex items-center justify-between gap-2 text-zinc-200"
+                      >
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <Paperclip className="w-3 h-3 text-gold-400 shrink-0" />
+                          <span className="truncate">{att.filename}</span>
+                        </span>
+                        <span className="font-mono tabular-nums text-[11px] text-zinc-500 shrink-0">
+                          {formatAttachmentSize(att.size)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-2.5 bg-obsidian-900/60">

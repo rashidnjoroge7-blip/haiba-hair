@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface ProductMediaProps {
   src: string;
@@ -6,6 +6,7 @@ interface ProductMediaProps {
   visualKey?: string;
   category?: string;
   className?: string;
+  onImageError?: (failed: boolean) => void;
 }
 
 function LuxuryHairFallbackArt({
@@ -86,8 +87,20 @@ function LuxuryHairFallbackArt({
   );
 }
 
-export function ProductMedia({ src, alt, visualKey = '', category = '', className = '' }: ProductMediaProps) {
+export function ProductMedia({
+  src,
+  alt,
+  visualKey = '',
+  category = '',
+  className = '',
+  onImageError,
+}: ProductMediaProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+    onImageError?.(false);
+  }, [src, onImageError]);
 
   if (!src || failed) {
     return (
@@ -102,7 +115,11 @@ export function ProductMedia({ src, alt, visualKey = '', category = '', classNam
       src={src}
       alt={alt}
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onLoad={() => onImageError?.(false)}
+      onError={() => {
+        setFailed(true);
+        onImageError?.(true);
+      }}
       className={`w-full h-full object-cover ${className}`}
     />
   );

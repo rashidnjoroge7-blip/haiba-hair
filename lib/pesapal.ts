@@ -154,7 +154,24 @@ export function assertPesapalOk<T>(
     : null);
 
   const errorField = env?.error ?? null;
-  const hasJsonError = errorField !== null && errorField !== undefined;
+  let hasJsonError = false;
+  let detail = '';
+
+  if (typeof errorField === 'string') {
+    if (errorField.trim()) {
+      hasJsonError = true;
+      detail = errorField.trim();
+    }
+  } else if (errorField && typeof errorField === 'object') {
+    const errType = typeof errorField.error_type === 'string' ? errorField.error_type.trim() : '';
+    const errCode = typeof errorField.code === 'string' ? errorField.code.trim() : '';
+    const errMsg = typeof errorField.message === 'string' ? errorField.message.trim() : '';
+    if (errType || errCode || errMsg) {
+      hasJsonError = true;
+      detail = [errCode || errType, errMsg].filter(Boolean).join(': ');
+    }
+  }
+
   const statusField = env?.status;
   const hasBadJsonStatus =
     statusField !== undefined &&
@@ -163,12 +180,6 @@ export function assertPesapalOk<T>(
     String(statusField).trim() !== '200';
 
   if (!response.ok || hasJsonError || hasBadJsonStatus) {
-    let detail = '';
-    if (typeof errorField === 'string' && errorField.trim()) {
-      detail = errorField.trim();
-    } else if (errorField && typeof errorField === 'object') {
-      detail = [errorField.code, errorField.message].filter(Boolean).join(': ');
-    }
     const statusLabel = statusField !== undefined && statusField !== null
       ? `status=${String(statusField)}`
       : `HTTP ${response.status}`;

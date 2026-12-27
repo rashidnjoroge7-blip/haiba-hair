@@ -1,6 +1,29 @@
-import React, { useState } from 'react';
-import { AlertCircle, ArrowLeft, Plus, Save, Trash2, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  ImagePlus,
+  Loader2,
+  Plus,
+  Save,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { SKU_REGEX, SLUG_REGEX, isSafeHttpOrAssetUrl, slugify } from '../../lib/format';
+import {
+  CAP_SIZE_PRESETS,
+  COLOR_PRESETS,
+  DENSITY_PRESETS,
+  HAIR_ORIGIN_PRESETS,
+  LACE_TYPE_PRESETS,
+  LENGTH_PRESETS,
+  TEXTURE_PRESETS,
+  buildSpecsSummaryLine,
+} from '../../lib/hairAttributes';
+import { uploadProductImage } from '../../lib/imageUpload';
 import { PRODUCT_CATEGORIES } from '../../lib/seedData';
 import type {
   Product as CommerceProduct,
@@ -45,9 +68,28 @@ export function AdminProductForm({
   const [description, setDescription] = useState(existingProduct?.description || '');
   const [details, setDetails] = useState(existingProduct?.details || '');
 
+  // Structured hair attributes
+  const [lengths, setLengths] = useState<string[]>(existingProduct?.lengths || []);
+  const [customLength, setCustomLength] = useState('');
+  const [colors, setColors] = useState<string[]>(existingProduct?.colors || []);
+  const [customColor, setCustomColor] = useState('');
+  const [densities, setDensities] = useState<string[]>(existingProduct?.densities || []);
+  const [customDensity, setCustomDensity] = useState('');
+  const [texture, setTexture] = useState(existingProduct?.texture || '');
+  const [laceType, setLaceType] = useState(existingProduct?.laceType || '');
+  const [hairOrigin, setHairOrigin] = useState(existingProduct?.hairOrigin || '');
+  const [capSize, setCapSize] = useState(existingProduct?.capSize || '');
+
   const [primaryImageUrl, setPrimaryImageUrl] = useState(existingProduct?.images?.[0] || '');
   const [galleryUrls, setGalleryUrls] = useState<string[]>(existingProduct?.images?.slice(1) || []);
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
+  const [primaryPreviewFailed, setPrimaryPreviewFailed] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [uploadingImages, setUploadingImages] = useState(false);
+  const [uploadStatusText, setUploadStatusText] = useState('');
+  const [uploadProgress, setUploadProgress] = useState(0);
 
   const [relatedProductIds, setRelatedProductIds] = useState<string[]>(
     (existingProduct?.relatedProductIds || []).slice(0, 4),
@@ -55,6 +97,14 @@ export function AdminProductForm({
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const categoryOptions = useMemo(() => {
+    const base = PRODUCT_CATEGORIES.filter((c) => c !== 'All');
+    if (category && !base.includes(category)) {
+      return [...base, category];
+    }
+    return base;
+  }, [category]);
 
   const otherProducts = allProducts.filter(
     (p) => p.id !== existingProduct?.id && p.status !== 'ARCHIVED',
@@ -85,11 +135,83 @@ export function AdminProductForm({
     setTagInput('');
   };
 
+  const handleImageFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0 || uploadingImages) return;
+
+    const existingCount = [primaryImageUrl.trim(), ...galleryUrls].filter(Boolean).length;
+    const remainingSlots = Math.max(0, 8 - existingCount);
+    if (remainingSlots <= 0) {
+      setErrorMsg('Maximum of 8 images reached (1 primary + 7 gallery). Remove an image before uploading more.');
+      return;
+    }
+
+    const batch = files.slice(0, remainingSlots);
+    if (files.length > remainingSlots) {
+      setErrorMsg(`Only uploading the first ${remainingSlots} image(s) to stay within the 8-image limit.`);
+    } else {
+      setErrorMsg('');
+    }
+
+    setUploadingImages(true);
+    setUploadProgress(0);
+    const folderSlug = slugify(slug || title) || 'catalog';
+    let needsPrimary = !primaryImageUrl.trim();
+    const errors: string[] = [];
+
+    try {
+      for (let i = 0; i < batch.length; i += 1) {
+        const file = batch[i];
+        setUploadStatusText(`Uploading ${i + 1} of ${batch.length}: ${file.name}`);
+        try {
+          const url = await uploadProductImage(file, folderSlug, (pct) => {
+            const overall = Math.round(((i + pct / 100) / batch.length) * 100);
+            setUploadProgress(overall);
+          });
+          if (needsPrimary) {
+            setPrimaryImageUrl(url);
+            needsPrimary = false;
+          } else {
+            setGalleryUrls((prev) => (prev.length < 7 ? [...prev, url] : prev));
+          }
+        } catch (err) {
+          errors.push(err instanceof Error ? err.message : `Failed to upload ${file.name}.`);
+        }
+      }
+
+      if (errors.length > 0) {
+        setErrorMsg(errors[0]);
+      }
+    } finally {
+      setUploadingImages(false);
+      setUploadStatusText('');
+      setUploadProgress(0);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleDropFiles = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(false);
+    if (e.dataTransfer.files?.length) {
+      void handleImageFiles(e.dataTransfer.files);
+    }
+  };
+
   const handleAddGalleryUrl = () => {
     const url = newGalleryUrl.trim();
     if (!url) return;
     if (!isSafeHttpOrAssetUrl(url)) {
-      setErrorMsg('Gallery URL must start with https://, http://, or /src/assets/images/.');
+      setErrorMsg('Image URL must be https://, http://, /images/<file>.jpg, or /src/assets/images/<file>.jpg.');
+      return;
+    }
+    if (!primaryImageUrl.trim()) {
+      setErrorMsg('');
+      setPrimaryImageUrl(url);
+      setNewGalleryUrl('');
       return;
     }
     if (galleryUrls.length >= 7) {
@@ -99,6 +221,29 @@ export function AdminProductForm({
     setErrorMsg('');
     setGalleryUrls((prev) => [...prev, url]);
     setNewGalleryUrl('');
+  };
+
+  const moveGalleryItem = (idx: number, direction: -1 | 1) => {
+    const target = idx + direction;
+    if (target < 0 || target >= galleryUrls.length) return;
+    setGalleryUrls((prev) => {
+      const next = [...prev];
+      const temp = next[idx];
+      next[idx] = next[target];
+      next[target] = temp;
+      return next;
+    });
+  };
+
+  const promoteGalleryItemToPrimary = (idx: number) => {
+    const chosen = galleryUrls[idx];
+    if (!chosen) return;
+    const oldPrimary = primaryImageUrl.trim();
+    setGalleryUrls((prev) => {
+      const rest = prev.filter((_, i) => i !== idx);
+      return oldPrimary ? [oldPrimary, ...rest] : rest;
+    });
+    setPrimaryImageUrl(chosen);
   };
 
   const toggleRelated = (id: string) => {
@@ -138,7 +283,7 @@ export function AdminProductForm({
     const allImages = [primaryImageUrl.trim(), ...galleryUrls.map((u) => u.trim())].filter(Boolean);
     for (const url of allImages) {
       if (!isSafeHttpOrAssetUrl(url)) {
-        setErrorMsg('All image URLs must start with https://, http://, or /src/assets/images/.');
+        setErrorMsg('All image URLs must be https://, http://, /images/<file>.jpg, or /src/assets/images/<file>.jpg.');
         return;
       }
     }
@@ -168,6 +313,13 @@ export function AdminProductForm({
       images: allImages,
       relatedProductIds: relatedProductIds.slice(0, 4),
       visualKey: existingProduct?.visualKey || category.toLowerCase(),
+      lengths: lengths.slice(0, 12),
+      colors: colors.slice(0, 12),
+      densities: densities.slice(0, 8),
+      texture: texture.trim().slice(0, 60),
+      laceType: laceType.trim().slice(0, 60),
+      hairOrigin: hairOrigin.trim().slice(0, 80),
+      capSize: capSize.trim().slice(0, 60),
     };
 
     setSaving(true);
@@ -198,11 +350,11 @@ export function AdminProductForm({
 
         <button
           type="submit"
-          disabled={saving}
+          disabled={saving || uploadingImages}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Save className="w-4 h-4" />
-          <span>{saving ? 'Saving...' : 'Save & Revalidate'}</span>
+          <span>{saving ? 'Saving...' : uploadingImages ? 'Uploading...' : 'Save & Revalidate'}</span>
         </button>
       </div>
 
@@ -265,7 +417,7 @@ export function AdminProductForm({
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
               >
-                {PRODUCT_CATEGORIES.filter((c) => c !== 'All').map((c) => (
+                {categoryOptions.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -348,6 +500,380 @@ export function AdminProductForm({
             />
           </div>
 
+          {/* Hair Attributes Section */}
+          <div className="pt-4 border-t border-zinc-800 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Hair Attributes &amp; Specifications</h2>
+                <p className="text-[11px] text-zinc-400">
+                  Select available lengths, shades, density, and texture/style shown on the product page.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const summary = buildSpecsSummaryLine({
+                    lengths,
+                    densities,
+                    texture,
+                    laceType,
+                    colors,
+                    hairOrigin,
+                    capSize,
+                  });
+                  if (summary) setDetails(summary);
+                }}
+                className="px-3 py-1.5 rounded-md border border-gold-500/40 bg-gold-500/10 text-[11px] font-medium text-gold-300 hover:bg-gold-500/20 cursor-pointer shrink-0"
+              >
+                Auto-fill Specs Line
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Texture / Styling
+                </label>
+                <input
+                  list="haiba-texture-options"
+                  value={texture}
+                  onChange={(e) => setTexture(e.target.value)}
+                  maxLength={60}
+                  placeholder="e.g. Body Wave, Straight, Curly"
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                />
+                <datalist id="haiba-texture-options">
+                  {TEXTURE_PRESETS.map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Lace / Construction
+                </label>
+                <input
+                  list="haiba-lace-options"
+                  value={laceType}
+                  onChange={(e) => setLaceType(e.target.value)}
+                  maxLength={60}
+                  placeholder="e.g. 13×4 HD Frontal"
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                />
+                <datalist id="haiba-lace-options">
+                  {LACE_TYPE_PRESETS.map((l) => (
+                    <option key={l} value={l} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Hair Origin / Quality
+                </label>
+                <input
+                  list="haiba-origin-options"
+                  value={hairOrigin}
+                  onChange={(e) => setHairOrigin(e.target.value)}
+                  maxLength={80}
+                  placeholder="e.g. 100% Virgin Human Hair"
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                />
+                <datalist id="haiba-origin-options">
+                  {HAIR_ORIGIN_PRESETS.map((o) => (
+                    <option key={o} value={o} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Cap Size / Fit
+                </label>
+                <input
+                  list="haiba-cap-options"
+                  value={capSize}
+                  onChange={(e) => setCapSize(e.target.value)}
+                  maxLength={60}
+                  placeholder='e.g. Medium (22"–22.5")'
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                />
+                <datalist id="haiba-cap-options">
+                  {CAP_SIZE_PRESETS.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+              </div>
+            </div>
+
+            {/* Lengths (inches) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-zinc-300">
+                  Lengths in Inches ({lengths.length}/12)
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {LENGTH_PRESETS.map((len) => {
+                  const selected = lengths.includes(len);
+                  return (
+                    <button
+                      key={len}
+                      type="button"
+                      onClick={() =>
+                        setLengths((prev) =>
+                          selected
+                            ? prev.filter((x) => x !== len)
+                            : prev.length < 12
+                            ? [...prev, len]
+                            : prev,
+                        )
+                      }
+                      className={`px-2.5 py-1 rounded-md text-xs font-mono border cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
+                          : 'bg-obsidian-950 border-zinc-800 text-zinc-300 hover:border-gold-500/60'
+                      }`}
+                    >
+                      {len}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={customLength}
+                  onChange={(e) => setCustomLength(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const v = customLength.trim().slice(0, 24);
+                      if (v && !lengths.includes(v) && lengths.length < 12) {
+                        setLengths((prev) => [...prev, v]);
+                      }
+                      setCustomLength('');
+                    }
+                  }}
+                  placeholder='Custom length (e.g. 32" or 18/20/22")'
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const v = customLength.trim().slice(0, 24);
+                    if (v && !lengths.includes(v) && lengths.length < 12) {
+                      setLengths((prev) => [...prev, v]);
+                    }
+                    setCustomLength('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
+                >
+                  Add
+                </button>
+              </div>
+              {lengths.some((l) => !(LENGTH_PRESETS as readonly string[]).includes(l)) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {lengths
+                    .filter((l) => !(LENGTH_PRESETS as readonly string[]).includes(l))
+                    .map((l) => (
+                      <span
+                        key={l}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gold-500/15 border border-gold-500/40 text-[11px] font-mono text-gold-200"
+                      >
+                        <span>{l}</span>
+                        <button
+                          type="button"
+                          onClick={() => setLengths((prev) => prev.filter((x) => x !== l))}
+                          aria-label={`Remove length ${l}`}
+                          className="cursor-pointer hover:text-white"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                </div>
+              )}
+            </div>
+
+            {/* Density */}
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-zinc-300">
+                Hair Density ({densities.length}/8)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {DENSITY_PRESETS.map((d) => {
+                  const selected = densities.includes(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() =>
+                        setDensities((prev) =>
+                          selected
+                            ? prev.filter((x) => x !== d)
+                            : prev.length < 8
+                            ? [...prev, d]
+                            : prev,
+                        )
+                      }
+                      className={`px-2.5 py-1 rounded-md text-xs font-mono border cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
+                          : 'bg-obsidian-950 border-zinc-800 text-zinc-300 hover:border-gold-500/60'
+                      }`}
+                    >
+                      {d}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={customDensity}
+                  onChange={(e) => setCustomDensity(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const v = customDensity.trim().slice(0, 24);
+                      if (v && !densities.includes(v) && densities.length < 8) {
+                        setDensities((prev) => [...prev, v]);
+                      }
+                      setCustomDensity('');
+                    }
+                  }}
+                  placeholder="Custom density (e.g. 300%)"
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const v = customDensity.trim().slice(0, 24);
+                    if (v && !densities.includes(v) && densities.length < 8) {
+                      setDensities((prev) => [...prev, v]);
+                    }
+                    setCustomDensity('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
+                >
+                  Add
+                </button>
+              </div>
+              {densities.some((d) => !(DENSITY_PRESETS as readonly string[]).includes(d)) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {densities
+                    .filter((d) => !(DENSITY_PRESETS as readonly string[]).includes(d))
+                    .map((d) => (
+                      <span
+                        key={d}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gold-500/15 border border-gold-500/40 text-[11px] font-mono text-gold-200"
+                      >
+                        <span>{d}</span>
+                        <button
+                          type="button"
+                          onClick={() => setDensities((prev) => prev.filter((x) => x !== d))}
+                          aria-label={`Remove density ${d}`}
+                          className="cursor-pointer hover:text-white"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                </div>
+              )}
+            </div>
+
+            {/* Colors / Shades */}
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-zinc-300">
+                Available Colors / Shades ({colors.length}/12)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {COLOR_PRESETS.map((c) => {
+                  const selected = colors.includes(c);
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() =>
+                        setColors((prev) =>
+                          selected
+                            ? prev.filter((x) => x !== c)
+                            : prev.length < 12
+                            ? [...prev, c]
+                            : prev,
+                        )
+                      }
+                      className={`px-2.5 py-1 rounded-md text-xs border cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
+                          : 'bg-obsidian-950 border-zinc-800 text-zinc-300 hover:border-gold-500/60'
+                      }`}
+                    >
+                      {c}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={customColor}
+                  onChange={(e) => setCustomColor(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const v = customColor.trim().slice(0, 48);
+                      if (v && !colors.includes(v) && colors.length < 12) {
+                        setColors((prev) => [...prev, v]);
+                      }
+                      setCustomColor('');
+                    }
+                  }}
+                  placeholder="Custom shade (e.g. Ombre 1B/30)"
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const v = customColor.trim().slice(0, 48);
+                    if (v && !colors.includes(v) && colors.length < 12) {
+                      setColors((prev) => [...prev, v]);
+                    }
+                    setCustomColor('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
+                >
+                  Add
+                </button>
+              </div>
+              {colors.some((c) => !(COLOR_PRESETS as readonly string[]).includes(c)) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {colors
+                    .filter((c) => !(COLOR_PRESETS as readonly string[]).includes(c))
+                    .map((c) => (
+                      <span
+                        key={c}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gold-500/15 border border-gold-500/40 text-[11px] text-gold-200"
+                      >
+                        <span>{c}</span>
+                        <button
+                          type="button"
+                          onClick={() => setColors((prev) => prev.filter((x) => x !== c))}
+                          aria-label={`Remove color ${c}`}
+                          className="cursor-pointer hover:text-white"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                </div>
+              )}
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-medium text-zinc-300 mb-1.5">
               Specifications Line
@@ -363,18 +889,102 @@ export function AdminProductForm({
 
           {/* Media Section */}
           <div className="pt-3 border-t border-zinc-800 space-y-3">
-            <h2 className="text-sm font-semibold text-white">Media</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-white">Media</h2>
+              <span className="text-[11px] text-zinc-500 font-mono">
+                {[primaryImageUrl.trim(), ...galleryUrls].filter(Boolean).length}/8 images
+              </span>
+            </div>
+
+            {/* Drag & Drop Firebase Storage Uploader */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!uploadingImages) setIsDraggingOver(true);
+              }}
+              onDragLeave={() => setIsDraggingOver(false)}
+              onDrop={handleDropFiles}
+              onClick={() => {
+                if (!uploadingImages) fileInputRef.current?.click();
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !uploadingImages) {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              aria-label="Upload product images"
+              className={`rounded-xl border border-dashed px-4 py-6 text-center transition-colors ${
+                uploadingImages
+                  ? 'border-gold-500/60 bg-gold-500/10 cursor-wait'
+                  : isDraggingOver
+                  ? 'border-gold-400 bg-gold-500/15 cursor-copy'
+                  : 'border-zinc-700 bg-obsidian-950 hover:border-gold-500/70 hover:bg-obsidian-900/60 cursor-pointer'
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files?.length) {
+                    void handleImageFiles(e.target.files);
+                  }
+                }}
+              />
+              {uploadingImages ? (
+                <div className="space-y-2.5 max-w-xs mx-auto">
+                  <Loader2 className="w-6 h-6 text-gold-400 animate-spin mx-auto" />
+                  <p className="text-xs font-medium text-gold-200 truncate">{uploadStatusText}</p>
+                  <div className="w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                    <div
+                      className="h-full bg-gold-400 transition-all duration-150"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] font-mono text-zinc-400">{uploadProgress}%</p>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <ImagePlus className="w-6 h-6 text-gold-400 mx-auto" />
+                  <p className="text-xs font-medium text-white">
+                    Drag &amp; drop product photos here, or{' '}
+                    <span className="text-gold-300 underline underline-offset-2">click to browse</span>
+                  </p>
+                  <p className="text-[11px] text-zinc-500">
+                    JPG, PNG, WebP, or AVIF · Up to 5 MB each · Saves directly to Firebase Storage
+                  </p>
+                </div>
+              )}
+            </div>
+
             <div>
               <label className="block text-xs font-medium text-zinc-300 mb-1.5">
                 Primary Image URL
               </label>
-              <input
-                type="text"
-                value={primaryImageUrl}
-                onChange={(e) => setPrimaryImageUrl(e.target.value)}
-                placeholder="https://... or /src/assets/images/..."
-                className="w-full px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
-              />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={primaryImageUrl}
+                  onChange={(e) => setPrimaryImageUrl(e.target.value)}
+                  placeholder="https://... or /images/your-photo.jpg"
+                  className="flex-1 min-w-0 px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                />
+                {primaryImageUrl.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setPrimaryImageUrl('')}
+                    aria-label="Clear primary image URL"
+                    className="px-3 py-2 rounded-lg border border-zinc-700 text-xs text-zinc-400 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
             <div>
@@ -386,8 +996,14 @@ export function AdminProductForm({
                   type="text"
                   value={newGalleryUrl}
                   onChange={(e) => setNewGalleryUrl(e.target.value)}
-                  placeholder="https://... or /src/assets/images/..."
-                  className="flex-1 px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-mono text-white"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddGalleryUrl();
+                    }
+                  }}
+                  placeholder="https://... or /images/side-view.jpg"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-mono text-white"
                 />
                 <button
                   type="button"
@@ -399,27 +1015,61 @@ export function AdminProductForm({
                 </button>
               </div>
               {galleryUrls.length > 0 && (
-                <ul className="mt-2 space-y-1.5">
+                <ul className="mt-2.5 space-y-2">
                   {galleryUrls.map((url, idx) => (
                     <li
                       key={`${url}-${idx}`}
-                      className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-obsidian-950 border border-zinc-800 text-xs"
+                      className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-obsidian-950 border border-zinc-800 text-xs"
                     >
-                      <span className="font-mono text-zinc-300 truncate">{url}</span>
-                      <button
-                        type="button"
-                        onClick={() => setGalleryUrls((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-zinc-500 hover:text-rose-400 cursor-pointer shrink-0"
-                        aria-label="Remove gallery URL"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="w-10 h-10 rounded overflow-hidden bg-obsidian-900 border border-zinc-800 shrink-0">
+                        <ProductMedia src={url} alt={`Gallery ${idx + 1}`} category={category} />
+                      </div>
+                      <span className="flex-1 min-w-0 font-mono text-zinc-300 truncate">{url}</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => promoteGalleryItemToPrimary(idx)}
+                          title="Make primary image"
+                          aria-label={`Make gallery image ${idx + 1} primary`}
+                          className="p-1.5 rounded border border-zinc-800 text-zinc-400 hover:text-gold-300 hover:border-gold-500/50 cursor-pointer"
+                        >
+                          <Star className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveGalleryItem(idx, -1)}
+                          title="Move up"
+                          aria-label={`Move gallery image ${idx + 1} up`}
+                          className="p-1.5 rounded border border-zinc-800 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === galleryUrls.length - 1}
+                          onClick={() => moveGalleryItem(idx, 1)}
+                          title="Move down"
+                          aria-label={`Move gallery image ${idx + 1} down`}
+                          className="p-1.5 rounded border border-zinc-800 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setGalleryUrls((prev) => prev.filter((_, i) => i !== idx))}
+                          className="p-1.5 rounded border border-zinc-800 text-zinc-500 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer"
+                          aria-label="Remove gallery URL"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="text-[11px] text-zinc-500 mt-1">
-                Ready for cloud storage URLs (Firebase Storage, Supabase, or CDN).
+              <p className="text-[11px] text-zinc-500 mt-1.5">
+                Accepts <span className="font-mono">https://</span> CDN/cloud links (Firebase Storage, Cloudinary), or flat repo images at <span className="font-mono">/images/photo.jpg</span> (Vercel) and <span className="font-mono">/src/assets/images/photo.jpg</span>.
               </p>
             </div>
           </div>
@@ -476,17 +1126,26 @@ export function AdminProductForm({
                 alt={title || 'Product preview'}
                 visualKey={category.toLowerCase()}
                 category={category}
+                onImageError={setPrimaryPreviewFailed}
               />
             </div>
+            {primaryImageUrl.trim() && primaryPreviewFailed && (
+              <p className="text-[11px] text-rose-300 leading-snug">
+                Could not load this image URL. Confirm the link is publicly reachable or matches a file in <span className="font-mono">/images/</span>.
+              </p>
+            )}
             {galleryUrls.length > 0 && (
               <div className="grid grid-cols-4 gap-2">
-                {galleryUrls.slice(0, 4).map((url, i) => (
-                  <div
+                {galleryUrls.slice(0, 7).map((url, i) => (
+                  <button
                     key={`${url}-${i}`}
-                    className="aspect-square rounded overflow-hidden bg-obsidian-950 border border-zinc-800"
+                    type="button"
+                    onClick={() => promoteGalleryItemToPrimary(i)}
+                    title="Click to set as primary"
+                    className="aspect-square rounded overflow-hidden bg-obsidian-950 border border-zinc-800 hover:border-gold-500 cursor-pointer"
                   >
                     <ProductMedia src={url} alt={`Gallery ${i + 1}`} category={category} />
-                  </div>
+                  </button>
                 ))}
               </div>
             )}

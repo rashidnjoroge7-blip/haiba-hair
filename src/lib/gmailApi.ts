@@ -35,6 +35,18 @@ export interface GmailMessageDetail extends GmailMessageSummary {
   bodyText: string;
 }
 
+export interface GmailAttachmentPayload {
+  filename: string;
+  mimeType: string;
+  size: number;
+  base64Data: string;
+}
+
+export const MAX_GMAIL_ATTACHMENTS = 5;
+export const MAX_GMAIL_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB combined raw limit
+
+const SAFE_MIME_RE = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i;
+
 interface RawGmailHeader {
   name?: string;
   value?: string;
@@ -77,13 +89,72 @@ function decodeBase64Url(input: string): string {
   }
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    chunks.push(String.fromCharCode(...slice));
+  }
+  return btoa(chunks.join(''));
+}
+
 function encodeBase64UrlUtf8(input: string): string {
   const bytes = new TextEncoder().encode(input);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
+  return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function wrapBase64Lines(base64: string, width = 76): string {
+  const lines: string[] = [];
+  for (let i = 0; i < base64.length; i += width) {
+    lines.push(base64.slice(i, i + width));
   }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return lines.join('\r\n');
+}
+
+function sanitizeAttachmentFilename(raw: string): string {
+  const base = raw.split(/[\\/]/).pop() || 'attachment';
+  const cleaned = base
+    .replace(/[\r\n\x00-\x1F\x7F"<>:*?|;]+/g, '_')
+    .trim()
+    .slice(0, 120);
+  return cleaned || 'attachment';
+}
+
+function toAsciiFallbackFilename(safeName: string): string {
+  const ascii = safeName.replace(/[^\x20-\x7E]/g, '_').trim();
+  return ascii || 'attachment';
+}
+
+function sanitizeMimeType(raw: string): string {
+  const trimmed = raw.trim().toLowerCase();
+  return SAFE_MIME_RE.test(trimmed) ? trimmed : 'application/octet-stream';
+}
+
+export function formatAttachmentSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 1024) return `${Math.max(0, Math.round(bytes))} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export async function readFileAsAttachment(file: File): Promise<GmailAttachmentPayload> {
+  if (file.size <= 0) {
+    throw new GmailApiError(`"${file.name}" is empty and cannot be attached.`, 400);
+  }
+  if (file.size > MAX_GMAIL_ATTACHMENT_BYTES) {
+    throw new GmailApiError(
+      `"${file.name}" exceeds the ${formatAttachmentSize(MAX_GMAIL_ATTACHMENT_BYTES)} total attachment limit.`,
+      400,
+    );
+  }
+  const buffer = await file.arrayBuffer();
+  const base64Data = bytesToBase64(new Uint8Array(buffer));
+  return {
+    filename: sanitizeAttachmentFilename(file.name),
+    mimeType: sanitizeMimeType(file.type || 'application/octet-stream'),
+    size: file.size,
+    base64Data,
+  };
 }
 
 function stripHtmlTags(html: string): string {
@@ -248,7 +319,13 @@ export async function getGmailMessageDetail(
 
 export async function sendGmailMessage(
   token: string,
-  payload: { to: string; subject: string; body: string; threadId?: string },
+  payload: {
+    to: string;
+    subject: string;
+    body: string;
+    threadId?: string;
+    attachments?: GmailAttachmentPayload[];
+  },
 ): Promise<{ id: string; threadId: string }> {
   const safeTo = sanitizeHeaderValue(payload.to);
   const safeSubject = sanitizeHeaderValue(payload.subject);
@@ -259,18 +336,79 @@ export async function sendGmailMessage(
     throw new GmailApiError('Please enter an email subject.', 400);
   }
 
+  const attachments = payload.attachments || [];
+  if (attachments.length > MAX_GMAIL_ATTACHMENTS) {
+    throw new GmailApiError(`You can attach up to ${MAX_GMAIL_ATTACHMENTS} files per email.`, 400);
+  }
+  const totalBytes = attachments.reduce((sum, att) => sum + att.size, 0);
+  if (totalBytes > MAX_GMAIL_ATTACHMENT_BYTES) {
+    throw new GmailApiError(
+      `Combined attachments exceed the ${formatAttachmentSize(MAX_GMAIL_ATTACHMENT_BYTES)} limit.`,
+      400,
+    );
+  }
+
   const encodedSubject = /[^\x20-\x7E]/.test(safeSubject)
-    ? `=?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(safeSubject)))}?=`
+    ? `=?UTF-8?B?${bytesToBase64(new TextEncoder().encode(safeSubject))}?=`
     : safeSubject;
 
-  const mime = [
-    `To: ${safeTo}`,
-    `Subject: ${encodedSubject}`,
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset="UTF-8"',
-    '',
-    payload.body.replace(/\r?\n/g, '\r\n'),
-  ].join('\r\n');
+  const normalizedBody = payload.body.replace(/\r?\n/g, '\r\n');
+
+  let mime: string;
+  if (attachments.length === 0) {
+    mime = [
+      `To: ${safeTo}`,
+      `Subject: ${encodedSubject}`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset="UTF-8"',
+      '',
+      normalizedBody,
+    ].join('\r\n');
+  } else {
+    const boundaryNonce =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID().replace(/-/g, '')
+        : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    const boundary = `haiba_${boundaryNonce}`;
+    const bodyBase64 = wrapBase64Lines(bytesToBase64(new TextEncoder().encode(normalizedBody)));
+
+    const parts: string[] = [
+      `To: ${safeTo}`,
+      `Subject: ${encodedSubject}`,
+      'MIME-Version: 1.0',
+      `Content-Type: multipart/mixed; boundary="${boundary}"`,
+      '',
+      `--${boundary}`,
+      'Content-Type: text/plain; charset="UTF-8"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      bodyBase64,
+    ];
+
+    for (const att of attachments) {
+      const safeName = sanitizeAttachmentFilename(att.filename);
+      const asciiName = toAsciiFallbackFilename(safeName);
+      const safeMime = sanitizeMimeType(att.mimeType);
+      const nonAscii = asciiName !== safeName;
+      const encodedParam = nonAscii
+        ? `; filename*=UTF-8''${encodeURIComponent(safeName)}`
+        : '';
+      const nameParam = `name="${asciiName}"`;
+
+      parts.push(
+        '',
+        `--${boundary}`,
+        `Content-Type: ${safeMime}; ${nameParam}`,
+        `Content-Disposition: attachment; filename="${asciiName}"${encodedParam}`,
+        'Content-Transfer-Encoding: base64',
+        '',
+        wrapBase64Lines(att.base64Data.replace(/\s+/g, '')),
+      );
+    }
+
+    parts.push('', `--${boundary}--`, '');
+    mime = parts.join('\r\n');
+  }
 
   const raw = encodeBase64UrlUtf8(mime);
   return gmailFetch<{ id: string; threadId: string }>(token, '/messages/send', {

@@ -633,6 +633,10 @@ export default function App() {
               onUpdateProduct={handleQuickProductUpdate}
               onArchiveProduct={handleArchiveProduct}
               onSeedCatalog={handleSeedCatalog}
+              onProductsImported={async () => {
+                await Promise.all([loadAdminData(), loadPublicData()]);
+              }}
+              onNotify={showToast}
             />
           ) : path.startsWith('/admin/inventory') ? (
             <AdminInventory

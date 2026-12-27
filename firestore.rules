@@ -46,7 +46,8 @@ service cloud.firestore {
         url == '' ||
         url.matches('^https://[^\\s]+$') ||
         url.matches('^http://[^\\s]+$') ||
-        url.matches('^/src/assets/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp|avif)$')
+        url.matches('^/src/assets/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp|avif)$') ||
+        url.matches('^/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp|avif)$')
       );
     }
 
@@ -61,7 +62,9 @@ service cloud.firestore {
           'id', 'title', 'slug', 'sku', 'category', 'tags', 'priceKes', 'compareAtKes',
           'stock', 'lowStockThreshold', 'published', 'featured', 'archived',
           'description', 'shortDescription', 'details', 'imageUrl', 'images',
-          'pinnedRelatedIds', 'visualKey', 'createdAt', 'updatedAt'
+          'pinnedRelatedIds', 'visualKey',
+          'lengths', 'colors', 'densities', 'texture', 'laceType', 'hairOrigin', 'capSize',
+          'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
@@ -84,6 +87,13 @@ service cloud.firestore {
         && (!('images' in data) || (data.images is list && data.images.size() <= 8 && (data.images.size() == 0 || isValidSafeUrl(data.images[0]))))
         && data.pinnedRelatedIds is list && data.pinnedRelatedIds.size() <= 6 && (data.pinnedRelatedIds.size() == 0 || isValidId(data.pinnedRelatedIds[0]))
         && data.visualKey is string && data.visualKey.size() <= 40
+        && (!('lengths' in data) || (data.lengths is list && data.lengths.size() <= 12 && (data.lengths.size() == 0 || (data.lengths[0] is string && data.lengths[0].size() <= 24))))
+        && (!('colors' in data) || (data.colors is list && data.colors.size() <= 12 && (data.colors.size() == 0 || (data.colors[0] is string && data.colors[0].size() <= 48))))
+        && (!('densities' in data) || (data.densities is list && data.densities.size() <= 8 && (data.densities.size() == 0 || (data.densities[0] is string && data.densities[0].size() <= 24))))
+        && (!('texture' in data) || (data.texture is string && data.texture.size() <= 60))
+        && (!('laceType' in data) || (data.laceType is string && data.laceType.size() <= 60))
+        && (!('hairOrigin' in data) || (data.hairOrigin is string && data.hairOrigin.size() <= 80))
+        && (!('capSize' in data) || (data.capSize is string && data.capSize.size() <= 60))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -219,7 +229,9 @@ service cloud.firestore {
           'title', 'slug', 'sku', 'category', 'tags', 'priceKes', 'compareAtKes',
           'stock', 'lowStockThreshold', 'published', 'featured', 'archived',
           'description', 'shortDescription', 'details', 'imageUrl', 'images',
-          'pinnedRelatedIds', 'visualKey', 'updatedAt'
+          'pinnedRelatedIds', 'visualKey',
+          'lengths', 'colors', 'densities', 'texture', 'laceType', 'hairOrigin', 'capSize',
+          'updatedAt'
         ]);
       allow delete: if isValidId(productId) && isAdmin();
     }
@@ -243,7 +255,7 @@ service cloud.firestore {
       allow create: if isValidId(orderId)
         && isValidOrderBase(incoming())
         && incoming().merchantReference == orderId
-        && incoming().orderTrackingId == ''
+        && (incoming().orderTrackingId == '' || incoming().orderTrackingId.matches('^[a-zA-Z0-9\\-_]{4,128}$'))
         && incoming().paymentStatus == 'PENDING'
         && incoming().fulfillmentStatus == 'Processing'
         && incoming().createdAt == request.time

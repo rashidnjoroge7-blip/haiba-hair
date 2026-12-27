@@ -12,6 +12,7 @@ import {
 } from '../lib/variants';
 import { PaymentBadges } from './PaymentBadges';
 import { ProductMedia } from './ProductMedia';
+import { ProductZoomViewer } from './ProductZoomViewer';
 import { StatusBadge } from './StatusText';
 import { WhatsAppCheckoutPanel } from './WhatsAppCheckoutPanel';
 
@@ -65,20 +66,26 @@ export function ProductDetailPage({
   const [addedFlash, setAddedFlash] = useState(false);
   const [primaryId, setPrimaryId] = useState(() => getDefaultVariantSelection(variantConfig).primaryId);
   const [secondaryId, setSecondaryId] = useState(() => getDefaultVariantSelection(variantConfig).secondaryId);
+  const [selectedColor, setSelectedColor] = useState(() => product?.colors?.[0] || '');
+  const [selectedDensity, setSelectedDensity] = useState(() => product?.densities?.[0] || '');
   const [openGuideId, setOpenGuideId] = useState<string | null>(null);
   const [gallery, setGallery] = useState<string[]>(product?.imageUrl ? [product.imageUrl] : []);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [apiRelated, setApiRelated] = useState<Product[] | null>(null);
+  const [apiAttributes, setApiAttributes] = useState<Partial<Product> | null>(null);
 
   useEffect(() => {
     const defaults = getDefaultVariantSelection(variantConfig);
     setPrimaryId(defaults.primaryId);
     setSecondaryId(defaults.secondaryId);
+    setSelectedColor(product?.colors?.[0] || '');
+    setSelectedDensity(product?.densities?.[0] || '');
     setQty(1);
     setAddedFlash(false);
     setActiveImageIdx(0);
     setGallery(product?.imageUrl ? [product.imageUrl] : []);
     setApiRelated(null);
+    setApiAttributes(null);
 
     if (!product?.slug) return;
     let active = true;
@@ -87,6 +94,17 @@ export function ProductDetailPage({
         if (!active) return;
         const apiImages = res.product.images?.filter(Boolean) || [];
         if (apiImages.length > 0) setGallery(apiImages);
+        setApiAttributes({
+          lengths: res.product.lengths,
+          colors: res.product.colors,
+          densities: res.product.densities,
+          texture: res.product.texture,
+          laceType: res.product.laceType,
+          hairOrigin: res.product.hairOrigin,
+          capSize: res.product.capSize,
+        });
+        if (res.product.colors?.length) setSelectedColor(res.product.colors[0]);
+        if (res.product.densities?.length) setSelectedDensity(res.product.densities[0]);
         setApiRelated(res.relatedProducts.map(commerceToStoreProduct));
       })
       .catch(() => {
@@ -119,7 +137,45 @@ export function ProductDetailPage({
     );
   }
 
-  const selectedVariant = resolveSelectedVariant(product, variantConfig, primaryId, secondaryId);
+  const baseVariant = resolveSelectedVariant(product, variantConfig, primaryId, secondaryId);
+  const resolvedColors = apiAttributes?.colors?.length ? apiAttributes.colors : product.colors || [];
+  const resolvedDensities = apiAttributes?.densities?.length
+    ? apiAttributes.densities
+    : product.densities || [];
+  const resolvedLengths = apiAttributes?.lengths?.length ? apiAttributes.lengths : product.lengths || [];
+  const resolvedTexture = apiAttributes?.texture || product.texture || '';
+  const resolvedLaceType = apiAttributes?.laceType || product.laceType || '';
+  const resolvedOrigin = apiAttributes?.hairOrigin || product.hairOrigin || '';
+  const resolvedCapSize = apiAttributes?.capSize || product.capSize || '';
+
+  const extraLabelParts = [
+    resolvedColors.length ? selectedColor || resolvedColors[0] : '',
+    resolvedDensities.length ? selectedDensity || resolvedDensities[0] : '',
+  ].filter(Boolean);
+  const combinedVariantLabel = [baseVariant.variantLabel, ...extraLabelParts]
+    .filter(Boolean)
+    .join(' · ');
+  const extraKeyPart = extraLabelParts
+    .map((x) => x.toLowerCase().replace(/[^a-z0-9]+/g, '-'))
+    .join('-');
+  const selectedVariant: SelectedVariant = extraLabelParts.length
+    ? {
+        ...baseVariant,
+        cartKey: `${baseVariant.cartKey}::${extraKeyPart}`,
+        variantLabel: combinedVariantLabel,
+      }
+    : baseVariant;
+
+  const specRows = [
+    { label: 'Texture / Style', value: resolvedTexture },
+    { label: 'Lace Construction', value: resolvedLaceType },
+    { label: 'Lengths (Inches)', value: resolvedLengths.join(', ') },
+    { label: 'Density Options', value: resolvedDensities.join(', ') },
+    { label: 'Shades / Colors', value: resolvedColors.join(', ') },
+    { label: 'Hair Origin', value: resolvedOrigin },
+    { label: 'Cap Size / Fit', value: resolvedCapSize },
+  ].filter((row) => Boolean(row.value));
+
   const activePriceKes = selectedVariant.unitPriceKes;
   const activeCompareAtKes = selectedVariant.compareAtKes;
   const activeSku = selectedVariant.sku;
@@ -157,35 +213,32 @@ export function ProductDetailPage({
       {/* Contiguous Purchase Module */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
         <div className="lg:col-span-7 space-y-6">
-          <div className="space-y-3">
-            <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-obsidian-900 border border-zinc-800">
-              <ProductMedia
-                src={gallery[activeImageIdx] || product.imageUrl}
-                alt={product.title}
-                visualKey={product.visualKey}
-                category={product.category}
-              />
-            </div>
-            {gallery.length > 1 && (
-              <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
-                {gallery.map((url, idx) => (
-                  <button
-                    key={`${url}-${idx}`}
-                    type="button"
-                    onClick={() => setActiveImageIdx(idx)}
-                    aria-label={`View image ${idx + 1}`}
-                    className={`w-20 h-16 rounded-lg overflow-hidden border shrink-0 transition-colors cursor-pointer ${
-                      activeImageIdx === idx
-                        ? 'border-gold-500 ring-1 ring-gold-500/40'
-                        : 'border-zinc-800 opacity-70 hover:opacity-100'
-                    }`}
+          <ProductZoomViewer
+            images={gallery.length > 0 ? gallery : [product.imageUrl]}
+            activeIndex={activeImageIdx}
+            onSelectIndex={setActiveImageIdx}
+            alt={product.title}
+            visualKey={product.visualKey}
+            category={product.category}
+          />
+          {specRows.length > 0 && (
+            <div className="pt-5 border-t border-zinc-800 space-y-2.5">
+              <h2 className="text-xs font-semibold text-gold-300 tracking-wide">
+                Hair Specifications
+              </h2>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                {specRows.map((row) => (
+                  <div
+                    key={row.label}
+                    className="px-3.5 py-2.5 rounded-lg bg-obsidian-900 border border-zinc-800/80"
                   >
-                    <ProductMedia src={url} alt={`${product.title} view ${idx + 1}`} category={product.category} />
-                  </button>
+                    <dt className="text-[11px] text-zinc-500">{row.label}</dt>
+                    <dd className="text-zinc-100 font-medium mt-0.5">{row.value}</dd>
+                  </div>
                 ))}
-              </div>
-            )}
-          </div>
+              </dl>
+            </div>
+          )}
           {product.details && (
             <div className="pt-5 border-t border-zinc-800 text-xs text-zinc-400 leading-relaxed">
               <span className="font-semibold text-gold-300">Specifications: </span>
@@ -323,6 +376,73 @@ export function ProductDetailPage({
                           }`}
                         >
                           {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Product-Specific Color & Density Selectors */}
+          {(resolvedColors.length > 0 || resolvedDensities.length > 0) && (
+            <div className="space-y-4 pt-3 border-t border-zinc-800/80">
+              {resolvedColors.length > 0 && (
+                <div>
+                  <div className="flex items-baseline justify-between gap-2 mb-2">
+                    <span className="text-xs font-medium text-zinc-300">Color / Shade</span>
+                    <span className="text-xs font-mono text-gold-300">
+                      {selectedColor || resolvedColors[0]}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {resolvedColors.map((shade) => {
+                      const active = (selectedColor || resolvedColors[0]) === shade;
+                      return (
+                        <button
+                          key={shade}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setSelectedColor(shade)}
+                          className={`min-h-9 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
+                              : 'bg-obsidian-900 border-zinc-700 text-zinc-200 hover:border-gold-500/60 hover:text-white'
+                          }`}
+                        >
+                          {shade}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {resolvedDensities.length > 0 && (
+                <div>
+                  <div className="flex items-baseline justify-between gap-2 mb-2">
+                    <span className="text-xs font-medium text-zinc-300">Density</span>
+                    <span className="text-xs font-mono text-gold-300">
+                      {selectedDensity || resolvedDensities[0]}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {resolvedDensities.map((density) => {
+                      const active = (selectedDensity || resolvedDensities[0]) === density;
+                      return (
+                        <button
+                          key={density}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setSelectedDensity(density)}
+                          className={`min-h-9 px-3 py-1.5 rounded-lg text-xs font-mono font-medium border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
+                              : 'bg-obsidian-900 border-zinc-700 text-zinc-200 hover:border-gold-500/60 hover:text-white'
+                          }`}
+                        >
+                          {density}
                         </button>
                       );
                     })}

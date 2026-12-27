@@ -25,6 +25,13 @@ export interface Product {
   /** Explicitly pinned related product IDs (max 4) */
   relatedProductIds: string[];
   visualKey: string;
+  lengths?: string[];
+  colors?: string[];
+  densities?: string[];
+  texture?: string;
+  laceType?: string;
+  hairOrigin?: string;
+  capSize?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -91,6 +98,13 @@ export interface ProductUpsertPayload {
   images?: string[];
   relatedProductIds?: string[];
   visualKey?: string;
+  lengths?: string[];
+  colors?: string[];
+  densities?: string[];
+  texture?: string;
+  laceType?: string;
+  hairOrigin?: string;
+  capSize?: string;
 }
 
 export interface DatabaseStatus {

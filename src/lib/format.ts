@@ -26,9 +26,12 @@ export function slugify(input: string): string {
     .replace(/^-|-$/g, '');
 }
 
+const SAFE_LOCAL_IMAGE_RE = /^\/(?:src\/assets\/)?images\/[a-zA-Z0-9_\-]+\.(?:jpg|jpeg|png|webp|avif)$/;
+
 export function isSafeHttpOrAssetUrl(url: string): boolean {
   if (!url) return true;
-  if (url.startsWith('/src/assets/images/')) return true;
+  if (SAFE_LOCAL_IMAGE_RE.test(url)) return true;
+  if (/\s/.test(url)) return false;
   try {
     const parsed = new URL(url);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';

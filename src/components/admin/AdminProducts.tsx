@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Archive, Database, Edit3, ExternalLink, Plus, Search, X } from 'lucide-react';
+import { Archive, Database, Edit3, ExternalLink, Plus, Search, Upload, X } from 'lucide-react';
 import { formatKes, getStockLabel } from '../../lib/format';
 import { PRODUCT_CATEGORIES } from '../../lib/seedData';
 import type {
@@ -9,6 +9,7 @@ import type {
 } from '../../../types/commerce';
 import { ProductMedia } from '../ProductMedia';
 import { StatusBadge } from '../StatusText';
+import { CsvImportModal } from './CsvImportModal';
 
 interface AdminProductsProps {
   products: CommerceProduct[];
@@ -23,6 +24,8 @@ interface AdminProductsProps {
   ) => Promise<void>;
   onArchiveProduct: (id: string) => Promise<void>;
   onSeedCatalog: () => Promise<void>;
+  onProductsImported?: () => Promise<void>;
+  onNotify?: (message: string, tone?: 'success' | 'error') => void;
 }
 
 type StatusTab = 'ALL' | 'ACTIVE' | 'DRAFT' | 'ARCHIVED';
@@ -37,6 +40,8 @@ export function AdminProducts({
   onUpdateProduct,
   onArchiveProduct,
   onSeedCatalog,
+  onProductsImported,
+  onNotify,
 }: AdminProductsProps) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
@@ -44,6 +49,7 @@ export function AdminProducts({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<CommerceProduct | null>(null);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
 
   const handleSeed = async () => {
     setSeeding(true);
@@ -113,14 +119,24 @@ export function AdminProducts({
             Create, edit, publish, and organize HaibaHair units synced live to the storefront API.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onNewProduct}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New Product</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setCsvImportOpen(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Import CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={onNewProduct}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Product</span>
+          </button>
+        </div>
       </div>
 
       {!loading && databaseStatus && (databaseStatus.usingFallback || databaseStatus.firestoreCount === 0) && (
@@ -251,6 +267,17 @@ export function AdminProducts({
                               {product.title}
                             </p>
                             <p className="text-[11px] font-mono text-zinc-500">{product.sku}</p>
+                            {(product.texture || product.densities?.length || product.colors?.length) && (
+                              <p className="text-[10px] text-zinc-400 truncate max-w-[230px] mt-0.5">
+                                {[
+                                  product.texture,
+                                  product.densities?.length ? product.densities.join('/') : '',
+                                  product.colors?.length ? `${product.colors.length} shade(s)` : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -421,6 +448,18 @@ export function AdminProducts({
             </div>
           </div>
         </div>
+      )}
+      {csvImportOpen && (
+        <CsvImportModal
+          existingProducts={products}
+          onClose={() => setCsvImportOpen(false)}
+          onImported={async () => {
+            if (onProductsImported) {
+              await onProductsImported();
+            }
+          }}
+          onNotify={onNotify}
+        />
       )}
     </div>
   );
