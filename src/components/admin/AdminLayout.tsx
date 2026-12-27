@@ -8,9 +8,12 @@ import {
   LogOut,
   Mail,
   Menu,
+  MessageSquare,
   Package,
   Settings,
   ShoppingCart,
+  Tag,
+  Users,
   X,
 } from 'lucide-react';
 import { signOut } from 'firebase/auth';
@@ -31,6 +34,9 @@ const NAV_ITEMS = [
   { label: 'Products', path: '/admin/products', icon: Layers },
   { label: 'Inventory', path: '/admin/inventory', icon: Package },
   { label: 'Orders', path: '/admin/orders', icon: ShoppingCart },
+  { label: 'Customers', path: '/admin/customers', icon: Users },
+  { label: 'Promotions', path: '/admin/promotions', icon: Tag },
+  { label: 'Reviews', path: '/admin/reviews', icon: MessageSquare },
   { label: 'Email', path: '/admin/gmail', icon: Mail },
   { label: 'Settings', path: '/admin/settings', icon: Settings },
 ];
@@ -74,6 +80,9 @@ export function AdminLayout({
     if (currentPath.startsWith('/admin/inventory/')) return 'Products / Edit Product';
     if (currentPath.startsWith('/admin/inventory')) return 'Inventory Control';
     if (currentPath.startsWith('/admin/orders')) return 'Orders & Fulfillment';
+    if (currentPath.startsWith('/admin/customers')) return 'Customer Directory';
+    if (currentPath.startsWith('/admin/promotions')) return 'Promotions & Discounts';
+    if (currentPath.startsWith('/admin/reviews')) return 'Review Moderation';
     if (currentPath.startsWith('/admin/gmail')) return 'Customer Email (Gmail)';
     if (currentPath.startsWith('/admin/settings')) return 'Storefront & Settings';
     return 'Dashboard Overview';

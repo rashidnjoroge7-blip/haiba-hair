@@ -37,10 +37,13 @@ import type {
   ProductStatus,
   ProductUpsertPayload,
 } from '../../../types/commerce';
+import { listAllProductVariants } from '../../lib/variants';
+import type { Product as StoreProduct } from '../../lib/types';
 import { ProductMedia } from '../ProductMedia';
 
 interface AdminProductFormProps {
   existingProduct?: CommerceProduct;
+  duplicateFrom?: CommerceProduct;
   allProducts: CommerceProduct[];
   onSave: (payload: ProductUpsertPayload, existingId?: string) => Promise<void>;
   onCancel: () => void;
@@ -48,55 +51,72 @@ interface AdminProductFormProps {
 
 export function AdminProductForm({
   existingProduct,
+  duplicateFrom,
   allProducts,
   onSave,
   onCancel,
 }: AdminProductFormProps) {
+  const source = existingProduct || duplicateFrom;
   const isNew = !existingProduct;
-  const [title, setTitle] = useState(existingProduct?.title || '');
+  const [title, setTitle] = useState(
+    existingProduct
+      ? existingProduct.title
+      : duplicateFrom
+      ? `${duplicateFrom.title} (Copy)`
+      : '',
+  );
   const [slug, setSlug] = useState(existingProduct?.slug || '');
   const [slugEdited, setSlugEdited] = useState(Boolean(existingProduct));
-  const [category, setCategory] = useState(existingProduct?.category || 'Lace Wigs');
+  const [category, setCategory] = useState(source?.category || 'Lace Wigs');
   const [sku, setSku] = useState(
     () =>
       existingProduct?.sku ||
       generateUniqueSku(
-        existingProduct?.category || 'Lace Wigs',
+        source?.category || 'Lace Wigs',
         allProducts.map((p) => p.sku),
       ),
   );
   const [skuEdited, setSkuEdited] = useState(Boolean(existingProduct));
 
-  const [tags, setTags] = useState<string[]>(existingProduct?.tags || []);
+  const [tags, setTags] = useState<string[]>(source?.tags || []);
   const [tagInput, setTagInput] = useState('');
 
-  const [price, setPrice] = useState(existingProduct?.price ?? 0);
-  const [compareAtPrice, setCompareAtPrice] = useState(existingProduct?.compareAtPrice ?? 0);
-  const [stock, setStock] = useState(existingProduct?.stock ?? 10);
-  const [lowStockThreshold, setLowStockThreshold] = useState(
-    existingProduct?.lowStockThreshold ?? 5,
+  const [price, setPrice] = useState(source?.price ?? 0);
+  const [compareAtPrice, setCompareAtPrice] = useState(source?.compareAtPrice ?? 0);
+  const [costPriceKes, setCostPriceKes] = useState(source?.costPriceKes ?? 0);
+  const [stock, setStock] = useState(existingProduct ? existingProduct.stock : duplicateFrom ? 0 : 10);
+  const [trackVariantStock, setTrackVariantStock] = useState(
+    Boolean(source?.variantStock && Object.keys(source.variantStock).length > 0),
   );
-  const [status, setStatus] = useState<ProductStatus>(existingProduct?.status || 'ACTIVE');
-  const [featured, setFeatured] = useState(existingProduct?.featured ?? false);
+  const [variantStockMap, setVariantStockMap] = useState<Record<string, number>>(
+    source?.variantStock ? { ...source.variantStock } : {},
+  );
+  const [lowStockThreshold, setLowStockThreshold] = useState(
+    source?.lowStockThreshold ?? 5,
+  );
+  const [status, setStatus] = useState<ProductStatus>(
+    existingProduct ? existingProduct.status : duplicateFrom ? 'DRAFT' : 'ACTIVE',
+  );
+  const [featured, setFeatured] = useState(existingProduct ? existingProduct.featured : false);
 
-  const [shortDescription, setShortDescription] = useState(existingProduct?.shortDescription || '');
-  const [description, setDescription] = useState(existingProduct?.description || '');
-  const [details, setDetails] = useState(existingProduct?.details || '');
+  const [shortDescription, setShortDescription] = useState(source?.shortDescription || '');
+  const [description, setDescription] = useState(source?.description || '');
+  const [details, setDetails] = useState(source?.details || '');
 
   // Structured hair attributes
-  const [lengths, setLengths] = useState<string[]>(existingProduct?.lengths || []);
+  const [lengths, setLengths] = useState<string[]>(source?.lengths || []);
   const [customLength, setCustomLength] = useState('');
-  const [colors, setColors] = useState<string[]>(existingProduct?.colors || []);
+  const [colors, setColors] = useState<string[]>(source?.colors || []);
   const [customColor, setCustomColor] = useState('');
-  const [densities, setDensities] = useState<string[]>(existingProduct?.densities || []);
+  const [densities, setDensities] = useState<string[]>(source?.densities || []);
   const [customDensity, setCustomDensity] = useState('');
-  const [texture, setTexture] = useState(existingProduct?.texture || '');
-  const [laceType, setLaceType] = useState(existingProduct?.laceType || '');
-  const [hairOrigin, setHairOrigin] = useState(existingProduct?.hairOrigin || '');
-  const [capSize, setCapSize] = useState(existingProduct?.capSize || '');
+  const [texture, setTexture] = useState(source?.texture || '');
+  const [laceType, setLaceType] = useState(source?.laceType || '');
+  const [hairOrigin, setHairOrigin] = useState(source?.hairOrigin || '');
+  const [capSize, setCapSize] = useState(source?.capSize || '');
 
-  const [primaryImageUrl, setPrimaryImageUrl] = useState(existingProduct?.images?.[0] || '');
-  const [galleryUrls, setGalleryUrls] = useState<string[]>(existingProduct?.images?.slice(1) || []);
+  const [primaryImageUrl, setPrimaryImageUrl] = useState(source?.images?.[0] || '');
+  const [galleryUrls, setGalleryUrls] = useState<string[]>(source?.images?.slice(1) || []);
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
   const [primaryPreviewFailed, setPrimaryPreviewFailed] = useState(false);
 
@@ -108,7 +128,7 @@ export function AdminProductForm({
   const [mediaError, setMediaError] = useState('');
 
   const [relatedProductIds, setRelatedProductIds] = useState<string[]>(
-    (existingProduct?.relatedProductIds || []).slice(0, 4),
+    (source?.relatedProductIds || []).slice(0, 6),
   );
 
   const [saving, setSaving] = useState(false);
@@ -147,6 +167,51 @@ export function AdminProductForm({
   const otherProducts = allProducts.filter(
     (p) => p.id !== existingProduct?.id && p.status !== 'ARCHIVED',
   );
+
+  const variantChoices = useMemo(() => {
+    const previewProduct: StoreProduct = {
+      id: existingProduct?.id || 'draft',
+      title: title || 'Draft',
+      slug: slug || 'draft',
+      sku: (sku || 'HH-SKU-001').toUpperCase(),
+      category,
+      tags,
+      priceKes: Number(price) || 0,
+      compareAtKes: Number(compareAtPrice) || 0,
+      stock: Number(stock) || 0,
+      lowStockThreshold: Number(lowStockThreshold) || 0,
+      published: status === 'ACTIVE',
+      featured,
+      archived: status === 'ARCHIVED',
+      description,
+      details,
+      imageUrl: primaryImageUrl,
+      pinnedRelatedIds: relatedProductIds,
+      visualKey: category.toLowerCase(),
+      lengths,
+      colors,
+      densities,
+      texture,
+      laceType,
+      hairOrigin,
+      capSize,
+    };
+    return listAllProductVariants(previewProduct).slice(0, 40);
+  }, [
+    existingProduct?.id,
+    title,
+    slug,
+    sku,
+    category,
+    price,
+    compareAtPrice,
+    stock,
+    lowStockThreshold,
+    status,
+    featured,
+    lengths,
+    laceType,
+  ]);
 
   const handleTitleChange = (val: string) => {
     setTitle(val);
@@ -333,7 +398,7 @@ export function AdminProductForm({
     setRelatedProductIds((prev) =>
       prev.includes(id)
         ? prev.filter((x) => x !== id)
-        : prev.length < 4
+        : prev.length < 6
         ? [...prev, id]
         : prev,
     );
@@ -356,6 +421,20 @@ export function AdminProductForm({
       if (!finalTags.includes(extra) && finalTags.length < 10) finalTags.push(extra);
     }
 
+    const cleanedVariantStock: Record<string, number> = {};
+    if (trackVariantStock) {
+      for (const variant of variantChoices) {
+        const key = variant.sku.trim().toUpperCase();
+        if (/^[A-Z0-9\-_]{1,64}$/.test(key)) {
+          cleanedVariantStock[key] = Math.max(0, Math.round(Number(variantStockMap[key] ?? 0)));
+        }
+      }
+    }
+    const effectiveStock =
+      trackVariantStock && Object.keys(cleanedVariantStock).length > 0
+        ? Object.values(cleanedVariantStock).reduce((sum, n) => sum + n, 0)
+        : Math.round(Number(stock) || 0);
+
     const candidate: ProductUpsertPayload = {
       title: title.trim(),
       slug: cleanSlug,
@@ -364,7 +443,11 @@ export function AdminProductForm({
       tags: finalTags,
       price: Math.round(Number(price)),
       compareAtPrice: Math.round(Number(compareAtPrice) || 0),
-      stock: Math.round(Number(stock) || 0),
+      costPriceKes: Math.max(0, Math.round(Number(costPriceKes) || 0)),
+      stock: effectiveStock,
+      ...(trackVariantStock && Object.keys(cleanedVariantStock).length > 0
+        ? { variantStock: cleanedVariantStock }
+        : {}),
       lowStockThreshold: Math.round(Number(lowStockThreshold) || 0),
       status,
       featured,
@@ -372,7 +455,7 @@ export function AdminProductForm({
       description: description.trim(),
       details: details.trim(),
       images: allImages,
-      relatedProductIds: relatedProductIds.slice(0, 4),
+      relatedProductIds: relatedProductIds.slice(0, 6),
       visualKey: existingProduct?.visualKey || category.toLowerCase(),
       lengths: lengths.slice(0, 12),
       colors: colors.slice(0, 12),
@@ -1229,12 +1312,12 @@ export function AdminProductForm({
             </div>
           </div>
 
-          {/* Related Products Picker (max 4) */}
+          {/* Related Products Picker (max 6) */}
           {otherProducts.length > 0 && (
             <div className="pt-3 border-t border-zinc-800">
               <div className="flex items-center justify-between mb-2">
                 <p className="text-xs font-medium text-zinc-300">
-                  Pinned Related Products ({relatedProductIds.length}/4)
+                  Pinned Related Products ({relatedProductIds.length}/6)
                 </p>
                 <span className="text-[11px] text-zinc-500">
                   Falls back to category/tag matching if empty
@@ -1243,7 +1326,7 @@ export function AdminProductForm({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {otherProducts.map((item) => {
                   const checked = relatedProductIds.includes(item.id);
-                  const disabled = !checked && relatedProductIds.length >= 4;
+                  const disabled = !checked && relatedProductIds.length >= 6;
                   return (
                     <label
                       key={item.id}
@@ -1343,19 +1426,47 @@ export function AdminProductForm({
               />
               {renderFieldError('compareAtPrice')}
             </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-300 mb-1">
+                Cost Price (KES · Admin-only)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={costPriceKes}
+                onChange={(e) => setCostPriceKes(Math.max(0, Number(e.target.value) || 0))}
+                className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono tabular-nums text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+              />
+              <p className="text-[11px] text-zinc-500 mt-1">
+                Stored privately in admin records — never shown to shoppers.
+                {price > 0 && costPriceKes > 0 && (
+                  <span className="text-emerald-300 font-mono ml-1">
+                    Margin: KES {(price - costPriceKes).toLocaleString()} (
+                    {Math.round(((price - costPriceKes) / price) * 100)}%)
+                  </span>
+                )}
+              </p>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1">Stock Qty</label>
+                <label className="block text-xs font-medium text-zinc-300 mb-1">
+                  {trackVariantStock ? 'Total Stock (auto)' : 'Stock Qty'}
+                </label>
                 <input
                   type="number"
                   min={0}
+                  disabled={trackVariantStock}
                   aria-invalid={Boolean(fieldErrors.stock)}
-                  value={stock}
+                  value={
+                    trackVariantStock
+                      ? variantChoices.reduce((s, v) => s + Math.max(0, Math.round(variantStockMap[v.sku] ?? 0)), 0)
+                      : stock
+                  }
                   onChange={(e) => {
                     setStock(Number(e.target.value));
                     clearFieldError('stock');
                   }}
-                  className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-white focus:outline-none focus:ring-2 ${fieldRing('stock')}`}
+                  className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-white disabled:opacity-60 focus:outline-none focus:ring-2 ${fieldRing('stock')}`}
                 />
                 {renderFieldError('stock')}
               </div>
@@ -1375,6 +1486,49 @@ export function AdminProductForm({
                 {renderFieldError('lowStockThreshold')}
               </div>
             </div>
+            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={trackVariantStock}
+                onChange={(e) => setTrackVariantStock(e.target.checked)}
+                className="accent-gold-500"
+              />
+              <span>Track stock separately per length / lace variant</span>
+            </label>
+            {trackVariantStock && (
+              <div className="max-h-56 overflow-y-auto space-y-2 pr-1 border-t border-zinc-800 pt-3">
+                {variantChoices.map((variant) => (
+                  <div
+                    key={variant.sku}
+                    className="flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-zinc-200 truncate">{variant.label}</p>
+                      <p className="text-[10px] font-mono text-zinc-500 truncate">{variant.sku}</p>
+                    </div>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100000}
+                      value={variantStockMap[variant.sku] ?? 0}
+                      onChange={(e) =>
+                        setVariantStockMap((prev) => ({
+                          ...prev,
+                          [variant.sku]: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                        }))
+                      }
+                      className="w-16 px-2 py-1 text-right font-mono tabular-nums rounded border border-zinc-700 bg-obsidian-950 text-white shrink-0"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+            {existingProduct && (
+              <p className="text-[11px] text-zinc-500 leading-snug">
+                Stock changes saved here are automatically logged in Inventory Control as a{' '}
+                <span className="font-mono text-zinc-400">CORRECTION</span>.
+              </p>
+            )}
           </div>
 
           <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5 space-y-4">

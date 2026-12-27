@@ -14,6 +14,7 @@
         "priceKes": { "type": "number", "description": "Price in Kenyan Shillings (KES)." },
         "compareAtKes": { "type": "number", "description": "Optional compare-at price in KES (0 when unset)." },
         "stock": { "type": "number", "description": "Available stock units." },
+        "variantStock": { "type": "object", "description": "Optional per-variant stock counts keyed by variant SKU (max 40)." },
         "lowStockThreshold": { "type": "number", "description": "Alert threshold for low stock." },
         "published": { "type": "boolean" },
         "featured": { "type": "boolean" },
@@ -74,6 +75,8 @@
         "deliveryAddress": { "type": "string", "minLength": 5, "maxLength": 300 },
         "deliveryFeeKes": { "type": "number" },
         "subtotalKes": { "type": "number" },
+        "discountKes": { "type": "number" },
+        "promoCode": { "type": "string", "maxLength": 32 },
         "totalKes": { "type": "number" },
         "items": { "type": "array", "description": "Up to 25 ordered line items." },
         "paymentStatus": { "type": "string", "enum": ["PENDING", "COMPLETED", "FAILED", "REVERSED"] },
@@ -96,6 +99,8 @@
         "deliveryAddress",
         "deliveryFeeKes",
         "subtotalKes",
+        "discountKes",
+        "promoCode",
         "totalKes",
         "items",
         "paymentStatus",
@@ -155,7 +160,7 @@
         "previousStock": { "type": "number" },
         "delta": { "type": "number" },
         "newStock": { "type": "number" },
-        "adjustmentType": { "type": "string", "enum": ["RESTOCK", "SALE", "CORRECTION", "RETURN"] },
+        "adjustmentType": { "type": "string", "enum": ["RESTOCK", "SALE", "CORRECTION", "RETURN", "DAMAGED", "GIFT"] },
         "reason": { "type": "string", "maxLength": 300 },
         "adminUser": { "type": "string", "maxLength": 160 },
         "createdAt": { "type": "string", "format": "date-time" }
@@ -173,12 +178,116 @@
         "adminUser",
         "createdAt"
       ]
+    },
+    "ProductCost": {
+      "title": "ProductCost",
+      "description": "Admin-only wholesale landing cost in KES kept isolated from public product reads.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "costPriceKes": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "costPriceKes", "updatedAt"]
+    },
+    "PromoCode": {
+      "title": "PromoCode",
+      "description": "Promotional discount codes validated by exact code ID lookup (no public list).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[A-Z0-9\\-_]+$" },
+        "discountType": { "type": "string", "enum": ["PERCENT", "FIXED"] },
+        "value": { "type": "number" },
+        "minOrderKes": { "type": "number" },
+        "maxUses": { "type": "number" },
+        "usedCount": { "type": "number" },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "discountType", "value", "minOrderKes", "maxUses", "usedCount", "expiresAt", "active", "createdAt", "updatedAt"]
+    },
+    "RestockAlert": {
+      "title": "RestockAlert",
+      "description": "Customer back-in-stock notification requests; PII strictly restricted to admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productTitle": { "type": "string", "maxLength": 120 },
+        "sku": { "type": "string", "maxLength": 48 },
+        "variantSku": { "type": "string", "maxLength": 64 },
+        "contact": { "type": "string", "maxLength": 160 },
+        "channel": { "type": "string", "enum": ["WHATSAPP", "EMAIL"] },
+        "status": { "type": "string", "enum": ["PENDING", "NOTIFIED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "productTitle", "sku", "variantSku", "contact", "channel", "status", "createdAt", "updatedAt"]
+    },
+    "ProductReview": {
+      "title": "ProductReview",
+      "description": "Moderated customer product reviews. Public reads limited strictly to approved reviews.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productTitle": { "type": "string", "maxLength": 120 },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "rating": { "type": "number" },
+        "title": { "type": "string", "maxLength": 100 },
+        "comment": { "type": "string", "maxLength": 800 },
+        "verifiedPurchase": { "type": "boolean" },
+        "approved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "productTitle", "authorName", "rating", "title", "comment", "verifiedPurchase", "approved", "createdAt", "updatedAt"]
+    },
+    "OrderTracking": {
+      "title": "OrderTracking",
+      "description": "PII-free public order tracking projection keyed by merchantReference (no email, name, full phone, or street address).",
+      "type": "object",
+      "properties": {
+        "merchantReference": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[A-Z0-9\\-_]+$" },
+        "phoneLast4": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "deliveryZoneName": { "type": "string", "maxLength": 100 },
+        "deliveryEta": { "type": "string", "maxLength": 80 },
+        "fulfillmentStatus": { "type": "string", "enum": ["Processing", "Packed", "Dispatched", "Delivered", "Cancelled"] },
+        "paymentStatus": { "type": "string", "enum": ["PENDING", "COMPLETED", "FAILED", "REVERSED"] },
+        "itemCount": { "type": "number" },
+        "totalKes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["merchantReference", "phoneLast4", "deliveryZoneName", "deliveryEta", "fulfillmentStatus", "paymentStatus", "itemCount", "totalKes", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
       "description": "Product catalog documents. Published non-archived items are publicly readable; writes require admin access."
+    },
+    "/productCosts/{productId}": {
+      "schema": { "$ref": "#/entities/ProductCost" },
+      "description": "Admin-only product wholesale costs. Zero public access."
+    },
+    "/promoCodes/{code}": {
+      "schema": { "$ref": "#/entities/PromoCode" },
+      "description": "Promo codes. Public get by exact code ID only (no list); writes require admin access."
+    },
+    "/restockAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/RestockAlert" },
+      "description": "Back-in-stock customer alerts. Public create-only; read/update/delete strictly restricted to admins."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ProductReview" },
+      "description": "Product reviews. Public create as unapproved; public read/list strictly approved reviews only."
+    },
+    "/orderTracking/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderTracking" },
+      "description": "PII-free order tracking projection. Public get by exact reference only (no list); admin updates."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },

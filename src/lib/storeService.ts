@@ -14,12 +14,25 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { DEFAULT_SETTINGS, INITIAL_PRODUCTS } from './seedData';
-import type { FulfillmentStatus, Order, PaymentStatus, Product, StorefrontSettings } from './types';
+import type { PromoCodeRecord } from './promo';
+import type {
+  FulfillmentStatus,
+  Order,
+  OrderTrackingRecord,
+  PaymentStatus,
+  Product,
+  ProductReview,
+  RestockAlert,
+  StorefrontSettings,
+} from './types';
 import {
   docIdSchema,
   orderCreateSchema,
   orderFulfillmentUpdateSchema,
   orderPaymentUpdateSchema,
+  productReviewCreateSchema,
+  promoCodeSchema,
+  restockAlertCreateSchema,
   storefrontSettingsSchema,
   storeProductWriteSchema,
   validateOrThrow,
@@ -36,6 +49,9 @@ function cleanProductPayload(p: Product) {
     priceKes: Math.max(0, Math.round(Number(p.priceKes) || 0)),
     compareAtKes: Math.max(0, Math.round(Number(p.compareAtKes) || 0)),
     stock: Math.max(0, Math.round(Number(p.stock) || 0)),
+    ...(p.variantStock && Object.keys(p.variantStock).length > 0
+      ? { variantStock: p.variantStock }
+      : {}),
     lowStockThreshold: Math.max(0, Math.round(Number(p.lowStockThreshold) || 0)),
     published: Boolean(p.published),
     featured: Boolean(p.featured),
@@ -109,13 +125,12 @@ export async function saveProductAdmin(product: Product, isNew: boolean): Promis
 
 export async function updateProductFieldsAdmin(
   productId: string,
-  patch: Partial<Pick<Product, 'stock' | 'published' | 'featured' | 'archived'>>,
+  patch: Partial<Pick<Product, 'published' | 'featured' | 'archived'>>,
 ): Promise<void> {
   const validId = validateOrThrow(docIdSchema, productId, 'Invalid product ID.');
   const path = `products/${validId}`;
   try {
     const safePatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
-    if (typeof patch.stock === 'number') safePatch.stock = Math.max(0, Math.round(patch.stock));
     if (typeof patch.published === 'boolean') safePatch.published = patch.published;
     if (typeof patch.featured === 'boolean') safePatch.featured = patch.featured;
     if (typeof patch.archived === 'boolean') safePatch.archived = patch.archived;
@@ -189,7 +204,9 @@ export async function saveStorefrontSettingsAdmin(settings: StorefrontSettings):
   }
 }
 
-export async function createOrder(order: Order): Promise<void> {
+export async function createOrder(order: Order, deliveryEta = ''): Promise<void> {
+  const safeDiscount = Math.max(0, Math.round(Number(order.discountKes) || 0));
+  const safePromo = (order.promoCode || '').trim().toUpperCase();
   const validated = validateOrThrow(
     orderCreateSchema,
     {
@@ -204,6 +221,8 @@ export async function createOrder(order: Order): Promise<void> {
       deliveryAddress: order.deliveryAddress.trim(),
       deliveryFeeKes: Math.round(order.deliveryFeeKes),
       subtotalKes: Math.round(order.subtotalKes),
+      discountKes: safeDiscount,
+      promoCode: safePromo,
       totalKes: Math.round(order.totalKes),
       items: order.items,
       paymentStatus: 'PENDING' as const,
@@ -224,6 +243,27 @@ export async function createOrder(order: Order): Promise<void> {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+
+  // Write PII-free tracking snapshot so customers can check progress on /track
+  const phoneDigits = validated.customerPhone.replace(/\D/g, '');
+  const phoneLast4 = phoneDigits.slice(-4);
+  if (/^\d{4}$/.test(phoneLast4)) {
+    const itemCount = validated.items.reduce((sum, i) => sum + Math.max(0, Math.round(i.quantity)), 0);
+    await setDoc(doc(db, 'orderTracking', validated.merchantReference), {
+      merchantReference: validated.merchantReference,
+      phoneLast4,
+      deliveryZoneName: validated.deliveryZoneName,
+      deliveryEta: deliveryEta.trim().slice(0, 80) || 'Confirmed on dispatch',
+      fulfillmentStatus: validated.fulfillmentStatus,
+      paymentStatus: validated.paymentStatus,
+      itemCount: Math.max(1, itemCount),
+      totalKes: validated.totalKes,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }).catch((err) => {
+      console.warn('Could not write orderTracking snapshot:', err);
+    });
   }
 }
 
@@ -258,6 +298,12 @@ export async function updateOrderFulfillmentAdmin(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+  await updateDoc(doc(db, 'orderTracking', validated.merchantReference), {
+    fulfillmentStatus: validated.fulfillmentStatus,
+    updatedAt: serverTimestamp(),
+  }).catch(() => {
+    // Legacy orders created before tracking snapshots exist won't have a doc
+  });
 }
 
 export async function updateOrderPaymentAdmin(
@@ -292,6 +338,12 @@ export async function updateOrderPaymentAdmin(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+  await updateDoc(doc(db, 'orderTracking', validated.merchantReference), {
+    paymentStatus: validated.paymentStatus,
+    updatedAt: serverTimestamp(),
+  }).catch(() => {
+    // Legacy orders created before tracking snapshots exist won't have a doc
+  });
 }
 
 export async function seedInitialCatalogAdmin(): Promise<{ seededCount: number }> {
@@ -352,3 +404,251 @@ export function getRelatedProducts(current: Product, allProducts: Product[], cou
 
   return [...pinned, ...remaining].slice(0, count);
 }
+
+// ---------- Public Order Tracking (PII-free) ----------
+export async function fetchOrderTrackingPublic(
+  merchantReference: string,
+): Promise<OrderTrackingRecord | null> {
+  const cleanRef = merchantReference.trim().toUpperCase();
+  if (!/^[A-Z0-9\-_]{4,64}$/.test(cleanRef)) return null;
+  const snap = await getDoc(doc(db, 'orderTracking', cleanRef));
+  return snap.exists() ? (snap.data() as OrderTrackingRecord) : null;
+}
+
+// ---------- Back-in-Stock Alerts ----------
+export async function createRestockAlertPublic(input: {
+  productId: string;
+  productTitle: string;
+  sku: string;
+  variantSku?: string;
+  contact: string;
+  channel: 'WHATSAPP' | 'EMAIL';
+}): Promise<void> {
+  const id = `rs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const validated = validateOrThrow(
+    restockAlertCreateSchema,
+    {
+      id,
+      productId: input.productId.trim(),
+      productTitle: input.productTitle.trim().slice(0, 120),
+      sku: input.sku.trim().toUpperCase().slice(0, 48),
+      variantSku: (input.variantSku || '').trim().toUpperCase().slice(0, 64),
+      contact: input.contact.trim(),
+      channel: input.channel,
+      status: 'PENDING' as const,
+    },
+    'Please check your contact details and try again.',
+  );
+  const path = `restockAlerts/${validated.id}`;
+  try {
+    await setDoc(doc(db, 'restockAlerts', validated.id), {
+      ...validated,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchRestockAlertsAdmin(): Promise<RestockAlert[]> {
+  const path = 'restockAlerts';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(150));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as RestockAlert);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateRestockAlertStatusAdmin(
+  alertId: string,
+  status: 'PENDING' | 'NOTIFIED',
+): Promise<void> {
+  const validId = validateOrThrow(docIdSchema, alertId, 'Invalid alert ID.');
+  const path = `restockAlerts/${validId}`;
+  try {
+    await updateDoc(doc(db, 'restockAlerts', validId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteRestockAlertAdmin(alertId: string): Promise<void> {
+  const validId = validateOrThrow(docIdSchema, alertId, 'Invalid alert ID.');
+  const path = `restockAlerts/${validId}`;
+  try {
+    await deleteDoc(doc(db, 'restockAlerts', validId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---------- Moderated Customer Reviews ----------
+export async function fetchApprovedReviewsPublic(productId: string): Promise<ProductReview[]> {
+  const validId = productId.trim();
+  if (!validId) return [];
+  try {
+    const q = query(
+      collection(db, 'reviews'),
+      where('productId', '==', validId),
+      where('approved', '==', true),
+      limit(50),
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as ProductReview)
+      .sort((a, b) => {
+        const at =
+          typeof a.createdAt === 'object' && a.createdAt && 'toMillis' in a.createdAt
+            ? a.createdAt.toMillis()
+            : Date.parse(String(a.createdAt || '')) || 0;
+        const bt =
+          typeof b.createdAt === 'object' && b.createdAt && 'toMillis' in b.createdAt
+            ? b.createdAt.toMillis()
+            : Date.parse(String(b.createdAt || '')) || 0;
+        return bt - at;
+      });
+  } catch {
+    return [];
+  }
+}
+
+export async function createReviewPublic(input: {
+  productId: string;
+  productTitle: string;
+  authorName: string;
+  rating: number;
+  title: string;
+  comment: string;
+}): Promise<void> {
+  const id = `rv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const validated = validateOrThrow(
+    productReviewCreateSchema,
+    {
+      id,
+      productId: input.productId.trim(),
+      productTitle: input.productTitle.trim().slice(0, 120),
+      authorName: input.authorName.trim(),
+      rating: Math.round(input.rating),
+      title: input.title.trim(),
+      comment: input.comment.trim(),
+      verifiedPurchase: false as const,
+      approved: false as const,
+    },
+    'Please complete all review fields before submitting.',
+  );
+  const path = `reviews/${validated.id}`;
+  try {
+    await setDoc(doc(db, 'reviews', validated.id), {
+      ...validated,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchAllReviewsAdmin(): Promise<ProductReview[]> {
+  const path = 'reviews';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(200));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as ProductReview);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateReviewModerationAdmin(
+  reviewId: string,
+  patch: { approved?: boolean; verifiedPurchase?: boolean },
+): Promise<void> {
+  const validId = validateOrThrow(docIdSchema, reviewId, 'Invalid review ID.');
+  const path = `reviews/${validId}`;
+  const update: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  if (typeof patch.approved === 'boolean') update.approved = patch.approved;
+  if (typeof patch.verifiedPurchase === 'boolean') update.verifiedPurchase = patch.verifiedPurchase;
+  try {
+    await updateDoc(doc(db, 'reviews', validId), update);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteReviewAdmin(reviewId: string): Promise<void> {
+  const validId = validateOrThrow(docIdSchema, reviewId, 'Invalid review ID.');
+  const path = `reviews/${validId}`;
+  try {
+    await deleteDoc(doc(db, 'reviews', validId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---------- Promo Codes (Admin CRUD; public validates via POST /api/promotions/validate) ----------
+export async function fetchPromoCodesAdmin(): Promise<PromoCodeRecord[]> {
+  const path = 'promoCodes';
+  try {
+    const q = query(collection(db, path), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as PromoCodeRecord)
+      .sort((a, b) => a.code.localeCompare(b.code));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function savePromoCodeAdmin(promo: PromoCodeRecord, isNew: boolean): Promise<void> {
+  const validated = validateOrThrow(
+    promoCodeSchema,
+    {
+      code: promo.code.trim().toUpperCase(),
+      discountType: promo.discountType,
+      value: Number(promo.value),
+      minOrderKes: Math.max(0, Math.round(Number(promo.minOrderKes) || 0)),
+      maxUses: Math.max(0, Math.round(Number(promo.maxUses) || 0)),
+      usedCount: Math.max(0, Math.round(Number(promo.usedCount) || 0)),
+      expiresAt: (promo.expiresAt || '').trim(),
+      active: Boolean(promo.active),
+    },
+    'Please check promo code details.',
+  );
+  const path = `promoCodes/${validated.code}`;
+  try {
+    const ref = doc(db, 'promoCodes', validated.code);
+    if (isNew) {
+      await setDoc(ref, {
+        ...validated,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const { code: _c, ...rest } = validated;
+      await updateDoc(ref, {
+        ...rest,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+  }
+}
+
+export async function deletePromoCodeAdmin(code: string): Promise<void> {
+  const cleanCode = code.trim().toUpperCase();
+  const validId = validateOrThrow(docIdSchema, cleanCode, 'Invalid promo code.');
+  const path = `promoCodes/${validId}`;
+  try {
+    await deleteDoc(doc(db, 'promoCodes', validId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

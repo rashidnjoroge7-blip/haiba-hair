@@ -143,7 +143,9 @@ export function WishlistDrawer({
                             : 'text-zinc-400'
                         }
                       >
-                        {stockInfo.label}
+                        {stockInfo.label === 'Low Stock'
+                          ? `Low Stock (${product.stock} left)`
+                          : stockInfo.label}
                       </span>
                     </p>
 

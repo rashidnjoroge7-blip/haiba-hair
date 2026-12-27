@@ -24,8 +24,26 @@ export interface SelectedVariant {
   sku: string;
 }
 
-export function getProductVariantConfig(product: Product): ProductVariantConfig | null {
-  const category = product.category.toLowerCase();
+function normalizeOptionToken(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/×/g, 'x')
+    .replace(/["”″']/g, '')
+    .replace(/\b(inches|inch|in|hd|lace|closure|frontal)\b/g, '')
+    .replace(/[^a-z0-9]+/g, '')
+    .trim();
+}
+
+function makeSkuSuffix(label: string): string {
+  return label
+    .toUpperCase()
+    .replace(/×/g, 'X')
+    .replace(/[^A-Z0-9]+/g, '')
+    .slice(0, 8) || 'STD';
+}
+
+function getBaseCategoryVariantConfig(categoryRaw: string): ProductVariantConfig | null {
+  const category = categoryRaw.toLowerCase();
 
   if (category.includes('bob')) {
     return {
@@ -113,6 +131,141 @@ export function getProductVariantConfig(product: Product): ProductVariantConfig 
   return null;
 }
 
+export function getProductVariantConfig(product: Product): ProductVariantConfig | null {
+  const baseConfig = getBaseCategoryVariantConfig(product.category);
+  const customLengths = (product.lengths || []).map((l) => l.trim()).filter(Boolean);
+  const customLaceRaw = (product.laceType || '').trim();
+  const category = product.category.toLowerCase();
+
+  let primaryOptions = baseConfig?.primaryOptions || [];
+  let primaryLabel =
+    baseConfig?.primaryLabel ||
+    (category.includes('bundle')
+      ? 'Length Set'
+      : category.includes('care')
+      ? 'Size'
+      : 'Length');
+
+  if (customLengths.length > 0) {
+    const mapped: VariantOption[] = customLengths.map((label, idx) => {
+      const norm = normalizeOptionToken(label);
+      const matched = baseConfig?.primaryOptions.find(
+        (opt) =>
+          normalizeOptionToken(opt.label) === norm ||
+          normalizeOptionToken(opt.id) === norm,
+      );
+      if (matched) {
+        return { ...matched, label, isDefault: false };
+      }
+      const id =
+        label
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || `opt-${idx + 1}`;
+      return {
+        id,
+        label,
+        skuSuffix: makeSkuSuffix(label),
+        priceDeltaKes: 0,
+        isDefault: false,
+      };
+    });
+
+    // Deduplicate IDs while keeping order
+    const seenIds = new Set<string>();
+    primaryOptions = mapped.map((opt, idx) => {
+      let id = opt.id;
+      if (seenIds.has(id)) id = `${id}-${idx + 1}`;
+      seenIds.add(id);
+      return { ...opt, id };
+    });
+
+    // Prefer the category preset default when present, else the first custom option
+    const presetDefault = baseConfig?.primaryOptions.find((o) => o.isDefault);
+    const defaultIdx = presetDefault
+      ? primaryOptions.findIndex(
+          (opt) =>
+            normalizeOptionToken(opt.label) === normalizeOptionToken(presetDefault.label) ||
+            opt.id === presetDefault.id,
+        )
+      : -1;
+    const chosenDefault = defaultIdx >= 0 ? defaultIdx : 0;
+    primaryOptions = primaryOptions.map((opt, idx) => ({
+      ...opt,
+      isDefault: idx === chosenDefault,
+    }));
+  }
+
+  let secondaryLabel = baseConfig?.secondaryLabel;
+  let secondaryOptions = baseConfig?.secondaryOptions;
+
+  if (customLaceRaw && !category.includes('care')) {
+    const parts = customLaceRaw
+      .split(/\s*[\/,]\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length > 0) {
+      secondaryLabel = secondaryLabel || 'Lace Construction';
+      const mappedLace: VariantOption[] = parts.map((label, idx) => {
+        const norm = normalizeOptionToken(label);
+        const matched = baseConfig?.secondaryOptions?.find(
+          (opt) =>
+            normalizeOptionToken(opt.label) === norm ||
+            normalizeOptionToken(opt.id) === norm,
+        );
+        if (matched && parts.length > 1) {
+          return { ...matched, label, isDefault: false };
+        }
+        const id =
+          label
+            .toLowerCase()
+            .replace(/×/g, 'x')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '') || `lace-${idx + 1}`;
+        return {
+          id,
+          label,
+          skuSuffix: matched?.skuSuffix || makeSkuSuffix(label),
+          priceDeltaKes: 0,
+          isDefault: false,
+        };
+      });
+
+      const presetDefault = baseConfig?.secondaryOptions?.find((o) => o.isDefault);
+      const defaultIdx = presetDefault
+        ? mappedLace.findIndex(
+            (opt) =>
+              normalizeOptionToken(opt.label) === normalizeOptionToken(presetDefault.label) ||
+              opt.id === presetDefault.id,
+          )
+        : -1;
+      const chosenDefault = defaultIdx >= 0 ? defaultIdx : 0;
+      secondaryOptions = mappedLace.map((opt, idx) => ({
+        ...opt,
+        isDefault: idx === chosenDefault,
+      }));
+    }
+  }
+
+  if (primaryOptions.length === 0) {
+    if (secondaryOptions && secondaryOptions.length > 0) {
+      return {
+        primaryLabel: secondaryLabel || 'Option',
+        primaryOptions: secondaryOptions,
+      };
+    }
+    return null;
+  }
+
+  return {
+    primaryLabel,
+    primaryOptions,
+    ...(secondaryOptions && secondaryOptions.length > 0
+      ? { secondaryLabel: secondaryLabel || 'Option', secondaryOptions }
+      : {}),
+  };
+}
+
 export function getDefaultVariantSelection(config: ProductVariantConfig | null): {
   primaryId: string;
   secondaryId: string;
@@ -156,10 +309,15 @@ export function resolveSelectedVariant(
     : undefined;
 
   const delta = (primary?.priceDeltaKes || 0) + (secondary?.priceDeltaKes || 0);
-  const unitPriceKes = Math.max(500, Math.round(product.priceKes + delta));
+  const scaledDelta =
+    delta < 0 && product.priceKes > 0 && product.priceKes < Math.abs(delta) * 1.5
+      ? Math.round(((delta / Math.max(4000, Math.abs(delta))) * product.priceKes * 0.35) / 100) * 100
+      : delta;
+  const unitPriceKes =
+    product.priceKes <= 0 ? 0 : Math.max(500, Math.round(product.priceKes + scaledDelta));
 
   let compareAtKes = 0;
-  if (product.compareAtKes > product.priceKes) {
+  if (product.compareAtKes > product.priceKes && product.priceKes > 0) {
     const baseRatio = product.compareAtKes / product.priceKes;
     compareAtKes = Math.round((unitPriceKes * baseRatio) / 100) * 100;
   }
@@ -185,3 +343,81 @@ export function resolveSelectedVariant(
     sku,
   };
 }
+
+/**
+ * Appends selected (or default first) color/shade and density attributes so
+ * adding a default item from StorefrontHome matches ProductDetailPage's cartKey.
+ */
+export function appendAttributesToVariant(
+  product: Product,
+  baseVariant: SelectedVariant,
+  selectedColor?: string,
+  selectedDensity?: string,
+  availableColors?: string[],
+  availableDensities?: string[],
+): SelectedVariant {
+  const colors = availableColors?.length ? availableColors : product.colors || [];
+  const densities = availableDensities?.length ? availableDensities : product.densities || [];
+  const extraParts = [
+    colors.length ? selectedColor || colors[0] : '',
+    densities.length ? selectedDensity || densities[0] : '',
+  ].filter(Boolean);
+
+  if (extraParts.length === 0) return baseVariant;
+
+  const extraKey = extraParts
+    .map((x) => x.toLowerCase().replace(/[^a-z0-9]+/g, '-'))
+    .join('-');
+  return {
+    ...baseVariant,
+    cartKey: `${baseVariant.cartKey}::${extraKey}`,
+    variantLabel: [baseVariant.variantLabel, ...extraParts].filter(Boolean).join(' · '),
+  };
+}
+
+/**
+ * Returns available stock for a specific variant SKU when per-variant tracking
+ * is configured on the product, otherwise falls back to overall product stock.
+ */
+export function getVariantStock(product: Pick<Product, 'stock' | 'variantStock'>, sku?: string): number {
+  const overall = Math.max(0, Math.floor(Number(product.stock) || 0));
+  if (!sku || !product.variantStock) return overall;
+  const upper = sku.trim().toUpperCase();
+  if (upper && Object.prototype.hasOwnProperty.call(product.variantStock, upper)) {
+    return Math.max(0, Math.floor(Number(product.variantStock[upper]) || 0));
+  }
+  return overall;
+}
+
+/**
+ * Enumerates all unique SKU combinations for a product so admin forms and
+ * inventory adjustment modals can manage per-variant stock cleanly.
+ */
+export function listAllProductVariants(
+  product: Product,
+): Array<{ sku: string; label: string; unitPriceKes: number }> {
+  const config = getProductVariantConfig(product);
+  if (!config) {
+    return [{ sku: product.sku, label: 'Standard', unitPriceKes: product.priceKes }];
+  }
+  const secondaries = config.secondaryOptions?.length ? config.secondaryOptions : [undefined];
+  const seen = new Set<string>();
+  const results: Array<{ sku: string; label: string; unitPriceKes: number }> = [];
+  for (const primary of config.primaryOptions) {
+    for (const secondary of secondaries) {
+      const resolved = resolveSelectedVariant(product, config, primary.id, secondary?.id || '');
+      const sku = resolved.sku.toUpperCase();
+      if (seen.has(sku)) continue;
+      seen.add(sku);
+      results.push({
+        sku,
+        label: resolved.variantLabel || 'Standard',
+        unitPriceKes: resolved.unitPriceKes,
+      });
+    }
+  }
+  return results.length > 0
+    ? results
+    : [{ sku: product.sku, label: 'Standard', unitPriceKes: product.priceKes }];
+}
+

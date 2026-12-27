@@ -645,9 +645,15 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
         )}
 
         {pesapalStatus && (
-          <p className="text-[11px] font-mono text-zinc-500">
-            Checkout Callback URL: {pesapalStatus.callbackUrl}
-          </p>
+          <div className="space-y-2">
+            <p className="text-[11px] font-mono text-zinc-500">
+              Checkout Callback URL: {pesapalStatus.callbackUrl}
+            </p>
+            <p className="text-[11px] text-zinc-400 bg-obsidian-950 border border-zinc-800 rounded-lg px-3.5 py-2.5 leading-relaxed">
+              <span className="font-semibold text-zinc-200">Inventory Reconciliation Note:</span>{' '}
+              In this Starter-Tier environment (without server IAM credentials), incoming IPN events are logged and verified here while stock is deducted once when an admin confirms the payment as <span className="font-mono text-gold-300">COMPLETED</span> in <span className="font-medium text-white">Orders</span>. Self-hosted deployments with service-account access can run automated background deduction directly on IPN receipt.
+            </p>
+          </div>
         )}
       </section>
 

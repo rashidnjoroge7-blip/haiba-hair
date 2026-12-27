@@ -137,6 +137,13 @@ export function CartDrawer({
                         {formatKes(unitPrice * quantity)}
                       </span>
                     </div>
+                    {(!canIncrement || product.stock <= product.lowStockThreshold) && (
+                      <p className="mt-1.5 text-[11px] text-gold-300">
+                        {!canIncrement
+                          ? `Max available in bag (${product.stock} in stock)`
+                          : `Only ${product.stock} left in stock`}
+                      </p>
+                    )}
                   </div>
                 </div>
               );

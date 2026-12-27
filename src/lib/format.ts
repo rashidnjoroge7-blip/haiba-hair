@@ -132,6 +132,8 @@ export interface WhatsAppOrderPayload {
   deliveryAddress?: string;
   customerName?: string;
   customerPhone?: string;
+  discountKes?: number;
+  promoCode?: string;
 }
 
 export function buildWhatsAppOrderMessage({
@@ -141,9 +143,12 @@ export function buildWhatsAppOrderMessage({
   deliveryAddress,
   customerName,
   customerPhone,
+  discountKes = 0,
+  promoCode,
 }: WhatsAppOrderPayload): string {
   const subtotal = items.reduce((sum, item) => sum + item.unitPriceKes * item.quantity, 0);
-  const total = subtotal + Math.max(0, deliveryFeeKes);
+  const safeDiscount = Math.min(subtotal, Math.max(0, Math.round(discountKes || 0)));
+  const total = Math.max(0, subtotal - safeDiscount) + Math.max(0, deliveryFeeKes);
 
   const lines: string[] = [
     'Hello HaibaHair, I would like to place an order:',
@@ -161,6 +166,11 @@ export function buildWhatsAppOrderMessage({
 
   lines.push('');
   lines.push(`Subtotal: ${formatKes(subtotal)}`);
+
+  if (safeDiscount > 0) {
+    const codePart = promoCode?.trim() ? ` (${promoCode.trim().toUpperCase()})` : '';
+    lines.push(`Promo Discount${codePart}: -${formatKes(safeDiscount)}`);
+  }
 
   if (deliveryZoneName) {
     lines.push(`Delivery (${deliveryZoneName}): ${formatKes(deliveryFeeKes)}`);

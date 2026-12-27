@@ -33,13 +33,18 @@ export function commerceToStoreProduct(p: CommerceProduct): StoreProduct {
     priceKes: p.price,
     compareAtKes: p.compareAtPrice || 0,
     stock: p.stock,
+    ...(p.variantStock && Object.keys(p.variantStock).length > 0
+      ? { variantStock: p.variantStock }
+      : {}),
     lowStockThreshold: p.lowStockThreshold,
     published: p.status === 'ACTIVE',
     featured: p.featured,
     archived: p.status === 'ARCHIVED',
+    shortDescription: p.shortDescription || '',
     description: p.description,
     details: p.details,
     imageUrl: p.images?.[0] || '',
+    images: (p.images || []).filter(Boolean),
     pinnedRelatedIds: p.relatedProductIds || [],
     visualKey: p.visualKey || p.category.toLowerCase(),
     ...(p.lengths?.length ? { lengths: p.lengths } : {}),
@@ -137,6 +142,40 @@ export async function fetchCategoriesApi(): Promise<{ categories: Category[]; re
     resp,
     'Unable to load categories.',
   );
+}
+
+export interface PromoValidationResponse {
+  valid: boolean;
+  code: string;
+  discountKes: number;
+  discountType?: 'PERCENT' | 'FIXED';
+  value?: number;
+  message?: string;
+}
+
+export async function validatePromoCodeApi(
+  code: string,
+  subtotalKes: number,
+): Promise<PromoValidationResponse> {
+  const resp = await fetchWithTimeoutAndRetry(
+    '/api/promotions/validate',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: code.trim().toUpperCase(), subtotalKes: Math.max(0, Math.round(subtotalKes)) }),
+    },
+    { timeoutMs: 10_000, retries: 0, fallbackMessage: 'Unable to validate promo code.' },
+  );
+  const body = (await resp.json().catch(() => ({}))) as PromoValidationResponse;
+  if (!resp.ok) {
+    return {
+      valid: false,
+      code: code.trim().toUpperCase(),
+      discountKes: 0,
+      message: body.message || 'Promo code could not be applied.',
+    };
+  }
+  return body;
 }
 
 // ---------- Admin Product & Inventory API Clients ----------
@@ -249,9 +288,13 @@ export async function adjustInventoryApi(
 
 export async function fetchInventoryLogsApi(
   productId?: string,
+  limit?: number,
 ): Promise<{ logs: InventoryLogEntry[] }> {
   const headers = await getAdminAuthHeaders();
-  const qs = productId ? `?productId=${encodeURIComponent(productId)}` : '';
+  const params = new URLSearchParams();
+  if (productId) params.set('productId', productId);
+  if (limit && Number.isFinite(limit)) params.set('limit', String(Math.min(500, Math.max(1, Math.round(limit)))));
+  const qs = params.toString() ? `?${params.toString()}` : '';
   const resp = await fetchWithTimeoutAndRetry(
     `/api/admin/inventory/logs${qs}`,
     {

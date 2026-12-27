@@ -1,6 +1,9 @@
-import { ArrowLeft, Minus, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Minus, Plus, Tag, Trash2, X } from 'lucide-react';
+import { validatePromoCodeApi } from '../lib/adminApi';
 import { formatKes } from '../lib/format';
 import type { CartItem, StorefrontSettings } from '../lib/types';
+import { getVariantStock } from '../lib/variants';
 import { PaymentBadges } from './PaymentBadges';
 import { ProductMedia } from './ProductMedia';
 import { WhatsAppCheckoutPanel } from './WhatsAppCheckoutPanel';
@@ -22,6 +25,11 @@ export function CartPage({
   onContinueShopping,
   onCheckout,
 }: CartPageProps) {
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountKes: number } | null>(null);
+  const [promoMsg, setPromoMsg] = useState('');
+  const [checkingPromo, setCheckingPromo] = useState(false);
+
   const subtotal = items.reduce(
     (sum, i) => sum + (i.unitPriceKes ?? i.product.priceKes) * i.quantity,
     0,
@@ -31,6 +39,68 @@ export function CartPage({
   for (const item of items) {
     qtyByProduct.set(item.product.id, (qtyByProduct.get(item.product.id) || 0) + item.quantity);
   }
+
+  useEffect(() => {
+    if (!appliedPromo) return;
+    if (subtotal <= 0) {
+      setAppliedPromo(null);
+      return;
+    }
+    let active = true;
+    validatePromoCodeApi(appliedPromo.code, subtotal)
+      .then((res) => {
+        if (!active) return;
+        if (res.valid) {
+          setAppliedPromo({ code: res.code, discountKes: res.discountKes });
+        } else {
+          setAppliedPromo(null);
+          setPromoMsg(res.message || 'Promo code is no longer valid for this subtotal.');
+        }
+      })
+      .catch(() => {
+        // Keep current estimate if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, [subtotal]);
+
+  const handleApplyPromo = async () => {
+    const clean = promoInput.trim().toUpperCase();
+    if (!clean) return;
+    setCheckingPromo(true);
+    setPromoMsg('');
+    try {
+      const res = await validatePromoCodeApi(clean, subtotal);
+      if (res.valid) {
+        setAppliedPromo({ code: res.code, discountKes: res.discountKes });
+        setPromoMsg(`Code ${res.code} applied (-${formatKes(res.discountKes)}).`);
+        try {
+          sessionStorage.setItem('haibahair_promo_code', res.code);
+        } catch {
+          // ignore
+        }
+      } else {
+        setAppliedPromo(null);
+        setPromoMsg(res.message || 'Invalid promo code.');
+      }
+    } finally {
+      setCheckingPromo(false);
+    }
+  };
+
+  const handleClearPromo = () => {
+    setAppliedPromo(null);
+    setPromoInput('');
+    setPromoMsg('');
+    try {
+      sessionStorage.removeItem('haibahair_promo_code');
+    } catch {
+      // ignore
+    }
+  };
+
+  const discountKes = appliedPromo ? Math.min(subtotal, appliedPromo.discountKes) : 0;
 
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
@@ -63,8 +133,15 @@ export function CartPage({
             {items.map(({ cartKey, product, quantity, variantLabel, unitPriceKes, sku }) => {
               const unitPrice = unitPriceKes ?? product.priceKes;
               const displaySku = sku ?? product.sku;
+              const variantCap = getVariantStock(product, displaySku);
               const totalForProduct = qtyByProduct.get(product.id) || quantity;
-              const canIncrement = totalForProduct < product.stock;
+              const hasVariantMap =
+                Boolean(product.variantStock) &&
+                Object.prototype.hasOwnProperty.call(product.variantStock, displaySku.toUpperCase());
+              const canIncrement = hasVariantMap
+                ? quantity < variantCap
+                : totalForProduct < product.stock;
+              const effectiveStock = hasVariantMap ? variantCap : product.stock;
 
               return (
                 <div key={cartKey} className="py-6 flex gap-5">
@@ -120,6 +197,13 @@ export function CartPage({
                         {formatKes(unitPrice * quantity)}
                       </span>
                     </div>
+                    {(!canIncrement || effectiveStock <= product.lowStockThreshold) && (
+                      <p className="mt-2 text-xs text-gold-300">
+                        {!canIncrement
+                          ? `Max available in bag (${effectiveStock} in stock)`
+                          : `Only ${effectiveStock} left in stock`}
+                      </p>
+                    )}
                   </div>
                 </div>
               );
@@ -128,18 +212,72 @@ export function CartPage({
 
           <div className="lg:col-span-4 bg-obsidian-900 border border-zinc-800 rounded-xl p-6 space-y-5">
             <h2 className="text-base font-semibold text-white">Order Summary</h2>
+            <div className="space-y-2">
+              <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+                <Tag className="w-3.5 h-3.5 text-gold-400" />
+                <span>Promo Code</span>
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={promoInput}
+                  onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleApplyPromo();
+                    }
+                  }}
+                  placeholder="e.g. HAIBA10"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-mono uppercase text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+                />
+                {appliedPromo ? (
+                  <button
+                    type="button"
+                    onClick={handleClearPromo}
+                    aria-label="Remove promo code"
+                    className="px-3 py-2 rounded-lg border border-zinc-700 text-xs text-zinc-300 hover:border-rose-500/60 hover:text-rose-300 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={checkingPromo || !promoInput.trim()}
+                    onClick={() => void handleApplyPromo()}
+                    className="px-3.5 py-2 rounded-lg border border-gold-500/50 bg-gold-500/10 text-xs font-semibold text-gold-300 hover:bg-gold-500/20 disabled:opacity-40 cursor-pointer shrink-0"
+                  >
+                    {checkingPromo ? '...' : 'Apply'}
+                  </button>
+                )}
+              </div>
+              {promoMsg && (
+                <p className={`text-[11px] ${appliedPromo ? 'text-emerald-300' : 'text-rose-300'}`}>
+                  {promoMsg}
+                </p>
+              )}
+            </div>
+
             <div className="space-y-3 text-sm">
               <div className="flex justify-between text-zinc-400">
                 <span>Subtotal</span>
                 <span className="font-mono tabular-nums text-white">{formatKes(subtotal)}</span>
               </div>
+              {discountKes > 0 && (
+                <div className="flex justify-between text-emerald-300">
+                  <span>Discount ({appliedPromo?.code})</span>
+                  <span className="font-mono tabular-nums">-{formatKes(discountKes)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-zinc-400">
                 <span>Delivery</span>
                 <span className="font-mono tabular-nums text-zinc-300">From {formatKes(lowestFee)}</span>
               </div>
               <div className="pt-3 border-t border-zinc-800 flex justify-between font-semibold text-white">
                 <span>Estimated Total</span>
-                <span className="font-mono tabular-nums text-gold-300">{formatKes(subtotal + lowestFee)}</span>
+                <span className="font-mono tabular-nums text-gold-300">
+                  {formatKes(Math.max(0, subtotal - discountKes) + lowestFee)}
+                </span>
               </div>
             </div>
 
@@ -153,6 +291,8 @@ export function CartPage({
 
             <WhatsAppCheckoutPanel
               settings={settings}
+              promoCode={appliedPromo?.code}
+              discountKes={discountKes}
               items={items.map(({ product, quantity, variantLabel, unitPriceKes, sku }) => ({
                 title: variantLabel ? `${product.title} (${variantLabel})` : product.title,
                 sku: sku ?? product.sku,

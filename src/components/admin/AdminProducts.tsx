@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Archive, Database, Edit3, ExternalLink, Plus, Search, Upload, X } from 'lucide-react';
+import { Archive, Check, Copy, Database, Download, Edit3, ExternalLink, Eye, Plus, Search, Upload, X } from 'lucide-react';
+import { escapeCsvCell } from '../../lib/adminApi';
 import { formatKes, getStockLabel } from '../../lib/format';
 import { PRODUCT_CATEGORIES } from '../../lib/seedData';
 import type {
@@ -17,6 +18,8 @@ interface AdminProductsProps {
   loading: boolean;
   onNewProduct: () => void;
   onEditProduct: (id: string) => void;
+  onDuplicateProduct?: (product: CommerceProduct) => void;
+  onQuickAdjustStock?: (productId: string, newStock: number, currentStock: number) => Promise<void>;
   onViewLive: (slug: string) => void;
   onUpdateProduct: (
     id: string,
@@ -36,6 +39,8 @@ export function AdminProducts({
   loading,
   onNewProduct,
   onEditProduct,
+  onDuplicateProduct,
+  onQuickAdjustStock,
   onViewLive,
   onUpdateProduct,
   onArchiveProduct,
@@ -50,6 +55,31 @@ export function AdminProducts({
   const [seeding, setSeeding] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<CommerceProduct | null>(null);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
+  const [editingStockId, setEditingStockId] = useState<string | null>(null);
+  const [stockDraft, setStockDraft] = useState('');
+
+  const handleSaveInlineStock = async (product: CommerceProduct) => {
+    if (!onQuickAdjustStock) {
+      setEditingStockId(null);
+      return;
+    }
+    const parsed = Math.round(Number(stockDraft));
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100_000) {
+      onNotify?.('Enter a valid non-negative whole stock count.', 'error');
+      return;
+    }
+    if (parsed === product.stock) {
+      setEditingStockId(null);
+      return;
+    }
+    setBusyId(product.id);
+    try {
+      await onQuickAdjustStock(product.id, parsed, product.stock);
+      setEditingStockId(null);
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const handleSeed = async () => {
     setSeeding(true);
@@ -78,12 +108,93 @@ export function AdminProducts({
           p.title.toLowerCase().includes(q) ||
           p.sku.toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q) ||
-          p.tags.some((t) => t.toLowerCase().includes(q))
+          (p.shortDescription || '').toLowerCase().includes(q) ||
+          (p.description || '').toLowerCase().includes(q) ||
+          (p.texture || '').toLowerCase().includes(q) ||
+          (p.laceType || '').toLowerCase().includes(q) ||
+          (p.hairOrigin || '').toLowerCase().includes(q) ||
+          p.tags.some((t) => t.toLowerCase().includes(q)) ||
+          (p.colors || []).some((c) => c.toLowerCase().includes(q)) ||
+          (p.densities || []).some((d) => d.toLowerCase().includes(q))
         );
       }
       return true;
     });
   }, [products, search, category, statusTab]);
+
+  const handleExportCsv = () => {
+    const rows = filtered.length > 0 ? filtered : products;
+    if (rows.length === 0) {
+      onNotify?.('No products available to export.', 'error');
+      return;
+    }
+    const headers = [
+      'title',
+      'sku',
+      'slug',
+      'category',
+      'price',
+      'compareAtPrice',
+      'stock',
+      'lowStockThreshold',
+      'status',
+      'featured',
+      'shortDescription',
+      'description',
+      'details',
+      'tags',
+      'lengths',
+      'colors',
+      'densities',
+      'texture',
+      'laceType',
+      'hairOrigin',
+      'capSize',
+      'images',
+    ];
+    const csvLines = [
+      headers.map(escapeCsvCell).join(','),
+      ...rows.map((p) =>
+        [
+          p.title,
+          p.sku,
+          p.slug,
+          p.category,
+          p.price,
+          p.compareAtPrice,
+          p.stock,
+          p.lowStockThreshold,
+          p.status,
+          p.featured ? 'true' : 'false',
+          p.shortDescription || '',
+          p.description || '',
+          p.details || '',
+          (p.tags || []).join(';'),
+          (p.lengths || []).join(';'),
+          (p.colors || []).join(';'),
+          (p.densities || []).join(';'),
+          p.texture || '',
+          p.laceType || '',
+          p.hairOrigin || '',
+          p.capSize || '',
+          (p.images || []).join(';'),
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+      ),
+    ];
+    const blob = new Blob([csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 10);
+    link.href = url;
+    link.download = `haibahair-products-${stamp}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    onNotify?.(`Exported ${rows.length} product${rows.length === 1 ? '' : 's'} to CSV.`);
+  };
 
   const runUpdate = async (
     id: string,
@@ -120,6 +231,15 @@ export function AdminProducts({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={products.length === 0}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export CSV</span>
+          </button>
           <button
             type="button"
             onClick={() => setCsvImportOpen(true)}
@@ -172,7 +292,7 @@ export function AdminProducts({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search title, SKU, or tag..."
+              placeholder="Search title, SKU, texture, tag..."
               className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-950 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
             />
           </div>
@@ -266,7 +386,14 @@ export function AdminProducts({
                             <p className="font-medium text-white truncate max-w-[230px]">
                               {product.title}
                             </p>
-                            <p className="text-[11px] font-mono text-zinc-500">{product.sku}</p>
+                            <p className="text-[11px] font-mono text-zinc-500">
+                              {product.sku}
+                              {(product.images?.length || 0) > 1 && (
+                                <span className="ml-2 font-sans text-[10px] text-zinc-400">
+                                  · {product.images.length} photos
+                                </span>
+                              )}
+                            </p>
                             {(product.texture || product.densities?.length || product.colors?.length) && (
                               <p className="text-[10px] text-zinc-400 truncate max-w-[230px] mt-0.5">
                                 {[
@@ -296,7 +423,64 @@ export function AdminProducts({
                       </td>
 
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="flex flex-col items-start gap-1">
+                        {editingStockId === product.id ? (
+                          <form
+                            className="inline-flex items-center gap-1"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              void handleSaveInlineStock(product);
+                            }}
+                          >
+                            <input
+                              type="number"
+                              min={0}
+                              max={100000}
+                              step={1}
+                              autoFocus
+                              value={stockDraft}
+                              onChange={(e) => setStockDraft(e.target.value)}
+                              aria-label={`New stock for ${product.title}`}
+                              className="w-16 px-2 py-1 text-xs font-mono tabular-nums rounded border border-gold-500/70 bg-obsidian-950 text-white focus:outline-none focus:ring-1 focus:ring-gold-500"
+                            />
+                            <button
+                              type="submit"
+                              disabled={busy}
+                              aria-label="Save stock"
+                              className="p-1 rounded bg-gold-500 text-obsidian-950 hover:bg-gold-400 disabled:opacity-50 cursor-pointer"
+                            >
+                              <Check className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingStockId(null)}
+                              aria-label="Cancel stock edit"
+                              className="p-1 rounded border border-zinc-700 text-zinc-400 hover:text-white cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </form>
+                        ) : onQuickAdjustStock && product.status !== 'ARCHIVED' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingStockId(product.id);
+                              setStockDraft(String(product.stock));
+                            }}
+                            title="Click to adjust stock (logged in Inventory)"
+                            className="cursor-pointer hover:opacity-85 transition-opacity"
+                          >
+                            <StatusBadge
+                              label={
+                                stockInfo.label === 'Low Stock'
+                                  ? `Low (${product.stock})`
+                                  : stockInfo.label === 'Out of Stock'
+                                  ? 'Out of Stock'
+                                  : `In Stock (${product.stock})`
+                              }
+                              tone={stockInfo.tone}
+                            />
+                          </button>
+                        ) : (
                           <StatusBadge
                             label={
                               stockInfo.label === 'Low Stock'
@@ -307,7 +491,7 @@ export function AdminProducts({
                             }
                             tone={stockInfo.tone}
                           />
-                        </div>
+                        )}
                       </td>
 
                       <td className="py-3 px-4 text-center">
@@ -368,7 +552,19 @@ export function AdminProducts({
                             <span>Edit</span>
                           </button>
 
-                          {product.status === 'ACTIVE' && (
+                          {onDuplicateProduct && (
+                            <button
+                              type="button"
+                              onClick={() => onDuplicateProduct(product)}
+                              title="Duplicate as draft"
+                              aria-label={`Duplicate ${product.title}`}
+                              className="p-1.5 rounded-md border border-zinc-700 text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {product.status === 'ACTIVE' ? (
                             <button
                               type="button"
                               onClick={() => onViewLive(product.slug)}
@@ -377,6 +573,16 @@ export function AdminProducts({
                               className="p-1.5 rounded-md border border-zinc-700 text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onViewLive(product.slug)}
+                              title={`Preview ${product.status.toLowerCase()} product`}
+                              aria-label={`Preview ${product.title}`}
+                              className="p-1.5 rounded-md border border-zinc-700 text-gold-300 hover:border-gold-500 hover:text-gold-200 cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
                             </button>
                           )}
 

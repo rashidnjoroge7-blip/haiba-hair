@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -12,6 +13,7 @@ import type {
   SeedProductsResult,
   StockAdjustmentPayload,
 } from '../types/commerce.ts';
+import type { PromoCodeRecord } from '../src/lib/promo.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -205,38 +207,42 @@ const STARTER_IMAGE_MAP = new Map(
 
 // In-memory repository mirror + short-lived cache invalidated on every mutation
 let memoryProducts: Product[] = STARTER_PRODUCTS.map((p) => ({ ...p }));
-let memoryLogs: InventoryLogEntry[] = [
-  {
-    id: 'log-seed-001',
-    timestamp: NOW_ISO,
-    productId: 'executive-body-wave-wig',
-    productTitle: '22" Body Wave HD Lace Unit',
-    sku: 'HH-WIG-001',
-    previousStock: 0,
-    delta: 9,
-    newStock: 9,
-    adjustmentType: 'RESTOCK',
-    reason: 'Opening HaibaHair vault allocation',
-    adminUser: 'rashidnjoroge7@gmail.com',
-  },
-  {
-    id: 'log-seed-002',
-    timestamp: NOW_ISO,
-    productId: 'sleek-exec-bob',
-    productTitle: '12" Precision Blunt Bob Unit',
-    sku: 'HH-BOB-003',
-    previousStock: 6,
-    delta: -2,
-    newStock: 4,
-    adjustmentType: 'SALE',
-    reason: 'WhatsApp executive fulfillment',
-    adminUser: 'rashidnjoroge7@gmail.com',
-  },
-];
+let memoryLogs: InventoryLogEntry[] = [];
+const memoryCostPrices = new Map<string, number>();
+
+function stripPrivateProductFields(p: Product): Product {
+  if (p.costPriceKes === undefined) return p;
+  const { costPriceKes: _privateCost, ...publicCopy } = p;
+  return publicCopy;
+}
+
+function sanitizeVariantStock(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, number> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (count >= 40) break;
+    const key = k.trim().toUpperCase();
+    if (!/^[A-Z0-9\-_]{1,64}$/.test(key)) continue;
+    const qty = Math.round(Number(v));
+    if (!Number.isFinite(qty) || qty < 0) continue;
+    out[key] = Math.min(100_000, qty);
+    count += 1;
+  }
+  return count > 0 ? out : undefined;
+}
+
+function sumVariantStock(map: Record<string, number>): number {
+  return Math.min(
+    100_000,
+    Object.values(map).reduce((sum, n) => sum + Math.max(0, Math.round(Number(n) || 0)), 0),
+  );
+}
 
 let lastSyncedPublicAt = 0;
 let lastRevalidatedAt = NOW_ISO;
 let hasSeenRemoteProducts = false;
+let hasSeenRemoteLogs = false;
 let firestoreProductsCount = 0;
 let firestoreLogsCount = 0;
 let usingFallback = true;
@@ -273,6 +279,7 @@ type FsValue =
   | { booleanValue: boolean }
   | { timestampValue: string }
   | { arrayValue: { values?: FsValue[] } }
+  | { mapValue: { fields?: Record<string, FsValue> } }
   | { nullValue: null };
 
 interface FsDoc {
@@ -290,6 +297,13 @@ function fromFsValue(val: FsValue | undefined): unknown {
   if ('booleanValue' in val) return val.booleanValue;
   if ('timestampValue' in val) return val.timestampValue;
   if ('arrayValue' in val) return (val.arrayValue.values || []).map((v) => fromFsValue(v));
+  if ('mapValue' in val) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val.mapValue.fields || {})) {
+      out[k] = fromFsValue(v);
+    }
+    return out;
+  }
   if ('nullValue' in val) return null;
   return undefined;
 }
@@ -304,6 +318,13 @@ function toFsValue(val: unknown): FsValue {
   if (typeof val === 'string') return { stringValue: val };
   if (Array.isArray(val)) {
     return { arrayValue: { values: val.map((item) => toFsValue(item)) } };
+  }
+  if (typeof val === 'object') {
+    const fields: Record<string, FsValue> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (v !== undefined) fields[k] = toFsValue(v);
+    }
+    return { mapValue: { fields } };
   }
   return { stringValue: String(val) };
 }
@@ -343,7 +364,7 @@ function docToProduct(doc: FsDoc): Product | null {
 
   const rawRelated = fromFsValue(f.pinnedRelatedIds);
   const relatedProductIds = Array.isArray(rawRelated)
-    ? rawRelated.filter((r): r is string => typeof r === 'string' && Boolean(r.trim())).slice(0, 4)
+    ? rawRelated.filter((r): r is string => typeof r === 'string' && Boolean(r.trim())).slice(0, 6)
     : [];
 
   const rawLengths = fromFsValue(f.lengths);
@@ -359,6 +380,8 @@ function docToProduct(doc: FsDoc): Product | null {
     ? rawDensities.filter((x): x is string => typeof x === 'string' && Boolean(x.trim())).slice(0, 8)
     : [];
 
+  const rawVariantStock = sanitizeVariantStock(fromFsValue(f.variantStock));
+
   return {
     id,
     title: String(fromFsValue(f.title) || id),
@@ -369,6 +392,7 @@ function docToProduct(doc: FsDoc): Product | null {
     price: Math.max(0, Math.round(Number(fromFsValue(f.priceKes)) || 0)),
     compareAtPrice: Math.max(0, Math.round(Number(fromFsValue(f.compareAtKes)) || 0)),
     stock: Math.max(0, Math.round(Number(fromFsValue(f.stock)) || 0)),
+    ...(rawVariantStock ? { variantStock: rawVariantStock } : {}),
     lowStockThreshold: Math.max(0, Math.round(Number(fromFsValue(f.lowStockThreshold)) || 5)),
     status,
     featured: Boolean(fromFsValue(f.featured)),
@@ -420,6 +444,7 @@ function docToInventoryLog(doc: FsDoc): InventoryLogEntry | null {
 
 function productToFsFields(p: Product): Record<string, FsValue> {
   const cleanImages = p.images.map((u) => u.trim()).filter(Boolean).slice(0, 8);
+  const cleanVariantStock = sanitizeVariantStock(p.variantStock);
   return {
     id: toFsValue(p.id),
     title: toFsValue(p.title.trim().slice(0, 120)),
@@ -430,6 +455,7 @@ function productToFsFields(p: Product): Record<string, FsValue> {
     priceKes: toFsValue(Math.max(0, Math.round(p.price))),
     compareAtKes: toFsValue(Math.max(0, Math.round(p.compareAtPrice))),
     stock: toFsValue(Math.max(0, Math.round(p.stock))),
+    ...(cleanVariantStock ? { variantStock: toFsValue(cleanVariantStock) } : {}),
     lowStockThreshold: toFsValue(Math.max(0, Math.round(p.lowStockThreshold))),
     published: toFsValue(p.status === 'ACTIVE'),
     featured: toFsValue(Boolean(p.featured)),
@@ -439,7 +465,7 @@ function productToFsFields(p: Product): Record<string, FsValue> {
     details: toFsValue(p.details.trim().slice(0, 800)),
     imageUrl: toFsValue((cleanImages[0] || '').slice(0, 500)),
     images: toFsValue(cleanImages),
-    pinnedRelatedIds: toFsValue(p.relatedProductIds.slice(0, 4).map((id) => id.trim().slice(0, 128)).filter(Boolean)),
+    pinnedRelatedIds: toFsValue(p.relatedProductIds.slice(0, 6).map((id) => id.trim().slice(0, 128)).filter(Boolean)),
     visualKey: toFsValue((p.visualKey || p.category.toLowerCase()).slice(0, 40)),
     lengths: toFsValue((p.lengths || []).slice(0, 12).map((x) => x.trim().slice(0, 24)).filter(Boolean)),
     colors: toFsValue((p.colors || []).slice(0, 12).map((x) => x.trim().slice(0, 48)).filter(Boolean)),
@@ -451,22 +477,132 @@ function productToFsFields(p: Product): Record<string, FsValue> {
   };
 }
 
+function buildProductCostWrite(productId: string, costPriceKes: number): Record<string, unknown> {
+  const docName = `projects/${FB_PROJECT_ID}/databases/${FB_DATABASE_ID}/documents/productCosts/${productId}`;
+  return {
+    update: {
+      name: docName,
+      fields: {
+        productId: toFsValue(productId),
+        costPriceKes: toFsValue(Math.max(0, Math.round(costPriceKes))),
+      },
+    },
+    updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+  };
+}
+
+async function syncProductCostsFromFirestore(bearerToken?: string): Promise<void> {
+  if (!FIRESTORE_BASE || !bearerToken) return;
+  try {
+    const resp = await fetch(`${FIRESTORE_BASE}:runQuery`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bearerToken}`,
+      },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'productCosts' }],
+          limit: 200,
+        },
+      }),
+    });
+    if (!resp.ok) return;
+    const rows = (await resp.json()) as Array<{ document?: FsDoc }>;
+    for (const row of rows) {
+      const f = row.document?.fields;
+      if (!f) continue;
+      const productId = String(fromFsValue(f.productId) || row.document?.name.split('/').pop() || '').trim();
+      const cost = Number(fromFsValue(f.costPriceKes));
+      if (productId && Number.isFinite(cost) && cost >= 0) {
+        memoryCostPrices.set(productId, Math.round(cost));
+      }
+    }
+  } catch {
+    // Keep last known admin cost prices in memory
+  }
+}
+
 interface CommitWriteResult {
   ok: boolean;
   error?: string;
+  httpStatus?: number;
+  errorStatus?: string;
 }
 
-function parseFirestoreErrorText(status: number, rawText: string): string {
+function parseFirestoreError(
+  status: number,
+  rawText: string,
+): { message: string; errorStatus?: string } {
   try {
     const parsed = JSON.parse(rawText) as { error?: { message?: string; status?: string } };
     const msg = parsed?.error?.message;
+    const errorStatus = parsed?.error?.status;
     if (msg) {
-      return `Firestore (${status}): ${msg.slice(0, 220)}`;
+      return { message: `Firestore (${status}): ${msg.slice(0, 220)}`, errorStatus };
     }
+    return {
+      message: `Firestore write rejected with HTTP ${status}${rawText ? `: ${rawText.slice(0, 180)}` : ''}`,
+      errorStatus,
+    };
   } catch {
     // Non-JSON response body
   }
-  return `Firestore write rejected with HTTP ${status}${rawText ? `: ${rawText.slice(0, 180)}` : ''}`;
+  return {
+    message: `Firestore write rejected with HTTP ${status}${rawText ? `: ${rawText.slice(0, 180)}` : ''}`,
+  };
+}
+
+function parseFirestoreErrorText(status: number, rawText: string): string {
+  return parseFirestoreError(status, rawText).message;
+}
+
+function isConcurrencyConflict(res: CommitWriteResult): boolean {
+  return (
+    res.errorStatus === 'FAILED_PRECONDITION' ||
+    res.errorStatus === 'ABORTED' ||
+    res.httpStatus === 409 ||
+    res.httpStatus === 412
+  );
+}
+
+async function getFirestoreProductDoc(
+  id: string,
+  bearerToken: string,
+): Promise<{
+  ok: boolean;
+  exists: boolean;
+  product?: Product;
+  updateTime?: string;
+  error?: string;
+}> {
+  if (!FIRESTORE_BASE || !bearerToken) {
+    return { ok: false, exists: false, error: 'Firestore or admin token is not configured.' };
+  }
+  try {
+    const resp = await fetch(`${FIRESTORE_BASE}/products/${encodeURIComponent(id)}`, {
+      headers: { Authorization: `Bearer ${bearerToken}` },
+    });
+    if (resp.status === 404) {
+      return { ok: true, exists: false };
+    }
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '');
+      return { ok: false, exists: false, error: parseFirestoreErrorText(resp.status, text) };
+    }
+    const doc = (await resp.json()) as FsDoc;
+    const product = docToProduct(doc);
+    if (!product) {
+      return { ok: true, exists: false };
+    }
+    return { ok: true, exists: true, product, updateTime: doc.updateTime };
+  } catch (err) {
+    return {
+      ok: false,
+      exists: false,
+      error: err instanceof Error ? `Firestore read error: ${err.message}` : 'Unable to read product.',
+    };
+  }
 }
 
 async function firestoreCommitWrite(
@@ -494,10 +630,15 @@ async function firestoreCommitWrite(
     });
     if (!resp.ok) {
       const text = await resp.text().catch(() => '');
-      const error = parseFirestoreErrorText(resp.status, text);
-      console.warn(error);
-      lastFirestoreSyncError = error;
-      return { ok: false, error };
+      const parsed = parseFirestoreError(resp.status, text);
+      console.warn(parsed.message);
+      lastFirestoreSyncError = parsed.message;
+      return {
+        ok: false,
+        error: parsed.message,
+        httpStatus: resp.status,
+        errorStatus: parsed.errorStatus,
+      };
     }
     lastFirestoreSyncError = '';
     return { ok: true };
@@ -612,6 +753,10 @@ async function syncProductsFromFirestore(bearerToken?: string): Promise<void> {
     // Database previously had documents and was explicitly cleared
     usingFallback = false;
     memoryProducts = [];
+  } else if (hasSeenRemoteProducts && !bearerToken) {
+    // All active products were archived or drafted; drop stale ACTIVE entries while keeping non-active admin cache
+    usingFallback = false;
+    memoryProducts = memoryProducts.filter((p) => p.status !== 'ACTIVE');
   } else if (bearerToken) {
     // Authenticated admin query succeeded and confirmed Firestore products collection is empty
     usingFallback = true;
@@ -619,8 +764,50 @@ async function syncProductsFromFirestore(bearerToken?: string): Promise<void> {
   }
 }
 
-async function syncInventoryLogsFromFirestore(bearerToken?: string): Promise<void> {
+async function queryInventoryLogsByProduct(
+  bearerToken: string,
+  productId: string,
+): Promise<{ ok: boolean; logs: InventoryLogEntry[] }> {
+  if (!FIRESTORE_BASE || !bearerToken) {
+    return { ok: false, logs: [] };
+  }
+  try {
+    // Single-field filter without orderBy avoids requiring a composite Firestore index; sort newest-first in JS
+    const resp = await fetch(`${FIRESTORE_BASE}:runQuery`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bearerToken}`,
+      },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'inventoryLogs' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'productId' },
+              op: 'EQUAL',
+              value: { stringValue: productId },
+            },
+          },
+          limit: 200,
+        },
+      }),
+    });
+    if (!resp.ok) return { ok: false, logs: [] };
+    const rows = (await resp.json()) as Array<{ document?: FsDoc }>;
+    const parsed = rows
+      .map((r) => (r.document ? docToInventoryLog(r.document) : null))
+      .filter((entry): entry is InventoryLogEntry => entry !== null)
+      .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    return { ok: true, logs: parsed };
+  } catch {
+    return { ok: false, logs: [] };
+  }
+}
+
+async function syncInventoryLogsFromFirestore(bearerToken?: string, maxLimit = 200): Promise<void> {
   if (!FIRESTORE_BASE || !bearerToken) return;
+  const boundedLimit = Math.min(500, Math.max(1, Math.round(maxLimit)));
   try {
     const resp = await fetch(`${FIRESTORE_BASE}:runQuery`, {
       method: 'POST',
@@ -632,7 +819,7 @@ async function syncInventoryLogsFromFirestore(bearerToken?: string): Promise<voi
         structuredQuery: {
           from: [{ collectionId: 'inventoryLogs' }],
           orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
-          limit: 100,
+          limit: boundedLimit,
         },
       }),
     });
@@ -641,12 +828,11 @@ async function syncInventoryLogsFromFirestore(bearerToken?: string): Promise<voi
     const parsed = rows
       .map((r) => (r.document ? docToInventoryLog(r.document) : null))
       .filter((entry): entry is InventoryLogEntry => entry !== null);
+    hasSeenRemoteLogs = true;
     firestoreLogsCount = parsed.length;
-    if (parsed.length > 0) {
-      memoryLogs = parsed;
-    }
+    memoryLogs = parsed;
   } catch {
-    // Keep in-memory log entries
+    // Keep existing in-memory log entries on transient read failure
   }
 }
 
@@ -688,7 +874,13 @@ export async function listPublicProducts(filters: PublicProductFilters = {}) {
         p.category.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.shortDescription.toLowerCase().includes(q) ||
-        p.tags.some((t) => t.toLowerCase().includes(q))
+        p.description.toLowerCase().includes(q) ||
+        (p.texture || '').toLowerCase().includes(q) ||
+        (p.laceType || '').toLowerCase().includes(q) ||
+        (p.hairOrigin || '').toLowerCase().includes(q) ||
+        p.tags.some((t) => t.toLowerCase().includes(q)) ||
+        (p.colors || []).some((c) => c.toLowerCase().includes(q)) ||
+        (p.densities || []).some((d) => d.toLowerCase().includes(q))
       );
     });
 
@@ -698,7 +890,7 @@ export async function listPublicProducts(filters: PublicProductFilters = {}) {
   const start = (safePage - 1) * limit;
 
   return {
-    products: matched.slice(start, start + limit),
+    products: matched.slice(start, start + limit).map(stripPrivateProductFields),
     total,
     page: safePage,
     limit,
@@ -743,8 +935,8 @@ export async function getPublicProductBySlug(slug: string) {
   if (!product) return null;
 
   return {
-    product,
-    relatedProducts: computeRelatedProducts(product, memoryProducts, 4),
+    product: stripPrivateProductFields(product),
+    relatedProducts: computeRelatedProducts(product, memoryProducts, 4).map(stripPrivateProductFields),
     revalidatedAt: lastRevalidatedAt,
   };
 }
@@ -779,12 +971,19 @@ export async function listAllProductsAdmin(
   filters: { search?: string; category?: string; status?: string } = {},
   bearerToken?: string,
 ): Promise<{ products: Product[]; revalidatedAt: string }> {
-  await syncProductsFromFirestore(bearerToken);
+  await Promise.all([
+    syncProductsFromFirestore(bearerToken),
+    syncProductCostsFromFirestore(bearerToken),
+  ]);
   const q = (filters.search || '').trim().toLowerCase();
   const cat = (filters.category || '').trim().toLowerCase();
   const status = (filters.status || '').trim().toUpperCase();
 
   const products = memoryProducts
+    .map((p) => {
+      const cost = memoryCostPrices.get(p.id);
+      return cost !== undefined ? { ...p, costPriceKes: cost } : p;
+    })
     .filter((p) => {
       if (!status || status === 'ALL') return true;
       return p.status === status;
@@ -799,7 +998,14 @@ export async function listAllProductsAdmin(
         p.title.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
-        p.tags.some((t) => t.toLowerCase().includes(q))
+        p.shortDescription.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        (p.texture || '').toLowerCase().includes(q) ||
+        (p.laceType || '').toLowerCase().includes(q) ||
+        (p.hairOrigin || '').toLowerCase().includes(q) ||
+        p.tags.some((t) => t.toLowerCase().includes(q)) ||
+        (p.colors || []).some((c) => c.toLowerCase().includes(q)) ||
+        (p.densities || []).some((d) => d.toLowerCase().includes(q))
       );
     })
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -840,6 +1046,15 @@ export async function createProductAdmin(
   const description = (payload.description || '').trim();
   const shortDescription = (payload.shortDescription || '').trim() || description.slice(0, 140);
 
+  const cleanVariantStock = sanitizeVariantStock(payload.variantStock);
+  const resolvedStock = cleanVariantStock
+    ? sumVariantStock(cleanVariantStock)
+    : Math.max(0, Math.round(payload.stock ?? 0));
+  const cleanCost =
+    payload.costPriceKes !== undefined && Number.isFinite(payload.costPriceKes)
+      ? Math.max(0, Math.round(payload.costPriceKes))
+      : undefined;
+
   const product: Product = {
     id,
     title: payload.title.trim(),
@@ -849,7 +1064,9 @@ export async function createProductAdmin(
     tags: (payload.tags || []).map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 10),
     price: Math.max(0, Math.round(payload.price)),
     compareAtPrice: Math.max(0, Math.round(payload.compareAtPrice || 0)),
-    stock: Math.max(0, Math.round(payload.stock ?? 0)),
+    ...(cleanCost !== undefined ? { costPriceKes: cleanCost } : {}),
+    stock: resolvedStock,
+    ...(cleanVariantStock ? { variantStock: cleanVariantStock } : {}),
     lowStockThreshold: Math.max(0, Math.round(payload.lowStockThreshold ?? 5)),
     status: payload.status || 'ACTIVE',
     featured: Boolean(payload.featured),
@@ -857,7 +1074,7 @@ export async function createProductAdmin(
     description,
     details: (payload.details || '').trim(),
     images,
-    relatedProductIds: (payload.relatedProductIds || []).slice(0, 4),
+    relatedProductIds: (payload.relatedProductIds || []).slice(0, 6),
     visualKey: (payload.visualKey || payload.category.toLowerCase()).slice(0, 40),
     lengths: (payload.lengths || []).map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 12),
     colors: (payload.colors || []).map((x) => x.trim().slice(0, 48)).filter(Boolean).slice(0, 12),
@@ -870,10 +1087,27 @@ export async function createProductAdmin(
     updatedAt: now,
   };
 
+  const openingLog: InventoryLogEntry | null =
+    product.stock > 0
+      ? {
+          id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+          timestamp: now,
+          productId: product.id,
+          productTitle: product.title,
+          sku: product.sku,
+          previousStock: 0,
+          delta: product.stock,
+          newStock: product.stock,
+          adjustmentType: 'RESTOCK',
+          reason: 'Initial stock on product creation',
+          adminUser,
+        }
+      : null;
+
   let persistedToFirestore = false;
   if (FIRESTORE_BASE && bearerToken) {
     const docName = `projects/${FB_PROJECT_ID}/databases/${FB_DATABASE_ID}/documents/products/${product.id}`;
-    const writeRes = await firestoreCommitWrite(bearerToken, [
+    const writes: Array<Record<string, unknown>> = [
       {
         update: {
           name: docName,
@@ -884,7 +1118,14 @@ export async function createProductAdmin(
           { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
         ],
       },
-    ]);
+    ];
+    if (cleanCost !== undefined) {
+      writes.push(buildProductCostWrite(product.id, cleanCost));
+    }
+    if (openingLog) {
+      writes.push(buildInventoryLogWrite(openingLog));
+    }
+    const writeRes = await firestoreCommitWrite(bearerToken, writes);
     if (!writeRes.ok) {
       throw new RepositoryError(
         'FIRESTORE_WRITE_FAILED',
@@ -896,29 +1137,18 @@ export async function createProductAdmin(
     hasSeenRemoteProducts = true;
     usingFallback = false;
     firestoreProductsCount += 1;
+    if (openingLog) {
+      hasSeenRemoteLogs = true;
+      firestoreLogsCount += 1;
+    }
   }
 
-  memoryProducts = [product, ...memoryProducts.filter((p) => p.id !== product.id)];
-
-  if (product.stock > 0) {
-    const logId = `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const entry: InventoryLogEntry = {
-      id: logId,
-      timestamp: now,
-      productId: product.id,
-      productTitle: product.title,
-      sku: product.sku,
-      previousStock: 0,
-      delta: product.stock,
-      newStock: product.stock,
-      adjustmentType: 'RESTOCK',
-      reason: 'Initial stock on product creation',
-      adminUser,
-    };
-    memoryLogs = [entry, ...memoryLogs].slice(0, 200);
-    if (FIRESTORE_BASE && bearerToken) {
-      await writeInventoryLogToFirestore(entry, bearerToken);
-    }
+  if (cleanCost !== undefined) {
+    memoryCostPrices.set(product.id, cleanCost);
+  }
+  memoryProducts = [stripPrivateProductFields(product), ...memoryProducts.filter((p) => p.id !== product.id)];
+  if (openingLog) {
+    memoryLogs = [openingLog, ...memoryLogs].slice(0, 200);
   }
 
   const revalidatedAt = revalidateCatalogCache(product.slug);
@@ -929,9 +1159,34 @@ export async function updateProductAdmin(
   id: string,
   patch: Partial<ProductUpsertPayload>,
   bearerToken: string,
+  adminUser = 'admin',
 ): Promise<{ product: Product; persistedToFirestore: boolean; revalidatedAt: string }> {
-  await syncProductsFromFirestore(bearerToken);
-  const existing = memoryProducts.find((p) => p.id === id);
+  let remoteDoc: {
+    ok: boolean;
+    exists: boolean;
+    product?: Product;
+    updateTime?: string;
+    error?: string;
+  } | null = null;
+
+  if (FIRESTORE_BASE && bearerToken) {
+    remoteDoc = await getFirestoreProductDoc(id, bearerToken);
+    if (remoteDoc.ok && remoteDoc.exists && remoteDoc.product) {
+      memoryProducts = [
+        remoteDoc.product,
+        ...memoryProducts.filter((p) => p.id !== id),
+      ];
+    }
+  }
+
+  // Only perform full SKU scan when SKU is being changed
+  if (patch.sku !== undefined) {
+    await syncProductsFromFirestore(bearerToken);
+  }
+
+  const existing = remoteDoc?.exists && remoteDoc.product
+    ? remoteDoc.product
+    : memoryProducts.find((p) => p.id === id);
   if (!existing) {
     throw new RepositoryError('NOT_FOUND', `Product "${id}" was not found.`, 404);
   }
@@ -957,6 +1212,21 @@ export async function updateProductAdmin(
       ? patch.shortDescription.trim()
       : existing.shortDescription || nextDescription.slice(0, 140);
 
+  const nextVariantStock =
+    patch.variantStock !== undefined
+      ? sanitizeVariantStock(patch.variantStock)
+      : existing.variantStock;
+  const nextStock = nextVariantStock
+    ? sumVariantStock(nextVariantStock)
+    : patch.stock !== undefined
+    ? Math.min(100_000, Math.max(0, Math.round(patch.stock)))
+    : existing.stock;
+  const nextCost =
+    patch.costPriceKes !== undefined && Number.isFinite(patch.costPriceKes)
+      ? Math.max(0, Math.round(patch.costPriceKes))
+      : memoryCostPrices.get(existing.id);
+  const now = new Date().toISOString();
+
   const updated: Product = {
     ...existing,
     title: patch.title !== undefined ? patch.title.trim() : existing.title,
@@ -972,10 +1242,12 @@ export async function updateProductAdmin(
       patch.compareAtPrice !== undefined
         ? Math.max(0, Math.round(patch.compareAtPrice))
         : existing.compareAtPrice,
-    stock: patch.stock !== undefined ? Math.max(0, Math.round(patch.stock)) : existing.stock,
+    ...(nextCost !== undefined ? { costPriceKes: nextCost } : {}),
+    stock: nextStock,
+    ...(nextVariantStock ? { variantStock: nextVariantStock } : { variantStock: undefined }),
     lowStockThreshold:
       patch.lowStockThreshold !== undefined
-        ? Math.max(0, Math.round(patch.lowStockThreshold))
+        ? Math.min(10_000, Math.max(0, Math.round(patch.lowStockThreshold)))
         : existing.lowStockThreshold,
     status: patch.status !== undefined ? patch.status : existing.status,
     featured: patch.featured !== undefined ? Boolean(patch.featured) : existing.featured,
@@ -985,7 +1257,7 @@ export async function updateProductAdmin(
     images: nextImages,
     relatedProductIds:
       patch.relatedProductIds !== undefined
-        ? patch.relatedProductIds.slice(0, 4)
+        ? patch.relatedProductIds.slice(0, 6)
         : existing.relatedProductIds,
     visualKey:
       patch.visualKey !== undefined
@@ -1011,46 +1283,78 @@ export async function updateProductAdmin(
       patch.hairOrigin !== undefined ? patch.hairOrigin.trim().slice(0, 80) : existing.hairOrigin,
     capSize:
       patch.capSize !== undefined ? patch.capSize.trim().slice(0, 60) : existing.capSize,
-    updatedAt: new Date().toISOString(),
+    updatedAt: now,
   };
+
+  const stockDelta = updated.stock - existing.stock;
+  const stockAuditLog: InventoryLogEntry | null =
+    stockDelta !== 0
+      ? {
+          id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+          timestamp: now,
+          productId: updated.id,
+          productTitle: updated.title,
+          sku: updated.sku,
+          previousStock: existing.stock,
+          delta: stockDelta,
+          newStock: updated.stock,
+          adjustmentType: 'CORRECTION',
+          reason: `Product form stock edit (${existing.stock} → ${updated.stock})`,
+          adminUser,
+        }
+      : null;
 
   let persistedToFirestore = false;
   if (FIRESTORE_BASE && bearerToken) {
-    const remoteCheck = await queryFirestoreProducts(bearerToken);
-    const existsInRemote = remoteCheck.ok && remoteCheck.products.some((p) => p.id === updated.id);
+    const existsInRemote = Boolean(remoteDoc?.ok && remoteDoc.exists);
     const docName = `projects/${FB_PROJECT_ID}/databases/${FB_DATABASE_ID}/documents/products/${updated.id}`;
-    const writeRes = existsInRemote
-      ? await (async () => {
-          const fields = productToFsFields(updated);
-          delete fields.id; // immutable ID on update
-          const fieldPaths = Object.keys(fields);
-          return firestoreCommitWrite(bearerToken, [
-            {
-              update: {
-                name: docName,
-                fields,
-              },
-              updateMask: { fieldPaths },
-              updateTransforms: [
-                { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
-              ],
-            },
-          ]);
-        })()
-      : await firestoreCommitWrite(bearerToken, [
-          {
-            update: {
-              name: docName,
-              fields: productToFsFields(updated),
-            },
-            updateTransforms: [
-              { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
-              { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
-            ],
-          },
-        ]);
+    const writes: Array<Record<string, unknown>> = [];
 
+    if (existsInRemote) {
+      const fields = productToFsFields(updated);
+      delete fields.id; // immutable ID on update
+      const fieldPaths = Object.keys(fields);
+      writes.push({
+        update: {
+          name: docName,
+          fields,
+        },
+        updateMask: { fieldPaths },
+        ...(remoteDoc?.updateTime ? { currentDocument: { updateTime: remoteDoc.updateTime } } : {}),
+        updateTransforms: [
+          { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+        ],
+      });
+    } else {
+      writes.push({
+        update: {
+          name: docName,
+          fields: productToFsFields(updated),
+        },
+        updateTransforms: [
+          { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+          { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+        ],
+      });
+    }
+
+    if (patch.costPriceKes !== undefined && nextCost !== undefined) {
+      writes.push(buildProductCostWrite(updated.id, nextCost));
+    }
+
+    if (stockAuditLog) {
+      writes.push(buildInventoryLogWrite(stockAuditLog));
+    }
+
+    const writeRes = await firestoreCommitWrite(bearerToken, writes);
     if (!writeRes.ok) {
+      if (isConcurrencyConflict(writeRes)) {
+        throw new RepositoryError(
+          'CONFLICT',
+          'This product was updated elsewhere while you were editing. Refresh and try again.',
+          409,
+        );
+      }
       throw new RepositoryError(
         'FIRESTORE_WRITE_FAILED',
         writeRes.error || 'Could not update product in Firestore.',
@@ -1060,9 +1364,19 @@ export async function updateProductAdmin(
     persistedToFirestore = true;
     hasSeenRemoteProducts = true;
     usingFallback = false;
+    if (stockAuditLog) {
+      hasSeenRemoteLogs = true;
+      firestoreLogsCount += 1;
+    }
   }
 
-  memoryProducts = memoryProducts.map((p) => (p.id === id ? updated : p));
+  if (patch.costPriceKes !== undefined && nextCost !== undefined) {
+    memoryCostPrices.set(updated.id, nextCost);
+  }
+  memoryProducts = memoryProducts.map((p) => (p.id === id ? stripPrivateProductFields(updated) : p));
+  if (stockAuditLog) {
+    memoryLogs = [stockAuditLog, ...memoryLogs].slice(0, 200);
+  }
   const revalidatedAt = revalidateCatalogCache(updated.slug);
   return { product: updated, persistedToFirestore, revalidatedAt };
 }
@@ -1079,36 +1393,28 @@ export async function archiveProductAdmin(
   return { product, revalidatedAt };
 }
 
-async function writeInventoryLogToFirestore(
-  entry: InventoryLogEntry,
-  bearerToken: string,
-): Promise<CommitWriteResult> {
-  if (!FIRESTORE_BASE || !bearerToken) {
-    return { ok: false, error: 'Firestore is not configured.' };
-  }
+function buildInventoryLogWrite(entry: InventoryLogEntry): Record<string, unknown> {
   const docName = `projects/${FB_PROJECT_ID}/databases/${FB_DATABASE_ID}/documents/inventoryLogs/${entry.id}`;
-  return firestoreCommitWrite(bearerToken, [
-    {
-      update: {
-        name: docName,
-        fields: {
-          id: toFsValue(entry.id),
-          productId: toFsValue(entry.productId),
-          productTitle: toFsValue(entry.productTitle.slice(0, 120)),
-          sku: toFsValue(entry.sku.slice(0, 48)),
-          previousStock: toFsValue(entry.previousStock),
-          delta: toFsValue(entry.delta),
-          newStock: toFsValue(entry.newStock),
-          adjustmentType: toFsValue(entry.adjustmentType),
-          reason: toFsValue(entry.reason.slice(0, 300)),
-          adminUser: toFsValue(entry.adminUser.slice(0, 160)),
-        },
+  return {
+    update: {
+      name: docName,
+      fields: {
+        id: toFsValue(entry.id),
+        productId: toFsValue(entry.productId),
+        productTitle: toFsValue(entry.productTitle.slice(0, 120)),
+        sku: toFsValue(entry.sku.slice(0, 48)),
+        previousStock: toFsValue(entry.previousStock),
+        delta: toFsValue(entry.delta),
+        newStock: toFsValue(entry.newStock),
+        adjustmentType: toFsValue(entry.adjustmentType),
+        reason: toFsValue(entry.reason.slice(0, 300)),
+        adminUser: toFsValue(entry.adminUser.slice(0, 160)),
       },
-      updateTransforms: [
-        { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
-      ],
     },
-  ]);
+    updateTransforms: [
+      { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+    ],
+  };
 }
 
 export async function adjustInventoryAdmin(
@@ -1116,132 +1422,209 @@ export async function adjustInventoryAdmin(
   bearerToken: string,
   adminUser: string,
 ): Promise<{ product: Product; logEntry: InventoryLogEntry; revalidatedAt: string }> {
-  await syncProductsFromFirestore(bearerToken);
-  const existing = memoryProducts.find((p) => p.id === payload.productId);
-  if (!existing) {
-    throw new RepositoryError('NOT_FOUND', `Product "${payload.productId}" was not found.`, 404);
-  }
-
   const rawQty = Math.round(payload.quantityDelta);
   if (!Number.isFinite(rawQty) || rawQty === 0) {
     throw new RepositoryError('INVALID_DELTA', 'Quantity adjustment must be a non-zero integer.', 400);
+  }
+  if (Math.abs(rawQty) > 100_000) {
+    throw new RepositoryError('INVALID_DELTA', 'Adjustment quantity cannot exceed 100,000 units.', 400);
   }
 
   let signedDelta = rawQty;
   if (payload.adjustmentType === 'RESTOCK' || payload.adjustmentType === 'RETURN') {
     signedDelta = Math.abs(rawQty);
-  } else if (payload.adjustmentType === 'SALE') {
+  } else if (
+    payload.adjustmentType === 'SALE' ||
+    payload.adjustmentType === 'DAMAGED' ||
+    payload.adjustmentType === 'GIFT'
+  ) {
     signedDelta = -Math.abs(rawQty);
   }
 
-  const previousStock = existing.stock;
-  const newStock = previousStock + signedDelta;
+  const maxAttempts = FIRESTORE_BASE && bearerToken ? 2 : 1;
+  let lastConflictError: string | undefined;
 
-  if (newStock < 0) {
-    throw new RepositoryError(
-      'NEGATIVE_STOCK',
-      `Adjustment would make stock negative (${previousStock} ${signedDelta} = ${newStock}). Current balance is ${previousStock} units.`,
-      400,
-    );
-  }
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    let remoteDoc: {
+      ok: boolean;
+      exists: boolean;
+      product?: Product;
+      updateTime?: string;
+      error?: string;
+    } | null = null;
 
-  const now = new Date().toISOString();
-  const updated: Product = { ...existing, stock: newStock, updatedAt: now };
-
-  const logEntry: InventoryLogEntry = {
-    id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    timestamp: now,
-    productId: existing.id,
-    productTitle: existing.title,
-    sku: existing.sku,
-    previousStock,
-    delta: signedDelta,
-    newStock,
-    adjustmentType: payload.adjustmentType,
-    reason: payload.reason.trim().slice(0, 300) || `${payload.adjustmentType} adjustment`,
-    adminUser,
-  };
-
-  if (FIRESTORE_BASE && bearerToken) {
-    const productDocName = `projects/${FB_PROJECT_ID}/databases/${FB_DATABASE_ID}/documents/products/${existing.id}`;
-    const logDocName = `projects/${FB_PROJECT_ID}/databases/${FB_DATABASE_ID}/documents/inventoryLogs/${logEntry.id}`;
-    const remoteCheck = await queryFirestoreProducts(bearerToken);
-    const existsInRemote = remoteCheck.ok && remoteCheck.products.some((p) => p.id === existing.id);
-
-    const productWrite = existsInRemote
-      ? {
-          update: {
-            name: productDocName,
-            fields: { stock: toFsValue(newStock) },
-          },
-          updateMask: { fieldPaths: ['stock'] },
-          updateTransforms: [
-            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
-          ],
-        }
-      : {
-          update: {
-            name: productDocName,
-            fields: productToFsFields(updated),
-          },
-          updateTransforms: [
-            { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
-            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
-          ],
-        };
-
-    const writeRes = await firestoreCommitWrite(bearerToken, [
-      productWrite,
-      {
-        update: {
-          name: logDocName,
-          fields: {
-            id: toFsValue(logEntry.id),
-            productId: toFsValue(logEntry.productId),
-            productTitle: toFsValue(logEntry.productTitle.slice(0, 120)),
-            sku: toFsValue(logEntry.sku.slice(0, 48)),
-            previousStock: toFsValue(logEntry.previousStock),
-            delta: toFsValue(logEntry.delta),
-            newStock: toFsValue(logEntry.newStock),
-            adjustmentType: toFsValue(logEntry.adjustmentType),
-            reason: toFsValue(logEntry.reason.slice(0, 300)),
-            adminUser: toFsValue(logEntry.adminUser.slice(0, 160)),
-          },
-        },
-        updateTransforms: [
-          { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
-        ],
-      },
-    ]);
-
-    if (!writeRes.ok) {
-      throw new RepositoryError(
-        'FIRESTORE_WRITE_FAILED',
-        writeRes.error || 'Could not save inventory adjustment to Firestore.',
-        502,
-      );
+    if (FIRESTORE_BASE && bearerToken) {
+      remoteDoc = await getFirestoreProductDoc(payload.productId, bearerToken);
+      if (remoteDoc.ok && remoteDoc.exists && remoteDoc.product) {
+        memoryProducts = [
+          remoteDoc.product,
+          ...memoryProducts.filter((p) => p.id !== payload.productId),
+        ];
+      }
     }
-    hasSeenRemoteProducts = true;
-    usingFallback = false;
-    firestoreLogsCount += 1;
+
+    const existing = remoteDoc?.exists && remoteDoc.product
+      ? remoteDoc.product
+      : memoryProducts.find((p) => p.id === payload.productId);
+    if (!existing) {
+      throw new RepositoryError('NOT_FOUND', `Product "${payload.productId}" was not found.`, 404);
+    }
+
+    const variantSku = (payload.variantSku || '').trim().toUpperCase();
+    const hasVariantTarget = Boolean(variantSku && existing.variantStock && variantSku in existing.variantStock);
+    let previousStock = existing.stock;
+    let newStock = previousStock + signedDelta;
+    let nextVariantStock = existing.variantStock ? { ...existing.variantStock } : undefined;
+    let logSku = existing.sku;
+
+    if (hasVariantTarget && nextVariantStock) {
+      previousStock = Math.max(0, Math.round(nextVariantStock[variantSku] ?? 0));
+      const nextVarQty = previousStock + signedDelta;
+      if (nextVarQty < 0) {
+        throw new RepositoryError(
+          'NEGATIVE_STOCK',
+          `Adjustment would make variant ${variantSku} negative (${previousStock} ${signedDelta} = ${nextVarQty}).`,
+          400,
+        );
+      }
+      if (nextVarQty > 100_000) {
+        throw new RepositoryError(
+          'STOCK_LIMIT_EXCEEDED',
+          `Variant ${variantSku} stock cannot exceed 100,000 units.`,
+          400,
+        );
+      }
+      nextVariantStock[variantSku] = nextVarQty;
+      newStock = nextVarQty;
+      logSku = variantSku.slice(0, 48);
+    } else {
+      if (newStock < 0) {
+        throw new RepositoryError(
+          'NEGATIVE_STOCK',
+          `Adjustment would make stock negative (${previousStock} ${signedDelta} = ${newStock}). Current balance is ${previousStock} units.`,
+          400,
+        );
+      }
+      if (newStock > 100_000) {
+        throw new RepositoryError(
+          'STOCK_LIMIT_EXCEEDED',
+          `Adjustment would exceed the maximum stock limit of 100,000 units (resulting balance: ${newStock}).`,
+          400,
+        );
+      }
+    }
+
+    const totalStock = nextVariantStock ? sumVariantStock(nextVariantStock) : newStock;
+    const now = new Date().toISOString();
+    const updated: Product = {
+      ...existing,
+      stock: totalStock,
+      ...(nextVariantStock ? { variantStock: nextVariantStock } : {}),
+      updatedAt: now,
+    };
+
+    const logEntry: InventoryLogEntry = {
+      id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      timestamp: now,
+      productId: existing.id,
+      productTitle: existing.title,
+      sku: logSku,
+      previousStock,
+      delta: signedDelta,
+      newStock,
+      adjustmentType: payload.adjustmentType,
+      reason: payload.reason.trim().slice(0, 300) || `${payload.adjustmentType} adjustment`,
+      adminUser,
+    };
+
+    if (FIRESTORE_BASE && bearerToken) {
+      const productDocName = `projects/${FB_PROJECT_ID}/databases/${FB_DATABASE_ID}/documents/products/${existing.id}`;
+      const existsInRemote = Boolean(remoteDoc?.ok && remoteDoc.exists);
+
+      const updateFields: Record<string, FsValue> = {
+        stock: toFsValue(totalStock),
+        ...(nextVariantStock ? { variantStock: toFsValue(nextVariantStock) } : {}),
+      };
+      const productWrite = existsInRemote
+        ? {
+            update: {
+              name: productDocName,
+              fields: updateFields,
+            },
+            updateMask: { fieldPaths: Object.keys(updateFields) },
+            ...(remoteDoc?.updateTime ? { currentDocument: { updateTime: remoteDoc.updateTime } } : {}),
+            updateTransforms: [
+              { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+            ],
+          }
+        : {
+            update: {
+              name: productDocName,
+              fields: productToFsFields(updated),
+            },
+            updateTransforms: [
+              { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+              { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+            ],
+          };
+
+      const writeRes = await firestoreCommitWrite(bearerToken, [
+        productWrite,
+        buildInventoryLogWrite(logEntry),
+      ]);
+
+      if (!writeRes.ok) {
+        if (isConcurrencyConflict(writeRes)) {
+          lastConflictError = writeRes.error;
+          continue;
+        }
+        throw new RepositoryError(
+          'FIRESTORE_WRITE_FAILED',
+          writeRes.error || 'Could not save inventory adjustment to Firestore.',
+          502,
+        );
+      }
+      hasSeenRemoteProducts = true;
+      hasSeenRemoteLogs = true;
+      usingFallback = false;
+      firestoreLogsCount += 1;
+    }
+
+    memoryProducts = memoryProducts.map((p) => (p.id === existing.id ? stripPrivateProductFields(updated) : p));
+    memoryLogs = [logEntry, ...memoryLogs].slice(0, 200);
+    const revalidatedAt = revalidateCatalogCache(existing.slug);
+
+    return { product: updated, logEntry, revalidatedAt };
   }
 
-  memoryProducts = memoryProducts.map((p) => (p.id === existing.id ? updated : p));
-  memoryLogs = [logEntry, ...memoryLogs].slice(0, 200);
-  const revalidatedAt = revalidateCatalogCache(existing.slug);
-
-  return { product: updated, logEntry, revalidatedAt };
+  throw new RepositoryError(
+    'CONFLICT',
+    lastConflictError
+      ? 'Stock was modified concurrently. Please refresh and retry the adjustment.'
+      : 'Stock was modified by another request. Please try again.',
+    409,
+  );
 }
 
 export async function listInventoryLogsAdmin(
   bearerToken?: string,
   productId?: string,
+  limit = 200,
 ): Promise<{ logs: InventoryLogEntry[] }> {
-  await syncInventoryLogsFromFirestore(bearerToken);
+  const boundedLimit = Math.min(500, Math.max(1, Math.round(limit)));
+  if (productId && bearerToken) {
+    const scoped = await queryInventoryLogsByProduct(bearerToken, productId);
+    if (scoped.ok) {
+      return { logs: scoped.logs.slice(0, boundedLimit) };
+    }
+  }
+  await syncInventoryLogsFromFirestore(bearerToken, boundedLimit);
   const logs = productId
     ? memoryLogs.filter((l) => l.productId === productId)
-    : memoryLogs;
-  return { logs: logs.slice(0, 100) };
+    : hasSeenRemoteLogs
+    ? memoryLogs
+    : [];
+  return { logs: logs.slice(0, boundedLimit) };
 }
 
 async function checkSettingsDocExists(): Promise<boolean> {
@@ -1316,16 +1699,51 @@ export async function getPublicDeliveryZone(
   return FALLBACK_DELIVERY_ZONES[cleanId] || null;
 }
 
-export async function getActiveProductsByIds(productIds: string[]): Promise<Map<string, Product>> {
-  await ensureFreshPublicCache();
+export async function getActiveProductsByIds(
+  productIds: string[],
+  forceFresh = false,
+): Promise<Map<string, Product>> {
+  if (forceFresh) {
+    await syncProductsFromFirestore();
+  } else {
+    await ensureFreshPublicCache();
+  }
   const wanted = new Set(productIds);
   const map = new Map<string, Product>();
   for (const product of memoryProducts) {
     if (product.status === 'ACTIVE' && wanted.has(product.id)) {
-      map.set(product.id, product);
+      map.set(product.id, stripPrivateProductFields(product));
     }
   }
   return map;
+}
+
+export async function getPromoCodeByExactCode(rawCode: string): Promise<PromoCodeRecord | null> {
+  const code = rawCode.trim().toUpperCase();
+  if (!code || !/^[A-Z0-9\-_]{2,32}$/.test(code) || !FIRESTORE_BASE) return null;
+  try {
+    const resp = await fetch(`${FIRESTORE_BASE}/promoCodes/${encodeURIComponent(code)}`);
+    if (!resp.ok) return null;
+    const doc = (await resp.json()) as FsDoc;
+    const f = doc.fields;
+    if (!f) return null;
+    const discountType = String(fromFsValue(f.discountType) || 'FIXED');
+    if (discountType !== 'PERCENT' && discountType !== 'FIXED') return null;
+    return {
+      code: String(fromFsValue(f.code) || code).toUpperCase(),
+      discountType,
+      value: Number(fromFsValue(f.value)) || 0,
+      minOrderKes: Math.max(0, Math.round(Number(fromFsValue(f.minOrderKes)) || 0)),
+      maxUses: Math.max(0, Math.round(Number(fromFsValue(f.maxUses)) || 0)),
+      usedCount: Math.max(0, Math.round(Number(fromFsValue(f.usedCount)) || 0)),
+      expiresAt: String(fromFsValue(f.expiresAt) || ''),
+      active: Boolean(fromFsValue(f.active)),
+      createdAt: String(fromFsValue(f.createdAt) || ''),
+      updatedAt: String(fromFsValue(f.updatedAt) || ''),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function getDatabaseStatus(bearerToken?: string): Promise<DatabaseStatus> {
@@ -1376,7 +1794,7 @@ export async function seedProductsDatabaseAdmin(
     );
   }
 
-  const existingIds = new Set(remoteCheck.products.map((p) => p.id));
+  const existingById = new Map(remoteCheck.products.map((p) => [p.id, p]));
   const productWrites: Array<Record<string, unknown>> = [];
   const logWrites: Array<Record<string, unknown>> = [];
   let seededCount = 0;
@@ -1387,8 +1805,9 @@ export async function seedProductsDatabaseAdmin(
   for (let i = 0; i < STARTER_PRODUCTS.length; i += 1) {
     const product = STARTER_PRODUCTS[i];
     const docName = `projects/${FB_PROJECT_ID}/databases/${FB_DATABASE_ID}/documents/products/${product.id}`;
+    const existingRemote = existingById.get(product.id);
 
-    if (existingIds.has(product.id)) {
+    if (existingRemote) {
       alreadyExisted += 1;
       if (!overwriteExisting) continue;
 
@@ -1406,6 +1825,25 @@ export async function seedProductsDatabaseAdmin(
         ],
       });
       updatedCount += 1;
+
+      const delta = product.stock - existingRemote.stock;
+      if (delta !== 0) {
+        logWrites.push(
+          buildInventoryLogWrite({
+            id: `log-seed-${baseTs}-${i}`,
+            timestamp: new Date().toISOString(),
+            productId: product.id,
+            productTitle: product.title,
+            sku: product.sku,
+            previousStock: existingRemote.stock,
+            delta,
+            newStock: product.stock,
+            adjustmentType: 'CORRECTION',
+            reason: 'Starter catalog overwrite reset stock balance',
+            adminUser,
+          }),
+        );
+      }
     } else {
       productWrites.push({
         update: {

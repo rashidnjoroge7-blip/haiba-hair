@@ -114,6 +114,8 @@ export function ProductMedia({
     <img
       src={src}
       alt={alt}
+      loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       onLoad={() => onImageError?.(false)}
       onError={() => {

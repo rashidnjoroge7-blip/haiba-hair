@@ -26,6 +26,7 @@ import {
   createProductAdmin,
   getActiveProductsByIds,
   getDatabaseStatus,
+  getPromoCodeByExactCode,
   getPublicDeliveryZone,
   getPublicProductBySlug,
   listAllProductsAdmin,
@@ -35,6 +36,7 @@ import {
   seedProductsDatabaseAdmin,
   updateProductAdmin,
 } from './lib/db.ts';
+import { evaluatePromoCode, normalizePromoCode } from './src/lib/promo.ts';
 import { getProductVariantConfig, resolveSelectedVariant } from './src/lib/variants.ts';
 import type { Product as StoreProduct } from './src/lib/types.ts';
 
@@ -359,13 +361,14 @@ const registerIpnSchema = z.object({
 const checkoutItemSchema = z.object({
   productId: z.string().trim().min(1).max(128).regex(/^[a-zA-Z0-9_\-]+$/),
   sku: z.string().trim().max(80).optional(),
-  quantity: z.number().int().min(1).max(50),
+  quantity: z.number().int().min(1).max(1000),
   expectedUnitPriceKes: z.number().finite().min(0).max(10_000_000).optional(),
 });
 
 const checkoutSchema = z.object({
   merchantReference: z.string().min(4).max(64).regex(/^[A-Z0-9\-_]+$/),
   deliveryZoneId: z.string().trim().min(1).max(64),
+  promoCode: z.string().trim().max(32).optional(),
   items: z.array(checkoutItemSchema).min(1).max(25),
   description: z.string().min(3).max(100),
   customer: z.object({
@@ -427,7 +430,15 @@ const createProductSchema = z.object({
   tags: z.array(z.string().trim().max(40)).max(10).optional(),
   price: z.number().finite().min(0).max(10_000_000),
   compareAtPrice: z.number().finite().min(0).max(10_000_000).optional(),
+  costPriceKes: z.number().finite().min(0).max(10_000_000).optional(),
   stock: z.number().finite().min(0).max(100_000).optional(),
+  variantStock: z
+    .record(
+      z.string().trim().min(1).max(64).regex(/^[A-Z0-9\-_]+$/),
+      z.number().int().min(0).max(100_000),
+    )
+    .refine((m) => Object.keys(m).length <= 40, 'Maximum 40 variant stock SKUs allowed.')
+    .optional(),
   lowStockThreshold: z.number().finite().min(0).max(10_000).optional(),
   status: z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']).optional(),
   featured: z.boolean().optional(),
@@ -435,7 +446,7 @@ const createProductSchema = z.object({
   description: z.string().trim().max(2000).optional(),
   details: z.string().trim().max(800).optional(),
   images: z.array(safeImageUrlSchema).max(8).optional(),
-  relatedProductIds: z.array(z.string().trim().max(128)).max(4).optional(),
+  relatedProductIds: z.array(z.string().trim().max(128)).max(6).optional(),
   visualKey: z.string().trim().max(40).optional(),
   lengths: z.array(z.string().trim().max(24)).max(12).optional(),
   colors: z.array(z.string().trim().max(48)).max(12).optional(),
@@ -450,8 +461,15 @@ const updateProductSchema = createProductSchema.partial();
 
 const adjustInventorySchema = z.object({
   productId: z.string().trim().min(1).max(128).regex(/^[a-zA-Z0-9_\-]+$/),
-  adjustmentType: z.enum(['RESTOCK', 'SALE', 'CORRECTION', 'RETURN']),
-  quantityDelta: z.number().int().finite().refine((n) => n !== 0, 'Adjustment quantity cannot be 0.'),
+  variantSku: z.string().trim().toUpperCase().max(64).regex(/^[A-Z0-9\-_]*$/).optional(),
+  adjustmentType: z.enum(['RESTOCK', 'SALE', 'CORRECTION', 'RETURN', 'DAMAGED', 'GIFT']),
+  quantityDelta: z
+    .number()
+    .int()
+    .finite()
+    .min(-100_000, 'Adjustment quantity cannot be less than -100,000.')
+    .max(100_000, 'Adjustment quantity cannot exceed 100,000.')
+    .refine((n) => n !== 0, 'Adjustment quantity cannot be 0.'),
   reason: z.string().trim().max(300).default('Manual inventory adjustment'),
 });
 
@@ -554,6 +572,58 @@ async function startServer(): Promise<void> {
     }
   });
 
+  app.post('/api/promotions/validate', statusLimiter, async (req, res) => {
+    const schema = z.object({
+      code: z.string().trim().min(2).max(32),
+      subtotalKes: z.number().finite().min(0).max(50_000_000),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error.issues, 'Enter a valid promo code.');
+      return;
+    }
+    const cleanCode = normalizePromoCode(parsed.data.code);
+    const promo = await getPromoCodeByExactCode(cleanCode);
+    const result = evaluatePromoCode(promo, parsed.data.subtotalKes);
+    res.set('Cache-Control', 'no-store');
+    if (!result.valid) {
+      res.status(404).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
+  app.get('/sitemap.xml', async (req, res) => {
+    try {
+      const base = resolveAppBaseUrl(req);
+      const escapeXml = (s: string) =>
+        s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const result = await listPublicProducts({ limit: 100 });
+      const urls = [
+        { loc: `${base}/`, priority: '1.0' },
+        { loc: `${base}/track`, priority: '0.6' },
+        { loc: `${base}/cart`, priority: '0.4' },
+        ...result.products.map((p) => ({
+          loc: `${base}/products/${encodeURIComponent(p.slug)}`,
+          priority: '0.8',
+          lastmod: (p.updatedAt || '').slice(0, 10),
+        })),
+      ];
+      const xml = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        ...urls.map((u) => {
+          const mod = 'lastmod' in u && u.lastmod ? `<lastmod>${escapeXml(u.lastmod)}</lastmod>` : '';
+          return `  <url><loc>${escapeXml(u.loc)}</loc>${mod}<priority>${u.priority}</priority></url>`;
+        }),
+        '</urlset>',
+      ].join('\n');
+      res.type('application/xml').send(xml);
+    } catch {
+      res.status(500).type('text/plain').send('Sitemap unavailable');
+    }
+  });
+
   // ---------- Admin Database Status & Seeding API (Protected) ----------
   app.get('/api/admin/database/status', verifyAdminBearer, async (_req, res) => {
     try {
@@ -635,7 +705,8 @@ async function startServer(): Promise<void> {
 
     try {
       const bearerToken = String(res.locals.bearerToken || '');
-      const result = await updateProductAdmin(id, parsed.data, bearerToken);
+      const adminEmail = String(res.locals.adminEmail || 'admin');
+      const result = await updateProductAdmin(id, parsed.data, bearerToken, adminEmail);
       res.json(result);
     } catch (error) {
       handleRepositoryError(res, error, 'Unable to update product.');
@@ -663,7 +734,9 @@ async function startServer(): Promise<void> {
     try {
       const bearerToken = String(res.locals.bearerToken || '');
       const productId = typeof req.query.productId === 'string' ? req.query.productId : undefined;
-      const result = await listInventoryLogsAdmin(bearerToken, productId);
+      const limitRaw = req.query.limit ? Number(req.query.limit) : undefined;
+      const limit = Number.isFinite(limitRaw) ? limitRaw : undefined;
+      const result = await listInventoryLogsAdmin(bearerToken, productId, limit);
       res.set('Cache-Control', 'no-store');
       res.json(result);
     } catch (error) {
@@ -812,7 +885,10 @@ async function startServer(): Promise<void> {
         return;
       }
 
-      const productMap = await getActiveProductsByIds(parsed.data.items.map((i) => i.productId));
+      const productMap = await getActiveProductsByIds(
+        parsed.data.items.map((i) => i.productId),
+        true,
+      );
       const qtyByProduct = new Map<string, number>();
       let subtotalKes = 0;
 
@@ -884,11 +960,20 @@ async function startServer(): Promise<void> {
           published: record.status === 'ACTIVE',
           featured: record.featured,
           archived: record.status === 'ARCHIVED',
+          shortDescription: record.shortDescription,
           description: record.description,
           details: record.details,
           imageUrl: record.images[0] || '',
+          images: record.images,
           pinnedRelatedIds: record.relatedProductIds,
           visualKey: record.visualKey,
+          lengths: record.lengths,
+          colors: record.colors,
+          densities: record.densities,
+          texture: record.texture,
+          laceType: record.laceType,
+          hairOrigin: record.hairOrigin,
+          capSize: record.capSize,
         };
 
         const resolved = computeAuthoritativeUnitPrice(storeProduct, item.sku);
@@ -902,6 +987,21 @@ async function startServer(): Promise<void> {
           });
           if (primaryErrorCode === 'CART_ITEMS_CHANGED') primaryErrorCode = 'INVALID_VARIANT';
           continue;
+        }
+
+        const variantQtyCheck = record.variantStock && resolved.matchedSku in record.variantStock
+          ? record.variantStock[resolved.matchedSku]
+          : undefined;
+        if (variantQtyCheck !== undefined && item.quantity > variantQtyCheck) {
+          itemIssues.push({
+            productId: record.id,
+            sku: resolved.matchedSku,
+            title: record.title,
+            reason: variantQtyCheck <= 0 ? 'OUT_OF_STOCK' : 'INSUFFICIENT_STOCK',
+            availableStock: Math.max(0, variantQtyCheck),
+            requestedQty: item.quantity,
+          });
+          if (primaryErrorCode === 'CART_ITEMS_CHANGED') primaryErrorCode = 'INSUFFICIENT_STOCK';
         }
 
         if (
@@ -950,7 +1050,24 @@ async function startServer(): Promise<void> {
         return;
       }
 
-      const authoritativeTotalKes = subtotalKes + zone.feeKes;
+      let appliedPromoCode = '';
+      let discountKes = 0;
+      if (parsed.data.promoCode) {
+        const normalized = normalizePromoCode(parsed.data.promoCode);
+        const promoRecord = await getPromoCodeByExactCode(normalized);
+        const evalRes = evaluatePromoCode(promoRecord, subtotalKes);
+        if (!evalRes.valid) {
+          res.status(400).json({
+            error: 'INVALID_PROMO_CODE',
+            message: evalRes.reason || 'Promo code is invalid or expired.',
+          });
+          return;
+        }
+        appliedPromoCode = evalRes.code;
+        discountKes = evalRes.discountKes;
+      }
+
+      const authoritativeTotalKes = Math.max(0, subtotalKes - discountKes) + zone.feeKes;
       if (!Number.isFinite(authoritativeTotalKes) || authoritativeTotalKes <= 0) {
         res.status(400).json({
           error: 'INVALID_TOTAL',
@@ -974,6 +1091,8 @@ async function startServer(): Promise<void> {
         amountKes: authoritativeTotalKes,
         deliveryFeeKes: zone.feeKes,
         subtotalKes,
+        discountKes,
+        promoCode: appliedPromoCode,
       });
     } catch (error) {
       handlePesapalError(res, error, 'Unable to reach Pesapal right now.');
@@ -1098,13 +1217,27 @@ async function startServer(): Promise<void> {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        index: false,
+        setHeaders(res, filePath) {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+          }
+        },
+      }),
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`HaibaHair server listening on http://localhost:${PORT}`);
     if (IS_PROD) {
       const diag = getProductionEnvDiagnostics(getActiveIpnId());
@@ -1115,6 +1248,17 @@ async function startServer(): Promise<void> {
       }
     }
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`Received ${signal}; shutting down gracefully...`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 startServer().catch((err) => {

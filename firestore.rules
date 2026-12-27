@@ -60,7 +60,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'title', 'slug', 'sku', 'category', 'tags', 'priceKes', 'compareAtKes',
-          'stock', 'lowStockThreshold', 'published', 'featured', 'archived',
+          'stock', 'variantStock', 'lowStockThreshold', 'published', 'featured', 'archived',
           'description', 'shortDescription', 'details', 'imageUrl', 'images',
           'pinnedRelatedIds', 'visualKey',
           'lengths', 'colors', 'densities', 'texture', 'laceType', 'hairOrigin', 'capSize',
@@ -75,6 +75,7 @@ service cloud.firestore {
         && data.priceKes is number && data.priceKes >= 0 && data.priceKes <= 10000000
         && data.compareAtKes is number && data.compareAtKes >= 0 && data.compareAtKes <= 10000000
         && data.stock is number && data.stock >= 0 && data.stock <= 100000
+        && (!('variantStock' in data) || (data.variantStock is map && data.variantStock.size() <= 40))
         && data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 10000
         && data.published is bool
         && data.featured is bool
@@ -115,10 +116,10 @@ service cloud.firestore {
         && data.delta is number && data.delta != 0 && data.delta >= -100000 && data.delta <= 100000
         && data.newStock is number && data.newStock >= 0 && data.newStock <= 100000
         && data.newStock == data.previousStock + data.delta
-        && data.adjustmentType in ['RESTOCK', 'SALE', 'CORRECTION', 'RETURN']
+        && data.adjustmentType in ['RESTOCK', 'SALE', 'CORRECTION', 'RETURN', 'DAMAGED', 'GIFT']
         && (
           (data.adjustmentType in ['RESTOCK', 'RETURN'] && data.delta > 0) ||
-          (data.adjustmentType == 'SALE' && data.delta < 0) ||
+          (data.adjustmentType in ['SALE', 'DAMAGED', 'GIFT'] && data.delta < 0) ||
           data.adjustmentType == 'CORRECTION'
         )
         && data.reason is string && data.reason.size() <= 300
@@ -130,14 +131,14 @@ service cloud.firestore {
       return data.keys().hasAll([
           'merchantReference', 'orderTrackingId', 'customerUid', 'customerName',
           'customerEmail', 'customerPhone', 'deliveryZoneId', 'deliveryZoneName',
-          'deliveryAddress', 'deliveryFeeKes', 'subtotalKes', 'totalKes', 'items',
+          'deliveryAddress', 'deliveryFeeKes', 'subtotalKes', 'discountKes', 'promoCode', 'totalKes', 'items',
           'paymentStatus', 'paymentMethod', 'pesapalDescription', 'fulfillmentStatus',
           'notes', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'merchantReference', 'orderTrackingId', 'customerUid', 'customerName',
           'customerEmail', 'customerPhone', 'deliveryZoneId', 'deliveryZoneName',
-          'deliveryAddress', 'deliveryFeeKes', 'subtotalKes', 'totalKes', 'items',
+          'deliveryAddress', 'deliveryFeeKes', 'subtotalKes', 'discountKes', 'promoCode', 'totalKes', 'items',
           'paymentStatus', 'paymentMethod', 'pesapalDescription', 'fulfillmentStatus',
           'notes', 'createdAt', 'updatedAt'
         ])
@@ -152,13 +153,18 @@ service cloud.firestore {
         && data.deliveryAddress is string && data.deliveryAddress.size() >= 5 && data.deliveryAddress.size() <= 300
         && data.deliveryFeeKes is number && data.deliveryFeeKes >= 0 && data.deliveryFeeKes <= 100000
         && data.subtotalKes is number && data.subtotalKes > 0 && data.subtotalKes <= 50000000
+        && data.discountKes is number && data.discountKes >= 0 && data.discountKes <= data.subtotalKes
+        && data.promoCode is string && data.promoCode.size() <= 32 && data.promoCode.matches('^(?:|[A-Z0-9\\-_]{2,32})$')
         && data.totalKes is number && data.totalKes > 0 && data.totalKes <= 50000000
-        && data.totalKes == data.subtotalKes + data.deliveryFeeKes
+        && data.totalKes == (data.subtotalKes - data.discountKes) + data.deliveryFeeKes
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 25
         && data.items[0] is map
         && data.items[0].keys().hasAll(['productId', 'title', 'quantity', 'unitPriceKes', 'lineTotalKes'])
-        && data.items[0].quantity is number && data.items[0].quantity >= 1
-        && data.items[0].unitPriceKes is number && data.items[0].unitPriceKes >= 0
+        && data.items[0].productId is string && data.items[0].productId.size() >= 1 && data.items[0].productId.size() <= 128
+        && data.items[0].title is string && data.items[0].title.size() >= 1 && data.items[0].title.size() <= 200
+        && data.items[0].quantity is number && data.items[0].quantity >= 1 && data.items[0].quantity <= 1000
+        && data.items[0].unitPriceKes is number && data.items[0].unitPriceKes >= 0 && data.items[0].unitPriceKes <= 10000000
+        && data.items[0].lineTotalKes is number && data.items[0].lineTotalKes >= 0 && data.items[0].lineTotalKes == data.items[0].quantity * data.items[0].unitPriceKes
         && data.paymentStatus in ['PENDING', 'COMPLETED', 'FAILED', 'REVERSED']
         && data.paymentMethod is string && data.paymentMethod.size() <= 60
         && data.pesapalDescription is string && data.pesapalDescription.size() <= 200
@@ -186,7 +192,9 @@ service cloud.firestore {
         && data.deliveryZones is list && data.deliveryZones.size() >= 1 && data.deliveryZones.size() <= 20
         && data.deliveryZones[0] is map
         && data.deliveryZones[0].keys().hasAll(['id', 'name', 'feeKes', 'enabled'])
-        && data.deliveryZones[0].feeKes is number && data.deliveryZones[0].feeKes >= 0
+        && data.deliveryZones[0].id is string && data.deliveryZones[0].id.size() >= 1 && data.deliveryZones[0].id.size() <= 64
+        && data.deliveryZones[0].name is string && data.deliveryZones[0].name.size() >= 2 && data.deliveryZones[0].name.size() <= 100
+        && data.deliveryZones[0].feeKes is number && data.deliveryZones[0].feeKes >= 0 && data.deliveryZones[0].feeKes <= 100000
         && data.deliveryZones[0].enabled is bool
         && data.updatedAt is timestamp;
     }
@@ -227,7 +235,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'slug', 'sku', 'category', 'tags', 'priceKes', 'compareAtKes',
-          'stock', 'lowStockThreshold', 'published', 'featured', 'archived',
+          'stock', 'variantStock', 'lowStockThreshold', 'published', 'featured', 'archived',
           'description', 'shortDescription', 'details', 'imageUrl', 'images',
           'pinnedRelatedIds', 'visualKey',
           'lengths', 'colors', 'densities', 'texture', 'laceType', 'hairOrigin', 'capSize',
@@ -296,6 +304,178 @@ service cloud.firestore {
           'announcementText', 'announcementEnabled', 'whatsappPhone', 'supportPhone',
           'storeLocation', 'maintenanceMode', 'deliveryZones', 'updatedAt'
         ]);
+      allow delete: if false;
+    }
+
+    function isValidProductCost(data) {
+      return data.keys().hasAll(['productId', 'costPriceKes', 'updatedAt'])
+        && data.keys().hasOnly(['productId', 'costPriceKes', 'updatedAt'])
+        && isValidId(data.productId)
+        && data.costPriceKes is number && data.costPriceKes >= 0 && data.costPriceKes <= 10000000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPromoCode(data) {
+      return data.keys().hasAll(['code', 'discountType', 'value', 'minOrderKes', 'maxUses', 'usedCount', 'expiresAt', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'discountType', 'value', 'minOrderKes', 'maxUses', 'usedCount', 'expiresAt', 'active', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 32 && data.code.matches('^[A-Z0-9\\-_]+$')
+        && data.discountType in ['PERCENT', 'FIXED']
+        && data.value is number && data.value > 0 && data.value <= 10000000
+        && (data.discountType != 'PERCENT' || data.value <= 100)
+        && data.minOrderKes is number && data.minOrderKes >= 0 && data.minOrderKes <= 50000000
+        && data.maxUses is number && data.maxUses >= 0 && data.maxUses <= 1000000
+        && data.usedCount is number && data.usedCount >= 0 && data.usedCount <= 1000000
+        && data.expiresAt is string && data.expiresAt.size() <= 64
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRestockAlert(data) {
+      return data.keys().hasAll(['id', 'productId', 'productTitle', 'sku', 'variantSku', 'contact', 'channel', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'productId', 'productTitle', 'sku', 'variantSku', 'contact', 'channel', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.productId)
+        && data.productTitle is string && data.productTitle.size() >= 1 && data.productTitle.size() <= 120
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 48
+        && data.variantSku is string && data.variantSku.size() <= 64
+        && data.contact is string && data.contact.size() >= 5 && data.contact.size() <= 160
+        && data.channel in ['WHATSAPP', 'EMAIL']
+        && data.status in ['PENDING', 'NOTIFIED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductReview(data) {
+      return data.keys().hasAll(['id', 'productId', 'productTitle', 'authorName', 'rating', 'title', 'comment', 'verifiedPurchase', 'approved', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'productId', 'productTitle', 'authorName', 'rating', 'title', 'comment', 'verifiedPurchase', 'approved', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.productId)
+        && data.productTitle is string && data.productTitle.size() >= 1 && data.productTitle.size() <= 120
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+        && data.comment is string && data.comment.size() >= 8 && data.comment.size() <= 800
+        && data.verifiedPurchase is bool
+        && data.approved is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderTracking(data) {
+      return data.keys().hasAll(['merchantReference', 'phoneLast4', 'deliveryZoneName', 'deliveryEta', 'fulfillmentStatus', 'paymentStatus', 'itemCount', 'totalKes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['merchantReference', 'phoneLast4', 'deliveryZoneName', 'deliveryEta', 'fulfillmentStatus', 'paymentStatus', 'itemCount', 'totalKes', 'createdAt', 'updatedAt'])
+        && data.merchantReference is string && data.merchantReference.size() >= 4 && data.merchantReference.size() <= 64 && data.merchantReference.matches('^[A-Z0-9\\-_]+$')
+        && data.phoneLast4 is string && data.phoneLast4.matches('^[0-9]{4}$')
+        && data.deliveryZoneName is string && data.deliveryZoneName.size() >= 2 && data.deliveryZoneName.size() <= 100
+        && data.deliveryEta is string && data.deliveryEta.size() <= 80
+        && data.fulfillmentStatus in ['Processing', 'Packed', 'Dispatched', 'Delivered', 'Cancelled']
+        && data.paymentStatus in ['PENDING', 'COMPLETED', 'FAILED', 'REVERSED']
+        && data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 10000
+        && data.totalKes is number && data.totalKes > 0 && data.totalKes <= 50000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /productCosts/{productId} {
+      allow get: if isValidId(productId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(productId)
+        && isValidProductCost(incoming())
+        && incoming().productId == productId
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(productId)
+        && isValidProductCost(incoming())
+        && isAdmin()
+        && incoming().productId == existing().productId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['costPriceKes', 'updatedAt']);
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /promoCodes/{code} {
+      allow get: if isValidId(code);
+      allow list: if isAdmin();
+      allow create: if isValidId(code)
+        && isValidPromoCode(incoming())
+        && incoming().code == code
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(code)
+        && isValidPromoCode(incoming())
+        && isAdmin()
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'discountType', 'value', 'minOrderKes', 'maxUses', 'usedCount', 'expiresAt', 'active', 'updatedAt'
+        ]);
+      allow delete: if isValidId(code) && isAdmin();
+    }
+
+    match /restockAlerts/{alertId} {
+      allow get: if isValidId(alertId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(alertId)
+        && isValidRestockAlert(incoming())
+        && incoming().id == alertId
+        && incoming().status == 'PENDING'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/products/$(incoming().productId));
+      allow update: if isValidId(alertId)
+        && isValidRestockAlert(incoming())
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().productId == existing().productId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(alertId) && isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (isAdmin() || existing().approved == true);
+      allow list: if isAdmin() || existing().approved == true;
+      allow create: if isValidId(reviewId)
+        && isValidProductReview(incoming())
+        && incoming().id == reviewId
+        && incoming().approved == false
+        && incoming().verifiedPurchase == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/products/$(incoming().productId));
+      allow update: if isValidId(reviewId)
+        && isValidProductReview(incoming())
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().productId == existing().productId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['approved', 'verifiedPurchase', 'updatedAt']);
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    match /orderTracking/{orderId} {
+      allow get: if isValidId(orderId);
+      allow list: if false;
+      allow create: if isValidId(orderId)
+        && isValidOrderTracking(incoming())
+        && incoming().merchantReference == orderId
+        && incoming().fulfillmentStatus == 'Processing'
+        && incoming().paymentStatus == 'PENDING'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId)
+        && isValidOrderTracking(incoming())
+        && isAdmin()
+        && incoming().merchantReference == existing().merchantReference
+        && incoming().phoneLast4 == existing().phoneLast4
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fulfillmentStatus', 'paymentStatus', 'deliveryEta', 'updatedAt']);
       allow delete: if false;
     }
   }

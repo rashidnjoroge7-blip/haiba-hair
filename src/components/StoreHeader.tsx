@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Heart, ShoppingBag, X } from 'lucide-react';
+import { Heart, Menu, ShoppingBag, X } from 'lucide-react';
 import type { StorefrontSettings } from '../lib/types';
 
 interface StoreHeaderProps {
@@ -24,6 +24,14 @@ export function StoreHeader({
   onSelectCategory,
 }: StoreHeaderProps) {
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const navigateCatalog = (category: string) => {
+    setMobileMenuOpen(false);
+    onSelectCategory(category);
+    onNavigate('/');
+    setTimeout(() => document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' }), 60);
+  };
 
   const showBanner = settings.announcementEnabled && settings.announcementText && !bannerDismissed;
 
@@ -109,6 +117,15 @@ export function StoreHeader({
           </button>
           <button
             type="button"
+            onClick={() => onNavigate('/track')}
+            className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              currentPath === '/track' ? 'text-white underline underline-offset-8 decoration-gold-400' : ''
+            }`}
+          >
+            Track Order
+          </button>
+          <button
+            type="button"
             onClick={() => onNavigate('/admin')}
             className="hover:text-gold-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
@@ -142,8 +159,70 @@ export function StoreHeader({
             <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
             <span>Cart ({cartCount})</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-expanded={mobileMenuOpen}
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            className="md:hidden p-2 rounded-lg border border-zinc-700 bg-obsidian-900 text-zinc-200 hover:border-gold-500/60 hover:text-gold-300 cursor-pointer"
+          >
+            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
         </div>
       </header>
+
+      {mobileMenuOpen && (
+        <nav
+          aria-label="Mobile navigation"
+          className="md:hidden border-t border-zinc-800 bg-obsidian-900 px-4 py-3 space-y-1 text-sm"
+        >
+          {[
+            { label: 'Shop All', action: () => navigateCatalog('All') },
+            { label: 'Lace Wigs', action: () => navigateCatalog('Lace Wigs') },
+            { label: 'Bundles', action: () => navigateCatalog('Bundles') },
+            { label: 'Bobs', action: () => navigateCatalog('Bobs') },
+            { label: 'Closures', action: () => navigateCatalog('Closures') },
+            {
+              label: 'Track Order',
+              action: () => {
+                setMobileMenuOpen(false);
+                onNavigate('/track');
+              },
+            },
+            {
+              label: 'Shipping & Delivery',
+              action: () => {
+                setMobileMenuOpen(false);
+                onNavigate('/shipping');
+              },
+            },
+            {
+              label: 'Returns & Exchanges',
+              action: () => {
+                setMobileMenuOpen(false);
+                onNavigate('/returns');
+              },
+            },
+            {
+              label: 'Admin Portal',
+              action: () => {
+                setMobileMenuOpen(false);
+                onNavigate('/admin');
+              },
+            },
+          ].map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={item.action}
+              className="w-full text-left px-3 py-2.5 rounded-lg text-zinc-200 hover:bg-zinc-800 hover:text-gold-300 font-medium cursor-pointer"
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }

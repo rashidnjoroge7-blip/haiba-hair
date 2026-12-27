@@ -1,6 +1,12 @@
 export type ProductStatus = 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
 
-export type InventoryAdjustmentType = 'RESTOCK' | 'SALE' | 'CORRECTION' | 'RETURN';
+export type InventoryAdjustmentType =
+  | 'RESTOCK'
+  | 'SALE'
+  | 'CORRECTION'
+  | 'RETURN'
+  | 'DAMAGED'
+  | 'GIFT';
 
 export interface Product {
   id: string;
@@ -13,7 +19,11 @@ export interface Product {
   price: number;
   /** Optional compare-at / sale anchor price in KES (0 when unset) */
   compareAtPrice: number;
+  /** Admin-only wholesale/landing cost in KES stored privately in /productCosts */
+  costPriceKes?: number;
   stock: number;
+  /** Optional per-variant stock keyed by variant SKU (sum synced to stock when present) */
+  variantStock?: Record<string, number>;
   lowStockThreshold: number;
   status: ProductStatus;
   featured: boolean;
@@ -22,7 +32,7 @@ export interface Product {
   details: string;
   /** Ordered image list: images[0] is the primary thumbnail */
   images: string[];
-  /** Explicitly pinned related product IDs (max 4) */
+  /** Explicitly pinned related product IDs (max 6) */
   relatedProductIds: string[];
   visualKey: string;
   lengths?: string[];
@@ -59,6 +69,8 @@ export interface InventoryLogEntry {
 
 export interface StockAdjustmentPayload {
   productId: string;
+  /** Optional variant SKU when adjusting stock for a specific length/lace option */
+  variantSku?: string;
   adjustmentType: InventoryAdjustmentType;
   /** Positive integer quantity to apply according to adjustmentType, or signed delta for CORRECTION */
   quantityDelta: number;
@@ -88,7 +100,9 @@ export interface ProductUpsertPayload {
   tags?: string[];
   price: number;
   compareAtPrice?: number;
+  costPriceKes?: number;
   stock?: number;
+  variantStock?: Record<string, number>;
   lowStockThreshold?: number;
   status?: ProductStatus;
   featured?: boolean;

@@ -35,6 +35,12 @@ export function AdminOverview({
       !databaseStatus.settingsInitialized);
 
   const activeProducts = products.filter((p) => p.status === 'ACTIVE');
+  const outOfStockCount = products.filter(
+    (p) => p.status !== 'ARCHIVED' && p.stock <= 0,
+  ).length;
+  const lowStockCount = products.filter(
+    (p) => p.status !== 'ARCHIVED' && p.stock > 0 && p.stock <= p.lowStockThreshold,
+  ).length;
   const lowStockItems = products
     .filter((p) => p.status !== 'ARCHIVED' && p.stock <= p.lowStockThreshold)
     .sort((a, b) => a.stock - b.stock);
@@ -46,6 +52,28 @@ export function AdminOverview({
   const pendingOrdersCount = orders.filter(
     (o) => o.fulfillmentStatus === 'Processing' || o.fulfillmentStatus === 'Packed',
   ).length;
+
+  const nonArchived = products.filter((p) => p.status !== 'ARCHIVED');
+  const productsWithCost = nonArchived.filter((p) => (p.costPriceKes ?? 0) > 0);
+  const inventoryCostKes = productsWithCost.reduce(
+    (sum, p) => sum + p.stock * (p.costPriceKes ?? 0),
+    0,
+  );
+  const inventoryRetailForCostedKes = productsWithCost.reduce(
+    (sum, p) => sum + p.stock * p.price,
+    0,
+  );
+  const potentialProfitKes = Math.max(0, inventoryRetailForCostedKes - inventoryCostKes);
+  const grossMarginPct =
+    inventoryRetailForCostedKes > 0
+      ? Math.round((potentialProfitKes / inventoryRetailForCostedKes) * 100)
+      : 0;
+  const reorderCostKes = lowStockItems.reduce((sum, p) => {
+    const unitCost = p.costPriceKes ?? 0;
+    if (unitCost <= 0) return sum;
+    const needed = Math.max(5, p.lowStockThreshold * 2 - p.stock);
+    return sum + needed * unitCost;
+  }, 0);
 
   const recentOrders = orders.slice(0, 5);
 
@@ -197,9 +225,13 @@ export function AdminOverview({
         <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
           <p className="text-xs text-zinc-400 font-medium">Low-Stock Products</p>
           <p className="text-2xl font-mono tabular-nums font-semibold text-gold-400 mt-2">
-            {lowStockItems.length}
+            {lowStockCount}
           </p>
-          <p className="text-xs text-zinc-500 mt-1">At or below alert threshold</p>
+          <p className="text-xs text-zinc-500 mt-1">
+            {outOfStockCount > 0
+              ? `${outOfStockCount} out of stock`
+              : 'At or below alert threshold'}
+          </p>
         </div>
 
         <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
@@ -210,6 +242,44 @@ export function AdminOverview({
           <p className="text-xs text-zinc-500 mt-1">{products.length} total records</p>
         </div>
       </div>
+
+      {/* Private Wholesale Cost & Margin Snapshot */}
+      {productsWithCost.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
+            <p className="text-xs text-zinc-400 font-medium">Inventory Cost (Private)</p>
+            <p className="text-xl font-mono tabular-nums font-semibold text-white mt-2">
+              {formatKes(inventoryCostKes)}
+            </p>
+            <p className="text-[11px] text-zinc-500 mt-1">
+              {productsWithCost.length} of {nonArchived.length} SKUs have cost set
+            </p>
+          </div>
+          <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
+            <p className="text-xs text-zinc-400 font-medium">Potential Revenue</p>
+            <p className="text-xl font-mono tabular-nums font-semibold text-gold-300 mt-2">
+              {formatKes(inventoryRetailForCostedKes)}
+            </p>
+            <p className="text-[11px] text-zinc-500 mt-1">Retail value of costed units</p>
+          </div>
+          <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
+            <p className="text-xs text-zinc-400 font-medium">Estimated Gross Margin</p>
+            <p className="text-xl font-mono tabular-nums font-semibold text-emerald-300 mt-2">
+              {grossMarginPct}%
+            </p>
+            <p className="text-[11px] text-zinc-500 mt-1">
+              {formatKes(potentialProfitKes)} projected profit
+            </p>
+          </div>
+          <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
+            <p className="text-xs text-zinc-400 font-medium">Low-Stock Reorder Est.</p>
+            <p className="text-xl font-mono tabular-nums font-semibold text-gold-400 mt-2">
+              {formatKes(reorderCostKes)}
+            </p>
+            <p className="text-[11px] text-zinc-500 mt-1">To replenish flagged SKUs</p>
+          </div>
+        </div>
+      )}
 
       {/* Main Split: Recent Orders + Low Stock Action Widget */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, AlertCircle, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, AlertCircle, Lock, RefreshCw, ShieldCheck, Tag, X } from 'lucide-react';
+import { validatePromoCodeApi } from '../lib/adminApi';
 import { formatUserError } from '../lib/errors';
 import { auth } from '../lib/firebase';
 import { formatKes, isValidKenyanPhone, normalizeKenyanPhone } from '../lib/format';
@@ -61,6 +62,16 @@ export function CheckoutPage({
   const [cartIssues, setCartIssues] = useState<CheckoutItemIssue[]>([]);
   const [savedPendingOrder, setSavedPendingOrder] = useState<{ reference: string; message: string } | null>(null);
   const [gatewayStatus, setGatewayStatus] = useState<PesapalConfigStatus | null>(null);
+  const [promoInput, setPromoInput] = useState(() => {
+    try {
+      return sessionStorage.getItem('haibahair_promo_code') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountKes: number } | null>(null);
+  const [promoMsg, setPromoMsg] = useState('');
+  const [checkingPromo, setCheckingPromo] = useState(false);
 
   const clearFieldError = (key: string) => {
     setFieldErrors((prev) => {
@@ -112,8 +123,67 @@ export function CheckoutPage({
     (sum, i) => sum + (i.unitPriceKes ?? i.product.priceKes) * i.quantity,
     0,
   );
+  const discountKes = appliedPromo ? Math.min(subtotal, appliedPromo.discountKes) : 0;
   const deliveryFee = selectedZone?.feeKes ?? 0;
-  const totalKes = subtotal + deliveryFee;
+  const totalKes = Math.max(0, subtotal - discountKes) + deliveryFee;
+
+  useEffect(() => {
+    const savedCode = promoInput.trim().toUpperCase();
+    if (!savedCode || subtotal <= 0) return;
+    if (appliedPromo && appliedPromo.code !== savedCode) return;
+    let active = true;
+    validatePromoCodeApi(savedCode, subtotal)
+      .then((res) => {
+        if (!active) return;
+        if (res.valid) {
+          setAppliedPromo({ code: res.code, discountKes: res.discountKes });
+          setPromoMsg(`Code ${res.code} applied (-${formatKes(res.discountKes)}).`);
+        } else {
+          setAppliedPromo(null);
+        }
+      })
+      .catch(() => {
+        // non-blocking
+      });
+    return () => {
+      active = false;
+    };
+  }, [subtotal]);
+
+  const handleApplyPromo = async () => {
+    const clean = promoInput.trim().toUpperCase();
+    if (!clean) return;
+    setCheckingPromo(true);
+    setPromoMsg('');
+    try {
+      const res = await validatePromoCodeApi(clean, subtotal);
+      if (res.valid) {
+        setAppliedPromo({ code: res.code, discountKes: res.discountKes });
+        setPromoMsg(`Code ${res.code} applied (-${formatKes(res.discountKes)}).`);
+        try {
+          sessionStorage.setItem('haibahair_promo_code', res.code);
+        } catch {
+          // ignore
+        }
+      } else {
+        setAppliedPromo(null);
+        setPromoMsg(res.message || 'Promo code could not be applied.');
+      }
+    } finally {
+      setCheckingPromo(false);
+    }
+  };
+
+  const handleClearPromo = () => {
+    setAppliedPromo(null);
+    setPromoInput('');
+    setPromoMsg('');
+    try {
+      sessionStorage.removeItem('haibahair_promo_code');
+    } catch {
+      // ignore
+    }
+  };
 
   if (items.length === 0 && !savedPendingOrder) {
     return (
@@ -166,7 +236,10 @@ export function CheckoutPage({
     }
 
     setSubmitting(true);
-    const randomSuffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+    const bytes = new Uint8Array(4);
+    crypto.getRandomValues(bytes);
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const randomSuffix = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
     const merchantReference = `HBH-${Date.now().toString().slice(-6)}-${randomSuffix}`;
 
     const order: Order = {
@@ -181,6 +254,8 @@ export function CheckoutPage({
       deliveryAddress: trimmedAddress,
       deliveryFeeKes: deliveryFee,
       subtotalKes: subtotal,
+      discountKes,
+      promoCode: appliedPromo?.code || '',
       totalKes,
       items: items.map(({ product, quantity, variantLabel, unitPriceKes, sku }) => {
         const unitPrice = unitPriceKes ?? product.priceKes;
@@ -212,6 +287,7 @@ export function CheckoutPage({
           body: JSON.stringify({
             merchantReference,
             deliveryZoneId: selectedZone.id,
+            promoCode: appliedPromo?.code || undefined,
             items: order.items.map((item) => ({
               productId: item.productId,
               sku: item.sku,
@@ -240,6 +316,8 @@ export function CheckoutPage({
         orderTrackingId?: string;
         amountKes?: number;
         subtotalKes?: number;
+        discountKes?: number;
+        promoCode?: string;
         deliveryFeeKes?: number;
         error?: string;
         message?: string;
@@ -288,7 +366,7 @@ export function CheckoutPage({
           setSubmitting(false);
           return;
         }
-        await createOrder(order);
+        await createOrder(order, selectedZone.eta);
         onOrderCreated(order);
         try {
           sessionStorage.setItem(
@@ -329,18 +407,32 @@ export function CheckoutPage({
         typeof data.subtotalKes === 'number' && Number.isFinite(data.subtotalKes) && data.subtotalKes > 0
           ? Math.round(data.subtotalKes)
           : Math.round(order.subtotalKes);
+      const serverDiscount =
+        typeof data.discountKes === 'number' &&
+        Number.isFinite(data.discountKes) &&
+        data.discountKes >= 0
+          ? Math.min(serverSubtotal, Math.round(data.discountKes))
+          : Math.round(order.discountKes);
+      const serverPromo =
+        typeof data.promoCode === 'string' && data.promoCode.trim()
+          ? data.promoCode.trim().toUpperCase()
+          : serverDiscount > 0
+          ? order.promoCode
+          : '';
       const serverDeliveryFee =
         typeof data.deliveryFeeKes === 'number' &&
         Number.isFinite(data.deliveryFeeKes) &&
         data.deliveryFeeKes >= 0
           ? Math.round(data.deliveryFeeKes)
           : Math.round(order.deliveryFeeKes);
-      const serverTotal = serverSubtotal + serverDeliveryFee;
+      const serverTotal = Math.max(0, serverSubtotal - serverDiscount) + serverDeliveryFee;
 
       const persistedOrder: Order = {
         ...order,
         orderTrackingId: safeTrackingId,
         subtotalKes: serverSubtotal,
+        discountKes: serverDiscount,
+        promoCode: serverPromo,
         deliveryFeeKes: serverDeliveryFee,
         totalKes: serverTotal,
         pesapalDescription: safeTrackingId
@@ -348,7 +440,7 @@ export function CheckoutPage({
           : order.pesapalDescription,
       };
 
-      await createOrder(persistedOrder);
+      await createOrder(persistedOrder, selectedZone.eta);
       onOrderCreated(persistedOrder);
 
       try {
@@ -645,11 +737,63 @@ export function CheckoutPage({
             })}
           </ul>
 
+          <div className="pt-3 border-t border-zinc-800 space-y-2">
+            <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+              <Tag className="w-3.5 h-3.5 text-gold-400" />
+              <span>Promo Code</span>
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={promoInput}
+                onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleApplyPromo();
+                  }
+                }}
+                placeholder="e.g. HAIBA10"
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-mono uppercase text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+              />
+              {appliedPromo ? (
+                <button
+                  type="button"
+                  onClick={handleClearPromo}
+                  aria-label="Remove promo code"
+                  className="px-3 py-2 rounded-lg border border-zinc-700 text-xs text-zinc-300 hover:border-rose-500/60 hover:text-rose-300 cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={checkingPromo || !promoInput.trim()}
+                  onClick={() => void handleApplyPromo()}
+                  className="px-3.5 py-2 rounded-lg border border-gold-500/50 bg-gold-500/10 text-xs font-semibold text-gold-300 hover:bg-gold-500/20 disabled:opacity-40 cursor-pointer shrink-0"
+                >
+                  {checkingPromo ? '...' : 'Apply'}
+                </button>
+              )}
+            </div>
+            {promoMsg && (
+              <p className={`text-[11px] ${appliedPromo ? 'text-emerald-300' : 'text-rose-300'}`}>
+                {promoMsg}
+              </p>
+            )}
+          </div>
+
           <div className="pt-3 border-t border-zinc-800 space-y-2.5 text-sm">
             <div className="flex justify-between text-zinc-400">
               <span>Subtotal</span>
               <span className="font-mono tabular-nums text-white">{formatKes(subtotal)}</span>
             </div>
+            {discountKes > 0 && (
+              <div className="flex justify-between text-emerald-300">
+                <span>Discount ({appliedPromo?.code})</span>
+                <span className="font-mono tabular-nums">-{formatKes(discountKes)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-zinc-400">
               <span>Delivery ({selectedZone?.name})</span>
               <span className="font-mono tabular-nums text-white">{formatKes(deliveryFee)}</span>

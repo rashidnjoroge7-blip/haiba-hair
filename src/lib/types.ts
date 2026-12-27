@@ -19,13 +19,16 @@ export interface Product {
   priceKes: number;
   compareAtKes: number;
   stock: number;
+  variantStock?: Record<string, number>;
   lowStockThreshold: number;
   published: boolean;
   featured: boolean;
   archived: boolean;
+  shortDescription?: string;
   description: string;
   details: string;
   imageUrl: string;
+  images?: string[];
   pinnedRelatedIds: string[];
   visualKey: string;
   lengths?: string[];
@@ -63,6 +66,8 @@ export interface Order {
   deliveryAddress: string;
   deliveryFeeKes: number;
   subtotalKes: number;
+  discountKes: number;
+  promoCode: string;
   totalKes: number;
   items: OrderLineItem[];
   paymentStatus: PaymentStatus;
@@ -70,6 +75,46 @@ export interface Order {
   pesapalDescription: string;
   fulfillmentStatus: FulfillmentStatus;
   notes: string;
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
+export interface OrderTrackingRecord {
+  merchantReference: string;
+  phoneLast4: string;
+  deliveryZoneName: string;
+  deliveryEta: string;
+  fulfillmentStatus: FulfillmentStatus;
+  paymentStatus: PaymentStatus;
+  itemCount: number;
+  totalKes: number;
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
+export interface RestockAlert {
+  id: string;
+  productId: string;
+  productTitle: string;
+  sku: string;
+  variantSku: string;
+  contact: string;
+  channel: 'WHATSAPP' | 'EMAIL';
+  status: 'PENDING' | 'NOTIFIED';
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  productTitle: string;
+  authorName: string;
+  rating: number;
+  title: string;
+  comment: string;
+  verifiedPurchase: boolean;
+  approved: boolean;
   createdAt?: Timestamp | string;
   updatedAt?: Timestamp | string;
 }

@@ -79,6 +79,8 @@ export const inventoryAdjustmentTypeSchema = z.enum([
   'SALE',
   'CORRECTION',
   'RETURN',
+  'DAMAGED',
+  'GIFT',
 ]);
 
 /** Validates REST API ProductUpsertPayload (used by AdminProductForm, CsvImportModal, and adminApi). */
@@ -124,11 +126,24 @@ export const productUpsertSchema = z.object({
     .min(0, 'Compare-at price cannot be negative.')
     .max(VALIDATION_LIMITS.priceMax, 'Compare-at price exceeds the allowed maximum.')
     .optional(),
+  costPriceKes: z
+    .number()
+    .finite('Cost price must be a valid number.')
+    .min(0, 'Cost price cannot be negative.')
+    .max(VALIDATION_LIMITS.priceMax, 'Cost price exceeds the allowed maximum.')
+    .optional(),
   stock: z
     .number()
     .finite('Stock quantity must be a valid number.')
     .min(0, 'Stock quantity cannot be negative.')
     .max(VALIDATION_LIMITS.stockMax, 'Stock quantity exceeds the allowed maximum.')
+    .optional(),
+  variantStock: z
+    .record(
+      z.string().trim().min(1).max(64).regex(/^[A-Z0-9\-_]+$/),
+      z.number().int().min(0).max(VALIDATION_LIMITS.stockMax),
+    )
+    .refine((m) => Object.keys(m).length <= 40, 'Maximum 40 variant stock SKUs allowed.')
     .optional(),
   lowStockThreshold: z
     .number()
@@ -159,7 +174,7 @@ export const productUpsertSchema = z.object({
     .optional(),
   relatedProductIds: z
     .array(docIdSchema)
-    .max(4, 'Maximum 4 pinned related products allowed.')
+    .max(VALIDATION_LIMITS.relatedMax, `Maximum ${VALIDATION_LIMITS.relatedMax} pinned related products allowed.`)
     .optional(),
   visualKey: z.string().trim().max(VALIDATION_LIMITS.visualKeyMax).optional(),
   lengths: z
@@ -204,6 +219,13 @@ export const storeProductWriteSchema = z
     priceKes: z.number().finite().min(0).max(VALIDATION_LIMITS.priceMax),
     compareAtKes: z.number().finite().min(0).max(VALIDATION_LIMITS.priceMax),
     stock: z.number().finite().min(0).max(VALIDATION_LIMITS.stockMax),
+    variantStock: z
+      .record(
+        z.string().trim().min(1).max(64).regex(/^[A-Z0-9\-_]+$/),
+        z.number().int().min(0).max(VALIDATION_LIMITS.stockMax),
+      )
+      .refine((m) => Object.keys(m).length <= 40, 'Maximum 40 variant stock SKUs allowed.')
+      .optional(),
     lowStockThreshold: z.number().finite().min(0).max(VALIDATION_LIMITS.lowStockMax),
     published: z.boolean(),
     featured: z.boolean(),
@@ -230,11 +252,14 @@ export const storeProductWriteSchema = z
 
 export const stockAdjustmentSchema = z.object({
   productId: docIdSchema,
+  variantSku: z.string().trim().toUpperCase().max(64).regex(/^[A-Z0-9\-_]*$/).optional(),
   adjustmentType: inventoryAdjustmentTypeSchema,
   quantityDelta: z
     .number()
     .int('Adjustment quantity must be a whole number.')
     .finite('Adjustment quantity must be a valid number.')
+    .min(-VALIDATION_LIMITS.stockMax, `Adjustment quantity cannot be less than -${VALIDATION_LIMITS.stockMax.toLocaleString()}.`)
+    .max(VALIDATION_LIMITS.stockMax, `Adjustment quantity cannot exceed ${VALIDATION_LIMITS.stockMax.toLocaleString()}.`)
     .refine((n) => n !== 0, 'Adjustment quantity cannot be 0.'),
   reason: z.string().trim().max(300, 'Reason cannot exceed 300 characters.'),
 });
@@ -294,6 +319,8 @@ export const orderCreateSchema = z
       .max(300, 'Delivery address cannot exceed 300 characters.'),
     deliveryFeeKes: z.number().finite().min(0, 'Delivery fee cannot be negative.').max(100_000),
     subtotalKes: z.number().finite().positive('Order subtotal must be greater than zero.').max(50_000_000),
+    discountKes: z.number().finite().min(0, 'Discount cannot be negative.').max(50_000_000),
+    promoCode: z.string().trim().toUpperCase().max(32).regex(/^(?:|[A-Z0-9\-_]{2,32})$/),
     totalKes: z.number().finite().positive('Order total must be greater than zero.').max(50_000_000),
     items: z
       .array(orderLineItemSchema)
@@ -305,10 +332,60 @@ export const orderCreateSchema = z
     fulfillmentStatus: z.literal('Processing'),
     notes: z.string().trim().max(VALIDATION_LIMITS.orderNotesMax, 'Order notes cannot exceed 500 characters.'),
   })
-  .refine((o) => Math.round(o.totalKes) === Math.round(o.subtotalKes) + Math.round(o.deliveryFeeKes), {
-    message: 'Order total does not match subtotal plus delivery fee.',
-    path: ['totalKes'],
+  .refine(
+    (o) =>
+      o.discountKes <= o.subtotalKes &&
+      Math.round(o.totalKes) === Math.round(o.subtotalKes) - Math.round(o.discountKes) + Math.round(o.deliveryFeeKes),
+    {
+      message: 'Order total does not match subtotal minus discount plus delivery fee.',
+      path: ['totalKes'],
+    },
+  );
+
+export const promoCodeSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .min(2, 'Promo code must be at least 2 characters.')
+      .max(32, 'Promo code cannot exceed 32 characters.')
+      .regex(/^[A-Z0-9\-_]+$/, 'Promo code may only use letters, numbers, hyphens, or underscores.'),
+    discountType: z.enum(['PERCENT', 'FIXED']),
+    value: z.number().finite().positive('Discount value must be greater than zero.').max(10_000_000),
+    minOrderKes: z.number().finite().min(0).max(50_000_000),
+    maxUses: z.number().int().min(0).max(1_000_000),
+    usedCount: z.number().int().min(0).max(1_000_000),
+    expiresAt: z.string().trim().max(64),
+    active: z.boolean(),
+  })
+  .refine((p) => (p.discountType === 'PERCENT' ? p.value <= 100 : p.value <= 10_000_000), {
+    message: 'Percentage discount cannot exceed 100%.',
+    path: ['value'],
   });
+
+export const restockAlertCreateSchema = z.object({
+  id: docIdSchema,
+  productId: docIdSchema,
+  productTitle: z.string().trim().min(1).max(120),
+  sku: z.string().trim().min(1).max(48),
+  variantSku: z.string().trim().max(64),
+  contact: z.string().trim().min(5, 'Enter a valid WhatsApp number or email.').max(160),
+  channel: z.enum(['WHATSAPP', 'EMAIL']),
+  status: z.literal('PENDING'),
+});
+
+export const productReviewCreateSchema = z.object({
+  id: docIdSchema,
+  productId: docIdSchema,
+  productTitle: z.string().trim().min(1).max(120),
+  authorName: z.string().trim().min(2, 'Please enter your name.').max(80),
+  rating: z.number().int().min(1).max(5),
+  title: z.string().trim().min(2, 'Add a short review title.').max(100),
+  comment: z.string().trim().min(8, 'Please share a few words about your experience.').max(800),
+  verifiedPurchase: z.literal(false),
+  approved: z.literal(false),
+});
 
 export const orderFulfillmentUpdateSchema = z.object({
   merchantReference: docIdSchema,

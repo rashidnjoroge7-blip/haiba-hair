@@ -14,6 +14,8 @@ interface WhatsAppCheckoutPanelProps {
   disabled?: boolean;
   compact?: boolean;
   buttonLabel?: string;
+  promoCode?: string;
+  discountKes?: number;
 }
 
 export function WhatsAppCheckoutPanel({
@@ -22,6 +24,8 @@ export function WhatsAppCheckoutPanel({
   disabled = false,
   compact = false,
   buttonLabel = 'Checkout via WhatsApp',
+  promoCode = '',
+  discountKes = 0,
 }: WhatsAppCheckoutPanelProps) {
   const enabledZones = useMemo(
     () => settings.deliveryZones.filter((z) => z.enabled),
@@ -36,8 +40,9 @@ export function WhatsAppCheckoutPanel({
 
   const selectedZone = enabledZones.find((z) => z.id === zoneId) || enabledZones[0];
   const subtotalKes = items.reduce((sum, item) => sum + item.unitPriceKes * item.quantity, 0);
+  const safeDiscountKes = Math.min(subtotalKes, Math.max(0, Math.round(discountKes || 0)));
   const deliveryFeeKes = selectedZone?.feeKes ?? 0;
-  const totalKes = subtotalKes + deliveryFeeKes;
+  const totalKes = Math.max(0, subtotalKes - safeDiscountKes) + deliveryFeeKes;
 
   const formattedMessage = useMemo(
     () =>
@@ -47,8 +52,10 @@ export function WhatsAppCheckoutPanel({
         deliveryFeeKes,
         deliveryAddress,
         customerName,
+        discountKes: safeDiscountKes,
+        promoCode,
       }),
-    [items, selectedZone?.name, deliveryFeeKes, deliveryAddress, customerName],
+    [items, selectedZone?.name, deliveryFeeKes, deliveryAddress, customerName, safeDiscountKes, promoCode],
   );
 
   const supportPhone = settings.whatsappPhone || settings.supportPhone;
@@ -152,14 +159,22 @@ export function WhatsAppCheckoutPanel({
         </div>
       </div>
 
-      <div className="pt-2 border-t border-zinc-800 flex items-baseline justify-between text-xs">
-        <span className="text-zinc-400">
-          Total ({items.reduce((s, i) => s + i.quantity, 0)} item
-          {items.reduce((s, i) => s + i.quantity, 0) === 1 ? '' : 's'} + delivery)
-        </span>
-        <span className="font-mono tabular-nums font-semibold text-gold-300">
-          {formatKes(totalKes)}
-        </span>
+      <div className="pt-2 border-t border-zinc-800 space-y-1 text-xs">
+        {safeDiscountKes > 0 && (
+          <div className="flex items-baseline justify-between text-emerald-300">
+            <span>Promo{promoCode ? ` (${promoCode})` : ''}</span>
+            <span className="font-mono tabular-nums">-{formatKes(safeDiscountKes)}</span>
+          </div>
+        )}
+        <div className="flex items-baseline justify-between">
+          <span className="text-zinc-400">
+            Total ({items.reduce((s, i) => s + i.quantity, 0)} item
+            {items.reduce((s, i) => s + i.quantity, 0) === 1 ? '' : 's'} + delivery)
+          </span>
+          <span className="font-mono tabular-nums font-semibold text-gold-300">
+            {formatKes(totalKes)}
+          </span>
+        </div>
       </div>
 
       <details className="text-[11px] text-zinc-400">

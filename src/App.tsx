@@ -1,26 +1,58 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { AlertCircle, Check, RefreshCw, WifiOff } from 'lucide-react';
-import { AdminGmail, type GmailDraft } from './components/admin/AdminGmail';
-import { AdminInventory } from './components/admin/AdminInventory';
-import { AdminLayout } from './components/admin/AdminLayout';
-import { AdminLogin } from './components/admin/AdminLogin';
-import { AdminOrders } from './components/admin/AdminOrders';
-import { AdminOverview } from './components/admin/AdminOverview';
-import { AdminProductForm } from './components/admin/AdminProductForm';
-import { AdminProducts } from './components/admin/AdminProducts';
-import { AdminSettings } from './components/admin/AdminSettings';
+import type { GmailDraft } from './components/admin/AdminGmail';
 import { CartDrawer } from './components/CartDrawer';
 import { CartPage } from './components/CartPage';
 import { CheckoutCallbackPage } from './components/CheckoutCallbackPage';
 import { CheckoutPage } from './components/CheckoutPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { InfoPages } from './components/InfoPages';
 import { ProductDetailPage } from './components/ProductDetailPage';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import { StoreFooter } from './components/StoreFooter';
 import { StoreHeader } from './components/StoreHeader';
 import { StorefrontHome } from './components/StorefrontHome';
 import { SystemNoticeBanner } from './components/SystemNoticeBanner';
+import { TrackOrderPage } from './components/TrackOrderPage';
 import { WishlistDrawer } from './components/WishlistDrawer';
+
+const AdminGmail = lazy(() =>
+  import('./components/admin/AdminGmail').then((m) => ({ default: m.AdminGmail })),
+);
+const AdminInventory = lazy(() =>
+  import('./components/admin/AdminInventory').then((m) => ({ default: m.AdminInventory })),
+);
+const AdminLayout = lazy(() =>
+  import('./components/admin/AdminLayout').then((m) => ({ default: m.AdminLayout })),
+);
+const AdminLogin = lazy(() =>
+  import('./components/admin/AdminLogin').then((m) => ({ default: m.AdminLogin })),
+);
+const AdminOrders = lazy(() =>
+  import('./components/admin/AdminOrders').then((m) => ({ default: m.AdminOrders })),
+);
+const AdminOverview = lazy(() =>
+  import('./components/admin/AdminOverview').then((m) => ({ default: m.AdminOverview })),
+);
+const AdminProductForm = lazy(() =>
+  import('./components/admin/AdminProductForm').then((m) => ({ default: m.AdminProductForm })),
+);
+const AdminProducts = lazy(() =>
+  import('./components/admin/AdminProducts').then((m) => ({ default: m.AdminProducts })),
+);
+const AdminCustomers = lazy(() =>
+  import('./components/admin/AdminCustomers').then((m) => ({ default: m.AdminCustomers })),
+);
+const AdminPromotions = lazy(() =>
+  import('./components/admin/AdminPromotions').then((m) => ({ default: m.AdminPromotions })),
+);
+const AdminReviews = lazy(() =>
+  import('./components/admin/AdminReviews').then((m) => ({ default: m.AdminReviews })),
+);
+const AdminSettings = lazy(() =>
+  import('./components/admin/AdminSettings').then((m) => ({ default: m.AdminSettings })),
+);
 import {
   adjustInventoryApi,
   archiveAdminProductApi,
@@ -52,9 +84,12 @@ import {
   updateOrderFulfillmentAdmin,
   updateOrderPaymentAdmin,
 } from './lib/storeService';
+import { resetDefaultSeo } from './lib/seo';
 import {
+  appendAttributesToVariant,
   getDefaultVariantSelection,
   getProductVariantConfig,
+  getVariantStock,
   resolveSelectedVariant,
   type SelectedVariant,
 } from './lib/variants';
@@ -142,9 +177,30 @@ function readInitialCart(): StoredCartEntry[] {
   }
 }
 
+function resolveLiveCartUnitPrice(product: Product, entry: StoredCartEntry): number {
+  if (!entry.sku || entry.sku === product.sku) {
+    return product.priceKes;
+  }
+  const config = getProductVariantConfig(product);
+  if (!config) {
+    return product.priceKes;
+  }
+  const secondaries = config.secondaryOptions?.length ? config.secondaryOptions : [undefined];
+  for (const primary of config.primaryOptions) {
+    for (const secondary of secondaries) {
+      const candidate = resolveSelectedVariant(product, config, primary.id, secondary?.id || '');
+      if (candidate.sku === entry.sku) {
+        return candidate.unitPriceKes;
+      }
+    }
+  }
+  return product.priceKes;
+}
+
 export default function App() {
   const [path, setPath] = useState(() => window.location.pathname || '/');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [storefrontSearch, setStorefrontSearch] = useState('');
 
   // Public storefront state
   const [publicProducts, setPublicProducts] = useState<Product[]>(INITIAL_PRODUCTS);
@@ -175,6 +231,21 @@ export default function App() {
   const [adminError, setAdminError] = useState('');
   const [systemNotice, setSystemNotice] = useState<SystemNotice | null>(null);
   const [emailDraft, setEmailDraft] = useState<GmailDraft | null>(null);
+  const [duplicateSource, setDuplicateSource] = useState<CommerceProduct | undefined>(undefined);
+
+  const hasLoadedLiveProductsRef = useRef(false);
+  const lastPublicLoadAtRef = useRef(0);
+  const publicProductsRef = useRef<Product[]>(publicProducts);
+  const cartEntriesRef = useRef<StoredCartEntry[]>(cartEntries);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    publicProductsRef.current = publicProducts;
+  }, [publicProducts]);
+
+  useEffect(() => {
+    cartEntriesRef.current = cartEntries;
+  }, [cartEntries]);
 
   const navigate = useCallback((nextPath: string) => {
     const clean = nextPath.startsWith('/') ? nextPath : `/${nextPath}`;
@@ -197,6 +268,12 @@ export default function App() {
   useEffect(() => {
     testConnection();
   }, []);
+
+  useEffect(() => {
+    if (!path.startsWith('/products/') && !path.startsWith('/admin')) {
+      resetDefaultSeo(path);
+    }
+  }, [path]);
 
   // Capture unhandled async rejections & runtime errors safely (stripping tokens/PII)
   useEffect(() => {
@@ -225,8 +302,94 @@ export default function App() {
     navigate('/admin/login');
   }, [navigate]);
 
+  const showToast = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
+    setToast({ message, tone });
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3000);
+  }, []);
+
+  const reconcileCartWithLiveProducts = useCallback(
+    (freshProducts: Product[]) => {
+      const current = cartEntriesRef.current;
+      if (current.length === 0) return;
+
+      const productById = new Map(freshProducts.map((p) => [p.id, p]));
+      const remainingByProduct = new Map<string, number>();
+      for (const product of freshProducts) {
+        if (product.published && !product.archived) {
+          remainingByProduct.set(product.id, Math.max(0, Math.floor(product.stock)));
+        }
+      }
+
+      const next: StoredCartEntry[] = [];
+      let changed = false;
+      let removedCount = 0;
+      let reducedCount = 0;
+      let repricedCount = 0;
+
+      for (const entry of current) {
+        const product = productById.get(entry.productId);
+        if (!product || !product.published || product.archived || product.stock <= 0) {
+          changed = true;
+          removedCount += 1;
+          continue;
+        }
+        const remaining = remainingByProduct.get(entry.productId) ?? 0;
+        if (remaining <= 0) {
+          changed = true;
+          removedCount += 1;
+          continue;
+        }
+        const nextQty = Math.min(entry.quantity, remaining);
+        remainingByProduct.set(entry.productId, remaining - nextQty);
+        if (nextQty < entry.quantity) {
+          changed = true;
+          reducedCount += 1;
+        }
+        const livePrice = resolveLiveCartUnitPrice(product, entry);
+        if (entry.unitPriceKes !== livePrice) {
+          changed = true;
+          if (typeof entry.unitPriceKes === 'number') {
+            repricedCount += 1;
+          }
+        }
+        next.push({
+          ...entry,
+          quantity: nextQty,
+          unitPriceKes: livePrice,
+        });
+      }
+
+      if (!changed) return;
+
+      cartEntriesRef.current = next;
+      setCartEntries(next);
+
+      const parts: string[] = [];
+      if (removedCount > 0) {
+        parts.push(`removed ${removedCount} unavailable ${removedCount === 1 ? 'item' : 'items'}`);
+      }
+      if (reducedCount > 0) {
+        parts.push(`adjusted qty on ${reducedCount} ${reducedCount === 1 ? 'item' : 'items'}`);
+      }
+      if (repricedCount > 0) {
+        parts.push(`updated price on ${repricedCount} ${repricedCount === 1 ? 'item' : 'items'}`);
+      }
+      if (parts.length > 0) {
+        showToast(`Bag updated: ${parts.join(', ')}.`);
+      }
+    },
+    [showToast],
+  );
+
   // Load public catalog dynamically from REST API (/api/products) & settings from Firestore
   const loadPublicData = useCallback(async () => {
+    lastPublicLoadAtRef.current = Date.now();
     setLoadingPublic(true);
     try {
       let productsFailed = false;
@@ -238,30 +401,72 @@ export default function App() {
         fetchStorefrontSettingsWithStatus(),
       ]);
       if (apiRes && Array.isArray(apiRes.products)) {
-        setPublicProducts(
-          apiRes.products.map((item) => {
-            const mapped = commerceToStoreProduct(item);
-            return mapped.imageUrl
-              ? mapped
-              : { ...mapped, imageUrl: STARTER_IMAGE_BY_ID.get(mapped.id) || '' };
-          }),
-        );
-      } else {
+        const mapped = apiRes.products.map((item) => {
+          const storeItem = commerceToStoreProduct(item);
+          return storeItem.imageUrl
+            ? storeItem
+            : { ...storeItem, imageUrl: STARTER_IMAGE_BY_ID.get(storeItem.id) || '' };
+        });
+        hasLoadedLiveProductsRef.current = true;
+        publicProductsRef.current = mapped;
+        setPublicProducts(mapped);
+        reconcileCartWithLiveProducts(mapped);
+      } else if (!hasLoadedLiveProductsRef.current) {
+        publicProductsRef.current = INITIAL_PRODUCTS;
         setPublicProducts(INITIAL_PRODUCTS);
       }
       setSettings(settingsRes.settings);
       setFallbackNotice({
-        products: productsFailed,
+        products: productsFailed && !hasLoadedLiveProductsRef.current,
         settings: settingsRes.source === 'error',
       });
     } finally {
       setLoadingPublic(false);
     }
-  }, []);
+  }, [reconcileCartWithLiveProducts]);
 
   useEffect(() => {
     loadPublicData();
   }, [loadPublicData]);
+
+  // Refresh public storefront catalog when tab regains focus (throttled to 30s)
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (path.startsWith('/admin')) return;
+      if (Date.now() - lastPublicLoadAtRef.current < 30_000) return;
+      void loadPublicData();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [path, loadPublicData]);
+
+  const handleProductSynced = useCallback(
+    (freshProduct: Product) => {
+      const prev = publicProductsRef.current;
+      const existingIdx = prev.findIndex((p) => p.id === freshProduct.id);
+      if (existingIdx < 0) return;
+
+      const current = prev[existingIdx];
+      const hasChange =
+        current.stock !== freshProduct.stock ||
+        current.lowStockThreshold !== freshProduct.lowStockThreshold ||
+        current.priceKes !== freshProduct.priceKes ||
+        current.compareAtKes !== freshProduct.compareAtKes ||
+        current.published !== freshProduct.published ||
+        current.archived !== freshProduct.archived ||
+        current.title !== freshProduct.title ||
+        current.sku !== freshProduct.sku ||
+        current.updatedAt !== freshProduct.updatedAt;
+      if (!hasChange) return;
+
+      const next = prev.map((p) => (p.id === freshProduct.id ? freshProduct : p));
+      publicProductsRef.current = next;
+      setPublicProducts(next);
+      reconcileCartWithLiveProducts(next);
+    },
+    [reconcileCartWithLiveProducts],
+  );
 
   // Listen to Firebase Auth state
   useEffect(() => {
@@ -333,26 +538,57 @@ export default function App() {
     }
   }, [wishlistIds]);
 
-  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 2600);
-  };
+  // Resolve cart items against live product catalog (per-variant or cross-variant stock cap & live pricing)
+  const cartItems: CartItem[] = (() => {
+    const remainingByProduct = new Map<string, number>();
+    const remainingBySku = new Map<string, number>();
+    const resolved: CartItem[] = [];
+    for (const entry of cartEntries) {
+      const product = publicProducts.find(
+        (p) => p.id === entry.productId && p.published && !p.archived,
+      );
+      if (!product || product.stock <= 0) continue;
+      const entrySku = (entry.sku ?? product.sku).toUpperCase();
+      const hasVariantMap =
+        Boolean(product.variantStock) &&
+        Object.prototype.hasOwnProperty.call(product.variantStock, entrySku);
 
-  // Resolve cart items against live product catalog
-  const cartItems: CartItem[] = cartEntries
-    .map((entry): CartItem | null => {
-      const product = publicProducts.find((p) => p.id === entry.productId && !p.archived);
-      if (!product || product.stock <= 0) return null;
-      return {
-        cartKey: entry.cartKey,
-        product,
-        quantity: Math.min(entry.quantity, product.stock),
-        variantLabel: entry.variantLabel,
-        unitPriceKes: entry.unitPriceKes ?? product.priceKes,
-        sku: entry.sku ?? product.sku,
-      };
-    })
-    .filter((i): i is CartItem => i !== null);
+      let available = 0;
+      if (hasVariantMap) {
+        const skuKey = `${product.id}::${entrySku}`;
+        available = remainingBySku.has(skuKey)
+          ? remainingBySku.get(skuKey)!
+          : getVariantStock(product, entrySku);
+        if (available <= 0) continue;
+        const qty = Math.min(entry.quantity, available);
+        remainingBySku.set(skuKey, available - qty);
+        resolved.push({
+          cartKey: entry.cartKey,
+          product,
+          quantity: qty,
+          variantLabel: entry.variantLabel,
+          unitPriceKes: resolveLiveCartUnitPrice(product, entry),
+          sku: entry.sku ?? product.sku,
+        });
+      } else {
+        available = remainingByProduct.has(product.id)
+          ? remainingByProduct.get(product.id)!
+          : Math.max(0, Math.floor(product.stock));
+        if (available <= 0) continue;
+        const qty = Math.min(entry.quantity, available);
+        remainingByProduct.set(product.id, available - qty);
+        resolved.push({
+          cartKey: entry.cartKey,
+          product,
+          quantity: qty,
+          variantLabel: entry.variantLabel,
+          unitPriceKes: resolveLiveCartUnitPrice(product, entry),
+          sku: entry.sku ?? product.sku,
+        });
+      }
+    }
+    return resolved;
+  })();
 
   const cartCount = cartItems.reduce((sum, i) => sum + i.quantity, 0);
 
@@ -365,14 +601,30 @@ export default function App() {
     if (product.stock <= 0) return;
     const config = variant ? null : getProductVariantConfig(product);
     const defaults = getDefaultVariantSelection(config);
-    const resolved =
+    const baseResolved =
       variant || resolveSelectedVariant(product, config, defaults.primaryId, defaults.secondaryId);
+    const resolved = variant ? variant : appendAttributesToVariant(product, baseResolved);
 
     setCartEntries((prev) => {
-      const totalExistingForProduct = prev
-        .filter((e) => e.productId === product.id)
-        .reduce((sum, e) => sum + e.quantity, 0);
-      const remaining = Math.max(0, product.stock - totalExistingForProduct);
+      const resolvedSku = resolved.sku.toUpperCase();
+      const hasVariantMap =
+        Boolean(product.variantStock) &&
+        Object.prototype.hasOwnProperty.call(product.variantStock, resolvedSku);
+      const remaining = hasVariantMap
+        ? Math.max(
+            0,
+            getVariantStock(product, resolvedSku) -
+              prev
+                .filter((e) => e.productId === product.id && (e.sku ?? product.sku).toUpperCase() === resolvedSku)
+                .reduce((sum, e) => sum + e.quantity, 0),
+          )
+        : Math.max(
+            0,
+            product.stock -
+              prev
+                .filter((e) => e.productId === product.id)
+                .reduce((sum, e) => sum + e.quantity, 0),
+          );
       if (remaining <= 0) return prev;
       const toAdd = Math.min(qty, remaining);
 
@@ -407,10 +659,29 @@ export default function App() {
       const target = prev.find((e) => e.cartKey === cartKey);
       if (!target) return prev;
       const product = publicProducts.find((p) => p.id === target.productId);
-      const otherQty = prev
-        .filter((e) => e.productId === target.productId && e.cartKey !== cartKey)
-        .reduce((sum, e) => sum + e.quantity, 0);
-      const maxForEntry = product ? Math.max(0, product.stock - otherQty) : nextQty;
+      let maxForEntry = nextQty;
+      if (product) {
+        const targetSku = (target.sku ?? product.sku).toUpperCase();
+        const hasVariantMap =
+          Boolean(product.variantStock) &&
+          Object.prototype.hasOwnProperty.call(product.variantStock, targetSku);
+        if (hasVariantMap) {
+          const otherSameSku = prev
+            .filter(
+              (e) =>
+                e.productId === target.productId &&
+                e.cartKey !== cartKey &&
+                (e.sku ?? product.sku).toUpperCase() === targetSku,
+            )
+            .reduce((sum, e) => sum + e.quantity, 0);
+          maxForEntry = Math.max(0, getVariantStock(product, targetSku) - otherSameSku);
+        } else {
+          const otherQty = prev
+            .filter((e) => e.productId === target.productId && e.cartKey !== cartKey)
+            .reduce((sum, e) => sum + e.quantity, 0);
+          maxForEntry = Math.max(0, product.stock - otherQty);
+        }
+      }
       const clamped = Math.min(nextQty, maxForEntry);
       if (clamped <= 0) return prev.filter((e) => e.cartKey !== cartKey);
       return prev.map((e) => (e.cartKey === cartKey ? { ...e, quantity: clamped } : e));
@@ -427,34 +698,50 @@ export default function App() {
     if (issues.length === 0) return;
 
     setCartEntries((prev) => {
+      const remainingByProduct = new Map<string, number>();
+      for (const issue of issues) {
+        if (issue.reason === 'INSUFFICIENT_STOCK' && typeof issue.availableStock === 'number') {
+          const cap = Math.max(0, Math.floor(issue.availableStock));
+          const existingCap = remainingByProduct.get(issue.productId);
+          remainingByProduct.set(
+            issue.productId,
+            existingCap === undefined ? cap : Math.min(existingCap, cap),
+          );
+        } else if (issue.reason === 'OUT_OF_STOCK') {
+          remainingByProduct.set(issue.productId, 0);
+        }
+      }
+
       const next: StoredCartEntry[] = [];
       for (const entry of prev) {
         const entrySku = entry.sku;
         const matched = issues.filter(
           (i) => i.productId === entry.productId && (!i.sku || !entrySku || i.sku === entrySku),
         );
-        if (matched.length === 0) {
-          next.push(entry);
-          continue;
-        }
+        const productIssues = issues.filter((i) => i.productId === entry.productId);
         const remove = matched.some(
           (i) =>
             i.reason === 'UNAVAILABLE' ||
             i.reason === 'OUT_OF_STOCK' ||
             i.reason === 'INVALID_VARIANT',
-        );
+        ) || productIssues.some((i) => i.reason === 'UNAVAILABLE' || i.reason === 'OUT_OF_STOCK');
         if (remove) continue;
 
         let updatedQty = entry.quantity;
         let updatedPrice = entry.unitPriceKes;
+
         for (const issue of matched) {
-          if (issue.reason === 'INSUFFICIENT_STOCK' && typeof issue.availableStock === 'number') {
-            updatedQty = Math.min(updatedQty, Math.max(0, issue.availableStock));
-          }
           if (issue.reason === 'PRICE_CHANGED' && typeof issue.currentPriceKes === 'number') {
             updatedPrice = issue.currentPriceKes;
           }
         }
+
+        if (remainingByProduct.has(entry.productId)) {
+          const remaining = remainingByProduct.get(entry.productId) ?? 0;
+          updatedQty = Math.min(updatedQty, remaining);
+          remainingByProduct.set(entry.productId, Math.max(0, remaining - updatedQty));
+        }
+
         if (updatedQty <= 0) continue;
         next.push({
           ...entry,
@@ -572,6 +859,7 @@ export default function App() {
         showToast(`Created "${payload.title}" and published to storefront`);
       }
       await Promise.all([loadAdminData(), loadPublicData()]);
+      setDuplicateSource(undefined);
       navigate('/admin/products');
     } catch (err) {
       emitSystemNoticeFromError(err);
@@ -687,14 +975,9 @@ export default function App() {
       }
 
       const idempotencyTag = `[ORDER:${merchantReference}]`;
-      let latestLogs = inventoryLogs;
       let latestProducts = adminProducts;
       try {
-        const [logsRes, productsRes] = await Promise.all([
-          fetchInventoryLogsApi(),
-          fetchAdminProductsApi(),
-        ]);
-        latestLogs = logsRes.logs;
+        const productsRes = await fetchAdminProductsApi();
         latestProducts = productsRes.products;
       } catch {
         // Fall back to in-memory snapshots if refresh momentarily fails
@@ -702,7 +985,14 @@ export default function App() {
 
       const productMap = new Map(latestProducts.map((p) => [p.id, p]));
       for (const [productId, orderedQty] of qtyByProduct.entries()) {
-        const alreadyDeducted = latestLogs.some(
+        let productLogs = inventoryLogs.filter((l) => l.productId === productId);
+        try {
+          const scopedLogs = await fetchInventoryLogsApi(productId);
+          productLogs = scopedLogs.logs;
+        } catch {
+          // Fall back to loaded snapshot if scoped query fails
+        }
+        const alreadyDeducted = productLogs.some(
           (log) =>
             log.productId === productId &&
             log.adjustmentType === 'SALE' &&
@@ -759,6 +1049,79 @@ export default function App() {
     return { deductedUnits, stockWarnings };
   };
 
+  const handleRestockOrderItems = async (
+    merchantReference: string,
+  ): Promise<{ restockedUnits: number; message: string }> => {
+    const order = adminOrders.find((o) => o.merchantReference === merchantReference);
+    if (!order) {
+      return { restockedUnits: 0, message: 'Order not found.' };
+    }
+
+    const saleTag = `[ORDER:${merchantReference}]`;
+    const returnTag = `[RESTOCK:${merchantReference}]`;
+    const productIds = Array.from(
+      new Set(order.items.map((item) => item.productId).filter(Boolean)),
+    );
+
+    let restockedUnits = 0;
+    const notes: string[] = [];
+
+    for (const productId of productIds) {
+      let productLogs: InventoryLogEntry[] = inventoryLogs.filter((l) => l.productId === productId);
+      try {
+        const scopedLogs = await fetchInventoryLogsApi(productId);
+        productLogs = scopedLogs.logs;
+      } catch {
+        // Fall back to loaded snapshot
+      }
+
+      const alreadyRestocked = productLogs.some(
+        (log) => log.adjustmentType === 'RETURN' && log.reason.includes(returnTag),
+      );
+      if (alreadyRestocked) {
+        notes.push(`${productId} already restocked`);
+        continue;
+      }
+
+      const deductedTotal = productLogs
+        .filter((log) => log.adjustmentType === 'SALE' && log.reason.includes(saleTag))
+        .reduce((sum, log) => sum + Math.abs(log.delta), 0);
+
+      if (deductedTotal <= 0) continue;
+
+      try {
+        await adjustInventoryApi({
+          productId,
+          adjustmentType: 'RETURN',
+          quantityDelta: deductedTotal,
+          reason: `Returned stock for ${order.paymentStatus}/${order.fulfillmentStatus} order ${returnTag}`.slice(
+            0,
+            300,
+          ),
+        });
+        restockedUnits += deductedTotal;
+      } catch (err) {
+        notes.push(`${productId}: ${formatUserError(err, 'could not restock.')}`);
+      }
+    }
+
+    if (restockedUnits > 0) {
+      await Promise.all([loadAdminData(), loadPublicData()]);
+      showToast(`Restocked ${restockedUnits} unit(s) for ${merchantReference}`);
+      return {
+        restockedUnits,
+        message: `Restocked ${restockedUnits} unit${restockedUnits === 1 ? '' : 's'} back into inventory.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}`,
+      };
+    }
+
+    return {
+      restockedUnits: 0,
+      message: notes.length
+        ? `No units restocked (${notes.join('; ')}).`
+        : 'No deducted SALE entries were found for this order (already restocked or never deducted).',
+    };
+  };
+
   const handleSaveSettings = async (next: StorefrontSettings) => {
     await saveStorefrontSettingsAdmin(next);
     setSettings(next);
@@ -779,14 +1142,22 @@ export default function App() {
     if (path === '/admin/login' || !user || !isAdminAuthorized) {
       return (
         <ErrorBoundary>
-          <AdminLogin
-            unauthorizedEmail={user && !isAdminAuthorized ? user.email : null}
-            onSuccess={() => {
-              setIsAdminAuthorized(true);
-              navigate('/admin');
-            }}
-            onBackToStore={() => navigate('/')}
-          />
+          <Suspense
+            fallback={
+              <div className="min-h-screen bg-obsidian-950 flex items-center justify-center text-sm text-zinc-400">
+                Loading admin sign-in...
+              </div>
+            }
+          >
+            <AdminLogin
+              unauthorizedEmail={user && !isAdminAuthorized ? user.email : null}
+              onSuccess={() => {
+                setIsAdminAuthorized(true);
+                navigate('/admin');
+              }}
+              onBackToStore={() => navigate('/')}
+            />
+          </Suspense>
         </ErrorBoundary>
       );
     }
@@ -802,6 +1173,13 @@ export default function App() {
 
     return (
       <ErrorBoundary>
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-obsidian-950 flex items-center justify-center text-sm text-zinc-400">
+              Loading admin workspace...
+            </div>
+          }
+        >
         <AdminLayout
           currentPath={path}
           userEmail={user.email}
@@ -861,9 +1239,13 @@ export default function App() {
           {isNewProductRoute ? (
             <ErrorBoundary variant="section" sectionName="Add Product" resetKey={path}>
               <AdminProductForm
+                duplicateFrom={duplicateSource}
                 allProducts={adminProducts}
                 onSave={handleSaveProduct}
-                onCancel={() => navigate('/admin/products')}
+                onCancel={() => {
+                  setDuplicateSource(undefined);
+                  navigate('/admin/products');
+                }}
               />
             </ErrorBoundary>
           ) : editingId ? (
@@ -894,8 +1276,28 @@ export default function App() {
                 products={adminProducts}
                 databaseStatus={databaseStatus}
                 loading={loadingAdminData}
-                onNewProduct={() => navigate('/admin/products/new')}
-                onEditProduct={(id) => navigate(`/admin/products/${id}`)}
+                onNewProduct={() => {
+                  setDuplicateSource(undefined);
+                  navigate('/admin/products/new');
+                }}
+                onEditProduct={(id) => {
+                  setDuplicateSource(undefined);
+                  navigate(`/admin/products/${id}`);
+                }}
+                onDuplicateProduct={(product) => {
+                  setDuplicateSource(product);
+                  navigate('/admin/products/new');
+                }}
+                onQuickAdjustStock={async (productId, newStock, currentStock) => {
+                  const delta = newStock - currentStock;
+                  if (delta === 0) return;
+                  await handleAdjustInventory({
+                    productId,
+                    adjustmentType: 'CORRECTION',
+                    quantityDelta: delta,
+                    reason: `Inline stock edit (${currentStock} → ${newStock})`,
+                  });
+                }}
                 onViewLive={(slug) => navigate(`/products/${slug}`)}
                 onUpdateProduct={handleQuickProductUpdate}
                 onArchiveProduct={handleArchiveProduct}
@@ -924,11 +1326,35 @@ export default function App() {
                 orders={adminOrders}
                 onUpdateFulfillment={handleUpdateFulfillment}
                 onUpdatePayment={handleUpdatePayment}
+                onRestockOrderItems={handleRestockOrderItems}
                 onEmailOrder={(order) => {
                   setEmailDraft(buildOrderEmailDraft(order));
                   navigate('/admin/gmail');
                 }}
               />
+            </ErrorBoundary>
+          ) : path.startsWith('/admin/customers') ? (
+            <ErrorBoundary variant="section" sectionName="Customers" resetKey={path}>
+              <AdminCustomers
+                orders={adminOrders}
+                inventoryLogs={inventoryLogs}
+                onEmailCustomer={(email, name) => {
+                  setEmailDraft({
+                    to: email,
+                    subject: `Thank you for choosing HaibaHair, ${name}`,
+                    body: `Hello ${name},\n\nThank you for shopping with HaibaHair (haibahair.co.ke). Let us know if we can help with care tips or your next unit.\n\nWarm regards,\nHaibaHair Mombasa`,
+                  });
+                  navigate('/admin/gmail');
+                }}
+              />
+            </ErrorBoundary>
+          ) : path.startsWith('/admin/promotions') ? (
+            <ErrorBoundary variant="section" sectionName="Promotions" resetKey={path}>
+              <AdminPromotions onNotify={showToast} />
+            </ErrorBoundary>
+          ) : path.startsWith('/admin/reviews') ? (
+            <ErrorBoundary variant="section" sectionName="Reviews" resetKey={path}>
+              <AdminReviews onNotify={showToast} />
             </ErrorBoundary>
           ) : path.startsWith('/admin/gmail') ? (
             <ErrorBoundary variant="section" sectionName="Gmail" resetKey={path}>
@@ -964,6 +1390,7 @@ export default function App() {
             </ErrorBoundary>
           )}
         </AdminLayout>
+        </Suspense>
         {toast && (
           <div
             className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 px-4 py-2.5 rounded-lg border text-xs font-medium shadow-xl ${
@@ -986,9 +1413,17 @@ export default function App() {
 
   // Storefront Routes
   const productMatch = path.match(/^\/products\/([^/]+)$/);
-  const activeProduct = productMatch
-    ? publicProducts.find((p) => p.slug === productMatch[1])
+  const matchedSlug = productMatch?.[1] || '';
+  const publicMatch = matchedSlug
+    ? publicProducts.find((p) => p.slug === matchedSlug)
     : undefined;
+  const adminPreviewRecord =
+    !publicMatch && matchedSlug && isAdminAuthorized
+      ? adminProducts.find((p) => p.slug === matchedSlug)
+      : undefined;
+  const activeProduct =
+    publicMatch || (adminPreviewRecord ? commerceToStoreProduct(adminPreviewRecord) : undefined);
+  const isDraftPreview = Boolean(adminPreviewRecord && (!activeProduct?.published || activeProduct?.archived));
 
   return (
     <ErrorBoundary>
@@ -1049,10 +1484,18 @@ export default function App() {
               settings={settings}
               cartQtyForProduct={activeProduct ? getProductQtyInCart(activeProduct.id) : 0}
               wishlistIds={wishlistIds}
+              isPreview={isDraftPreview}
               onBack={() => navigate('/')}
+              onBackToAdmin={isAdminAuthorized ? () => navigate('/admin/products') : undefined}
+              onSearchTag={(tag) => {
+                setSelectedCategory('All');
+                setStorefrontSearch(tag);
+                navigate('/');
+              }}
               onViewProduct={(slug) => navigate(`/products/${slug}`)}
               onAddToCart={handleAddToCart}
               onToggleWishlist={handleToggleWishlist}
+              onProductSynced={handleProductSynced}
             />
           ) : path === '/cart' ? (
             <CartPage
@@ -1076,17 +1519,36 @@ export default function App() {
               onClearCart={handleClearCart}
               onApplyCartRecovery={handleApplyCartRecovery}
             />
-          ) : (
+          ) : path === '/track' ? (
+            <TrackOrderPage settings={settings} onBack={() => navigate('/')} />
+          ) : path === '/shipping' ||
+            path === '/returns' ||
+            path === '/privacy' ||
+            path === '/terms' ? (
+            <InfoPages
+              page={path.slice(1) as 'shipping' | 'returns' | 'privacy' | 'terms'}
+              settings={settings}
+              onBackToShop={() => navigate('/')}
+            />
+          ) : path === '/' ? (
             <StorefrontHome
               products={publicProducts}
               settings={settings}
               selectedCategory={selectedCategory}
+              searchQuery={storefrontSearch}
+              onSearchChange={setStorefrontSearch}
               wishlistIds={wishlistIds}
               onSelectCategory={setSelectedCategory}
               onViewProduct={(slug) => navigate(`/products/${slug}`)}
               onAddToCart={handleAddToCart}
               onToggleWishlist={handleToggleWishlist}
               loading={loadingPublic}
+            />
+          ) : (
+            <InfoPages
+              page="not-found"
+              settings={settings}
+              onBackToShop={() => navigate('/')}
             />
           )}
         </div>
@@ -1120,6 +1582,8 @@ export default function App() {
           onRemove={handleRemoveFromWishlist}
           onClearAll={handleClearWishlist}
         />
+
+        <OfflineIndicator />
 
         {toast && (
           <div

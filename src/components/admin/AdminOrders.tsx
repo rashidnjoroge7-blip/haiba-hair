@@ -28,13 +28,22 @@ interface AdminOrdersProps {
       pesapalDescription: string;
     },
   ) => Promise<{ deductedUnits?: number; stockWarnings?: string[] } | void>;
+  onRestockOrderItems?: (
+    merchantReference: string,
+  ) => Promise<{ restockedUnits: number; message: string }>;
   onEmailOrder?: (order: Order) => void;
 }
 
 const PAYMENT_FILTERS: Array<'ALL' | PaymentStatus> = ['ALL', 'PENDING', 'COMPLETED', 'FAILED', 'REVERSED'];
 const FULFILLMENT_STATES: FulfillmentStatus[] = ['Processing', 'Packed', 'Dispatched', 'Delivered', 'Cancelled'];
 
-export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEmailOrder }: AdminOrdersProps) {
+export function AdminOrders({
+  orders,
+  onUpdateFulfillment,
+  onUpdatePayment,
+  onRestockOrderItems,
+  onEmailOrder,
+}: AdminOrdersProps) {
   const [search, setSearch] = useState('');
   const [paymentFilter, setPaymentFilter] = useState<'ALL' | PaymentStatus>('ALL');
   const [fulfillmentFilter, setFulfillmentFilter] = useState<'ALL' | FulfillmentStatus>('ALL');
@@ -46,6 +55,7 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEm
   const [reconcilingAll, setReconcilingAll] = useState(false);
   const [reconcileSummary, setReconcileSummary] = useState('');
   const [savingFulfillment, setSavingFulfillment] = useState(false);
+  const [restockingOrder, setRestockingOrder] = useState(false);
 
   const activeOrder = orders.find((o) => o.merchantReference === activeOrderRef) || null;
   const pendingOrders = useMemo(
@@ -626,6 +636,39 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEm
                     </button>
                   ))}
                 </div>
+                {onRestockOrderItems &&
+                  (activeOrder.paymentStatus === 'REVERSED' ||
+                    activeOrder.paymentStatus === 'FAILED' ||
+                    activeOrder.fulfillmentStatus === 'Cancelled') && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        disabled={restockingOrder}
+                        onClick={async () => {
+                          setRestockingOrder(true);
+                          setVerifyFeedback('');
+                          try {
+                            const res = await onRestockOrderItems(activeOrder.merchantReference);
+                            setVerifyFeedback(res.message);
+                          } catch (err) {
+                            setVerifyFeedback(
+                              formatUserError(err, 'Could not restock order items.'),
+                            );
+                          } finally {
+                            setRestockingOrder(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${restockingOrder ? 'animate-spin' : ''}`}
+                        />
+                        <span>
+                          {restockingOrder ? 'Restocking...' : 'Restock Order Items'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 <div>
                   <label className="block text-xs font-medium text-zinc-400 mb-1">Internal Notes</label>
                   <textarea

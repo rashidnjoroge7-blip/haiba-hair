@@ -10,6 +10,8 @@ interface StorefrontHomeProps {
   products: Product[];
   settings: StorefrontSettings;
   selectedCategory: string;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
   wishlistIds: string[];
   onSelectCategory: (cat: string) => void;
   onViewProduct: (slug: string) => void;
@@ -18,10 +20,14 @@ interface StorefrontHomeProps {
   loading: boolean;
 }
 
+type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'newest';
+
 export function StorefrontHome({
   products,
   settings,
   selectedCategory,
+  searchQuery: externalSearch,
+  onSearchChange,
   wishlistIds,
   onSelectCategory,
   onViewProduct,
@@ -29,23 +35,80 @@ export function StorefrontHome({
   onToggleWishlist,
   loading,
 }: StorefrontHomeProps) {
-  const [searchQuery, setSearchQuery] = useState('');
+  const [internalSearch, setInternalSearch] = useState('');
+  const searchQuery = externalSearch !== undefined ? externalSearch : internalSearch;
+  const setSearchQuery = onSearchChange || setInternalSearch;
+  const [sortBy, setSortBy] = useState<SortOption>('featured');
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [selectedTexture, setSelectedTexture] = useState('All');
+
+  const publishedProducts = useMemo(
+    () => products.filter((p) => p.published && !p.archived),
+    [products],
+  );
+
+  const availableCategories = useMemo(() => {
+    const base = new Set<string>(PRODUCT_CATEGORIES.filter((c) => c !== 'All'));
+    for (const p of publishedProducts) {
+      if (p.category) base.add(p.category);
+    }
+    return ['All', ...Array.from(base)];
+  }, [publishedProducts]);
+
+  const availableTextures = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of publishedProducts) {
+      if (p.texture?.trim()) set.add(p.texture.trim());
+    }
+    return Array.from(set).sort();
+  }, [publishedProducts]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return products
-      .filter((p) => p.published && !p.archived)
+    const list = publishedProducts
       .filter((p) => selectedCategory === 'All' || p.category === selectedCategory)
+      .filter((p) => !inStockOnly || p.stock > 0)
+      .filter(
+        (p) =>
+          selectedTexture === 'All' ||
+          (p.texture || '').trim().toLowerCase() === selectedTexture.toLowerCase(),
+      )
       .filter((p) => {
         if (!q) return true;
         return (
           p.title.toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q) ||
           p.sku.toLowerCase().includes(q) ||
-          p.tags?.some((t) => t.toLowerCase().includes(q))
+          (p.shortDescription || '').toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q) ||
+          (p.texture || '').toLowerCase().includes(q) ||
+          (p.laceType || '').toLowerCase().includes(q) ||
+          (p.hairOrigin || '').toLowerCase().includes(q) ||
+          p.tags?.some((t) => t.toLowerCase().includes(q)) ||
+          p.colors?.some((c) => c.toLowerCase().includes(q)) ||
+          p.densities?.some((d) => d.toLowerCase().includes(q))
         );
       });
-  }, [products, selectedCategory, searchQuery]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'price-asc') return a.priceKes - b.priceKes;
+      if (sortBy === 'price-desc') return b.priceKes - a.priceKes;
+      if (sortBy === 'newest') {
+        const aTime = typeof a.createdAt === 'string' ? Date.parse(a.createdAt) || 0 : 0;
+        const bTime = typeof b.createdAt === 'string' ? Date.parse(b.createdAt) || 0 : 0;
+        return bTime - aTime;
+      }
+      // Default: Featured first, then in-stock first
+      const featDiff = Number(Boolean(b.featured)) - Number(Boolean(a.featured));
+      if (featDiff !== 0) return featDiff;
+      return Number(b.stock > 0) - Number(a.stock > 0);
+    });
+  }, [publishedProducts, selectedCategory, searchQuery, sortBy, inStockOnly, selectedTexture]);
+
+  const inStockCount = useMemo(
+    () => filteredProducts.filter((p) => p.stock > 0).length,
+    [filteredProducts],
+  );
 
   if (settings.maintenanceMode) {
     return (
@@ -106,26 +169,72 @@ export function StorefrontHome({
               Signature Collection
             </h2>
             <p className="text-sm text-zinc-400 mt-1">
-              Camera-ready midrange human hair · {filteredProducts.length} pieces in stock
+              Camera-ready midrange human hair ·{' '}
+              {inStockCount === filteredProducts.length
+                ? `${inStockCount} pieces in stock`
+                : `${inStockCount} in stock · ${filteredProducts.length} shown`}
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            {/* Search input */}
-            <div className="relative">
-              <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search wigs, bundles, SKU..."
-                className="w-full sm:w-56 pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/40 focus:border-gold-500"
-              />
+          <div className="flex flex-col gap-3 lg:items-end">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              {/* Search input */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search wigs, texture, SKU..."
+                  className="w-full sm:w-56 pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/40 focus:border-gold-500"
+                />
+              </div>
+
+              {availableTextures.length >= 2 && (
+                <select
+                  value={selectedTexture}
+                  onChange={(e) => setSelectedTexture(e.target.value)}
+                  aria-label="Filter by texture"
+                  className="px-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white focus:outline-none focus:ring-2 focus:ring-gold-500/40 focus:border-gold-500"
+                >
+                  <option value="All">All Textures</option>
+                  {availableTextures.map((tex) => (
+                    <option key={tex} value={tex}>
+                      {tex}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <button
+                type="button"
+                aria-pressed={inStockOnly}
+                onClick={() => setInStockOnly((v) => !v)}
+                className={`px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  inStockOnly
+                    ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                    : 'bg-obsidian-900 border-zinc-700 text-zinc-300 hover:border-gold-500/60 hover:text-white'
+                }`}
+              >
+                In Stock Only
+              </button>
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                aria-label="Sort products"
+                className="px-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white focus:outline-none focus:ring-2 focus:ring-gold-500/40 focus:border-gold-500"
+              >
+                <option value="featured">Featured First</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
+                <option value="newest">Newest Arrivals</option>
+              </select>
             </div>
 
-            {/* Interactive category filter buttons */}
-            <div className="flex items-center gap-1 p-1 bg-obsidian-900 border border-zinc-800 rounded-lg overflow-x-auto">
-              {PRODUCT_CATEGORIES.map((category) => (
+            {/* Dynamic category filter buttons synced with Admin catalog */}
+            <div className="flex items-center gap-1 p-1 bg-obsidian-900 border border-zinc-800 rounded-lg overflow-x-auto max-w-full">
+              {availableCategories.map((category) => (
                 <button
                   key={category}
                   type="button"
@@ -162,6 +271,8 @@ export function StorefrontHome({
               type="button"
               onClick={() => {
                 setSearchQuery('');
+                setSelectedTexture('All');
+                setInStockOnly(false);
                 onSelectCategory('All');
               }}
               className="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-white hover:border-gold-500 hover:text-gold-300 cursor-pointer"
@@ -211,6 +322,21 @@ export function StorefrontHome({
                     >
                       <Heart className={`w-4 h-4 ${isSaved ? 'fill-gold-400' : ''}`} />
                     </button>
+
+                    {(product.featured || product.compareAtKes > product.priceKes) && (
+                      <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 pointer-events-none">
+                        {product.featured && (
+                          <span className="px-2 py-0.5 rounded bg-obsidian-950/85 border border-gold-400/60 text-[10px] font-semibold text-gold-300 tracking-wide backdrop-blur-sm">
+                            Featured
+                          </span>
+                        )}
+                        {product.compareAtKes > product.priceKes && (
+                          <span className="px-2 py-0.5 rounded bg-obsidian-950/85 border border-emerald-500/50 text-[10px] font-semibold text-emerald-300 tabular-nums backdrop-blur-sm">
+                            Save {Math.round(((product.compareAtKes - product.priceKes) / product.compareAtKes) * 100)}%
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between gap-2 text-xs text-zinc-400 mb-1">
@@ -228,6 +354,12 @@ export function StorefrontHome({
                   >
                     {product.title}
                   </button>
+
+                  {product.shortDescription && (
+                    <p className="mt-1 text-xs text-zinc-400 line-clamp-1">
+                      {product.shortDescription}
+                    </p>
+                  )}
 
                   <div className="mt-auto pt-3 flex items-center justify-between gap-3">
                     <div className="flex items-baseline gap-2">

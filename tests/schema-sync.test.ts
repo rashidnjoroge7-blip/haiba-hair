@@ -147,6 +147,11 @@ describe('Schema & firestore.rules synchronization', () => {
     assert.match(productFn, new RegExp(`data\\.lengths\\.size\\(\\) <= ${VALIDATION_LIMITS.lengthsMax}\\b`));
     assert.match(productFn, new RegExp(`data\\.colors\\.size\\(\\) <= ${VALIDATION_LIMITS.colorsMax}\\b`));
     assert.match(productFn, new RegExp(`data\\.densities\\.size\\(\\) <= ${VALIDATION_LIMITS.densitiesMax}\\b`));
+    assert.match(productFn, new RegExp(`data\\.pinnedRelatedIds\\.size\\(\\) <= ${VALIDATION_LIMITS.relatedMax}\\b`));
+    assert.match(
+      serverText,
+      new RegExp(`relatedProductIds:\\s*z\\.array\\(z\\.string\\(\\)\\.trim\\(\\)\\.max\\(128\\)\\)\\.max\\(${VALIDATION_LIMITS.relatedMax}\\)`),
+    );
   });
 
   it('keeps Order fields and status enums aligned across validation.ts, firestore.rules, and blueprint', () => {
@@ -219,6 +224,11 @@ describe('Schema & firestore.rules synchronization', () => {
       sortStrings(parseQuotedList(serverEnumMatch[1])),
       sortStrings([...inventoryAdjustmentTypeSchema.options]),
     );
+    assert.match(
+      invFn,
+      /data\.adjustmentType in \['SALE', 'DAMAGED', 'GIFT'\] && data\.delta < 0/,
+      'firestore.rules must enforce negative delta for SALE, DAMAGED, and GIFT',
+    );
   });
 
   it('preserves global Firestore security invariants', () => {
@@ -280,6 +290,8 @@ describe('Schema & firestore.rules synchronization', () => {
       deliveryAddress: 'City Mall, Links Road',
       deliveryFeeKes: 350,
       subtotalKes: 22500,
+      discountKes: 0,
+      promoCode: '',
       totalKes: 22850,
       items: [
         {
@@ -306,6 +318,11 @@ describe('Schema & firestore.rules synchronization', () => {
       orderCreateSchema.safeParse({ ...baseOrder, totalKes: 100 }).success,
       false,
       'order total mismatch must be rejected',
+    );
+    assert.equal(
+      orderCreateSchema.safeParse({ ...baseOrder, discountKes: 30000, totalKes: -7150 }).success,
+      false,
+      'discount exceeding subtotal must be rejected',
     );
   });
 
