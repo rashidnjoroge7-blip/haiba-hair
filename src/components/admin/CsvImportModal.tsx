@@ -292,8 +292,8 @@ function validateAndParseRows(
     const hairOrigin = getCell(cells, 'hairOrigin', 'origin');
     const capSize = getCell(cells, 'capSize');
 
-    if (title.length < 2 || title.length > 140) {
-      errors.push('Title must be 2–140 characters.');
+    if (title.length < 2 || title.length > 120) {
+      errors.push('Title must be 2–120 characters.');
     }
 
     if (!rawSku || !SKU_REGEX.test(rawSku)) {

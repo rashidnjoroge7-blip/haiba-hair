@@ -15,15 +15,24 @@ import {
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { DEFAULT_SETTINGS, INITIAL_PRODUCTS } from './seedData';
 import type { FulfillmentStatus, Order, PaymentStatus, Product, StorefrontSettings } from './types';
+import {
+  docIdSchema,
+  orderCreateSchema,
+  orderFulfillmentUpdateSchema,
+  orderPaymentUpdateSchema,
+  storefrontSettingsSchema,
+  storeProductWriteSchema,
+  validateOrThrow,
+} from './validation';
 
 function cleanProductPayload(p: Product) {
-  return {
-    id: p.id,
-    title: p.title.trim().slice(0, 120),
-    slug: p.slug.trim().slice(0, 140),
-    sku: p.sku.trim().toUpperCase().slice(0, 48),
-    category: p.category.trim().slice(0, 60),
-    tags: p.tags.slice(0, 10).map((t) => t.trim().toLowerCase().slice(0, 40)).filter(Boolean),
+  const base = {
+    id: p.id.trim(),
+    title: p.title.trim(),
+    slug: p.slug.trim(),
+    sku: p.sku.trim().toUpperCase(),
+    category: p.category.trim(),
+    tags: p.tags.slice(0, 10).map((t) => t.trim().toLowerCase()).filter(Boolean),
     priceKes: Math.max(0, Math.round(Number(p.priceKes) || 0)),
     compareAtKes: Math.max(0, Math.round(Number(p.compareAtKes) || 0)),
     stock: Math.max(0, Math.round(Number(p.stock) || 0)),
@@ -31,12 +40,21 @@ function cleanProductPayload(p: Product) {
     published: Boolean(p.published),
     featured: Boolean(p.featured),
     archived: Boolean(p.archived),
-    description: p.description.trim().slice(0, 2000),
-    details: p.details.trim().slice(0, 800),
-    imageUrl: p.imageUrl.trim().slice(0, 500),
-    pinnedRelatedIds: p.pinnedRelatedIds.slice(0, 6).map((id) => id.trim().slice(0, 128)).filter(Boolean),
-    visualKey: (p.visualKey || p.category.toLowerCase()).slice(0, 40),
+    description: p.description.trim(),
+    details: p.details.trim(),
+    imageUrl: p.imageUrl.trim(),
+    pinnedRelatedIds: p.pinnedRelatedIds.slice(0, 6).map((id) => id.trim()).filter(Boolean),
+    visualKey: (p.visualKey || p.category.toLowerCase()).trim(),
+    ...(p.lengths?.length ? { lengths: p.lengths.map((x) => x.trim()).filter(Boolean) } : {}),
+    ...(p.colors?.length ? { colors: p.colors.map((x) => x.trim()).filter(Boolean) } : {}),
+    ...(p.densities?.length ? { densities: p.densities.map((x) => x.trim()).filter(Boolean) } : {}),
+    ...(p.texture ? { texture: p.texture.trim() } : {}),
+    ...(p.laceType ? { laceType: p.laceType.trim() } : {}),
+    ...(p.hairOrigin ? { hairOrigin: p.hairOrigin.trim() } : {}),
+    ...(p.capSize ? { capSize: p.capSize.trim() } : {}),
   };
+
+  return validateOrThrow(storeProductWriteSchema, base, 'Invalid product data.');
 }
 
 export async function fetchPublicProducts(): Promise<Product[]> {
@@ -67,10 +85,10 @@ export async function fetchAllProductsAdmin(): Promise<Product[]> {
 }
 
 export async function saveProductAdmin(product: Product, isNew: boolean): Promise<void> {
-  const path = `products/${product.id}`;
+  const payload = cleanProductPayload(product);
+  const path = `products/${payload.id}`;
   try {
-    const ref = doc(db, 'products', product.id);
-    const payload = cleanProductPayload(product);
+    const ref = doc(db, 'products', payload.id);
     if (isNew) {
       await setDoc(ref, {
         ...payload,
@@ -93,57 +111,77 @@ export async function updateProductFieldsAdmin(
   productId: string,
   patch: Partial<Pick<Product, 'stock' | 'published' | 'featured' | 'archived'>>,
 ): Promise<void> {
-  const path = `products/${productId}`;
+  const validId = validateOrThrow(docIdSchema, productId, 'Invalid product ID.');
+  const path = `products/${validId}`;
   try {
     const safePatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
     if (typeof patch.stock === 'number') safePatch.stock = Math.max(0, Math.round(patch.stock));
     if (typeof patch.published === 'boolean') safePatch.published = patch.published;
     if (typeof patch.featured === 'boolean') safePatch.featured = patch.featured;
     if (typeof patch.archived === 'boolean') safePatch.archived = patch.archived;
-    await updateDoc(doc(db, 'products', productId), safePatch);
+    await updateDoc(doc(db, 'products', validId), safePatch);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
 export async function deleteProductAdmin(productId: string): Promise<void> {
-  const path = `products/${productId}`;
+  const validId = validateOrThrow(docIdSchema, productId, 'Invalid product ID.');
+  const path = `products/${validId}`;
   try {
-    await deleteDoc(doc(db, 'products', productId));
+    await deleteDoc(doc(db, 'products', validId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
-export async function fetchStorefrontSettings(): Promise<StorefrontSettings> {
+export interface StorefrontSettingsResult {
+  settings: StorefrontSettings;
+  source: 'live' | 'default' | 'error';
+}
+
+export async function fetchStorefrontSettingsWithStatus(): Promise<StorefrontSettingsResult> {
   try {
     const snap = await getDoc(doc(db, 'settings', 'storefront'));
     if (snap.exists()) {
-      return snap.data() as StorefrontSettings;
+      return { settings: snap.data() as StorefrontSettings, source: 'live' };
     }
-    return DEFAULT_SETTINGS;
+    return { settings: DEFAULT_SETTINGS, source: 'default' };
   } catch {
-    return DEFAULT_SETTINGS;
+    return { settings: DEFAULT_SETTINGS, source: 'error' };
   }
 }
 
+export async function fetchStorefrontSettings(): Promise<StorefrontSettings> {
+  const result = await fetchStorefrontSettingsWithStatus();
+  return result.settings;
+}
+
 export async function saveStorefrontSettingsAdmin(settings: StorefrontSettings): Promise<void> {
-  const path = 'settings/storefront';
-  try {
-    await setDoc(doc(db, 'settings', 'storefront'), {
-      announcementText: settings.announcementText.trim().slice(0, 160),
+  const validated = validateOrThrow(
+    storefrontSettingsSchema,
+    {
+      announcementText: settings.announcementText.trim(),
       announcementEnabled: Boolean(settings.announcementEnabled),
-      whatsappPhone: settings.whatsappPhone.trim().slice(0, 24),
-      supportPhone: settings.supportPhone.trim().slice(0, 24),
-      storeLocation: settings.storeLocation.trim().slice(0, 180),
+      whatsappPhone: settings.whatsappPhone.trim(),
+      supportPhone: settings.supportPhone.trim(),
+      storeLocation: settings.storeLocation.trim(),
       maintenanceMode: Boolean(settings.maintenanceMode),
-      deliveryZones: settings.deliveryZones.slice(0, 20).map((z) => ({
-        id: z.id.trim().slice(0, 64),
-        name: z.name.trim().slice(0, 100),
-        eta: z.eta.trim().slice(0, 80),
+      deliveryZones: settings.deliveryZones.map((z) => ({
+        id: z.id.trim(),
+        name: z.name.trim(),
+        eta: z.eta.trim(),
         feeKes: Math.max(0, Math.round(Number(z.feeKes) || 0)),
         enabled: Boolean(z.enabled),
       })),
+    },
+    'Please review your storefront settings.',
+  );
+
+  const path = 'settings/storefront';
+  try {
+    await setDoc(doc(db, 'settings', 'storefront'), {
+      ...validated,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -152,27 +190,35 @@ export async function saveStorefrontSettingsAdmin(settings: StorefrontSettings):
 }
 
 export async function createOrder(order: Order): Promise<void> {
-  const path = `orders/${order.merchantReference}`;
-  try {
-    await setDoc(doc(db, 'orders', order.merchantReference), {
-      merchantReference: order.merchantReference,
-      orderTrackingId: order.orderTrackingId.slice(0, 128),
+  const validated = validateOrThrow(
+    orderCreateSchema,
+    {
+      merchantReference: order.merchantReference.trim().toUpperCase(),
+      orderTrackingId: order.orderTrackingId.trim(),
       customerUid: order.customerUid,
-      customerName: order.customerName.trim().slice(0, 120),
-      customerEmail: order.customerEmail.trim().slice(0, 160),
-      customerPhone: order.customerPhone.trim().slice(0, 20),
-      deliveryZoneId: order.deliveryZoneId.trim().slice(0, 64),
-      deliveryZoneName: order.deliveryZoneName.trim().slice(0, 100),
-      deliveryAddress: order.deliveryAddress.trim().slice(0, 300),
+      customerName: order.customerName.trim(),
+      customerEmail: order.customerEmail.trim(),
+      customerPhone: order.customerPhone.trim(),
+      deliveryZoneId: order.deliveryZoneId.trim(),
+      deliveryZoneName: order.deliveryZoneName.trim(),
+      deliveryAddress: order.deliveryAddress.trim(),
       deliveryFeeKes: Math.round(order.deliveryFeeKes),
       subtotalKes: Math.round(order.subtotalKes),
       totalKes: Math.round(order.totalKes),
-      items: order.items.slice(0, 25),
-      paymentStatus: 'PENDING' as PaymentStatus,
-      paymentMethod: order.paymentMethod.slice(0, 60),
-      pesapalDescription: order.pesapalDescription.slice(0, 200),
-      fulfillmentStatus: 'Processing' as FulfillmentStatus,
-      notes: (order.notes || '').slice(0, 500),
+      items: order.items,
+      paymentStatus: 'PENDING' as const,
+      paymentMethod: order.paymentMethod.trim(),
+      pesapalDescription: order.pesapalDescription.trim(),
+      fulfillmentStatus: 'Processing' as const,
+      notes: (order.notes || '').trim(),
+    },
+    'Please review your order details before submitting.',
+  );
+
+  const path = `orders/${validated.merchantReference}`;
+  try {
+    await setDoc(doc(db, 'orders', validated.merchantReference), {
+      ...validated,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -197,11 +243,16 @@ export async function updateOrderFulfillmentAdmin(
   fulfillmentStatus: FulfillmentStatus,
   notes: string,
 ): Promise<void> {
-  const path = `orders/${merchantReference}`;
+  const validated = validateOrThrow(
+    orderFulfillmentUpdateSchema,
+    { merchantReference, fulfillmentStatus, notes },
+    'Invalid fulfillment update.',
+  );
+  const path = `orders/${validated.merchantReference}`;
   try {
-    await updateDoc(doc(db, 'orders', merchantReference), {
-      fulfillmentStatus,
-      notes: notes.slice(0, 500),
+    await updateDoc(doc(db, 'orders', validated.merchantReference), {
+      fulfillmentStatus: validated.fulfillmentStatus,
+      notes: validated.notes,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -218,13 +269,24 @@ export async function updateOrderPaymentAdmin(
     pesapalDescription: string;
   },
 ): Promise<void> {
-  const path = `orders/${merchantReference}`;
-  try {
-    await updateDoc(doc(db, 'orders', merchantReference), {
-      orderTrackingId: payment.orderTrackingId.slice(0, 128),
+  const validated = validateOrThrow(
+    orderPaymentUpdateSchema,
+    {
+      merchantReference,
+      orderTrackingId: payment.orderTrackingId,
       paymentStatus: payment.paymentStatus,
-      paymentMethod: payment.paymentMethod.slice(0, 60),
-      pesapalDescription: payment.pesapalDescription.slice(0, 200),
+      paymentMethod: payment.paymentMethod,
+      pesapalDescription: payment.pesapalDescription,
+    },
+    'Invalid payment update details.',
+  );
+  const path = `orders/${validated.merchantReference}`;
+  try {
+    await updateDoc(doc(db, 'orders', validated.merchantReference), {
+      orderTrackingId: validated.orderTrackingId,
+      paymentStatus: validated.paymentStatus,
+      paymentMethod: validated.paymentMethod,
+      pesapalDescription: validated.pesapalDescription,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

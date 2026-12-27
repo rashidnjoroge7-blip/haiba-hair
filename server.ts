@@ -1,5 +1,6 @@
 import 'dotenv/config';
-import express, { Request, Response, NextFunction } from 'express';
+import crypto from 'node:crypto';
+import express, { type Request, type Response, type NextFunction } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -69,17 +70,18 @@ const FIREBASE_JWKS = createRemoteJWKSet(
   new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'),
 );
 
-async function verifyAdminBearer(req: Request, res: Response, next: NextFunction): Promise<void> {
+async function verifyAdminToken(req: Request): Promise<
+  | { ok: true; email: string; token: string }
+  | { ok: false; status: 401 | 403; error: string; message: string }
+> {
   try {
     const header = req.headers.authorization || '';
     if (!header.startsWith('Bearer ')) {
-      res.status(401).json({ error: 'UNAUTHORIZED', message: 'Admin sign-in is required.' });
-      return;
+      return { ok: false, status: 401, error: 'UNAUTHORIZED', message: 'Admin sign-in is required.' };
     }
     const token = header.slice('Bearer '.length).trim();
     if (!token || !firebaseProjectId) {
-      res.status(401).json({ error: 'UNAUTHORIZED', message: 'Unable to verify admin credentials.' });
-      return;
+      return { ok: false, status: 401, error: 'UNAUTHORIZED', message: 'Unable to verify admin credentials.' };
     }
 
     const { payload } = await jwtVerify(token, FIREBASE_JWKS, {
@@ -92,29 +94,70 @@ async function verifyAdminBearer(req: Request, res: Response, next: NextFunction
     const allowed = getAllowedAdminEmails();
 
     if (!emailVerified || !allowed.has(email)) {
-      res.status(403).json({ error: 'FORBIDDEN', message: 'This account does not have admin permission.' });
-      return;
+      return { ok: false, status: 403, error: 'FORBIDDEN', message: 'This account does not have admin permission.' };
     }
 
-    res.locals.adminEmail = email;
-    res.locals.bearerToken = token;
-    next();
+    return { ok: true, email, token };
   } catch {
-    res.status(401).json({ error: 'UNAUTHORIZED', message: 'Your session expired. Please sign in again.' });
+    return { ok: false, status: 401, error: 'UNAUTHORIZED', message: 'Your session expired. Please sign in again.' };
   }
 }
 
+async function verifyAdminBearer(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const result = await verifyAdminToken(req);
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error, message: result.message });
+    return;
+  }
+  res.locals.adminEmail = result.email;
+  res.locals.bearerToken = result.token;
+  next();
+}
+
+function getRequestId(res: Response): string {
+  return String(res.locals.requestId || 'unknown');
+}
+
+function toZodFieldErrors(issues: z.ZodIssue[]): Record<string, string> {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of issues) {
+    const key = issue.path.length > 0 ? issue.path.join('.') : '_form';
+    if (!fieldErrors[key]) {
+      fieldErrors[key] = issue.message;
+    }
+  }
+  return fieldErrors;
+}
+
+function sendValidationError(
+  res: Response,
+  issues: z.ZodIssue[],
+  fallbackMessage: string,
+): void {
+  const fieldErrors = toZodFieldErrors(issues);
+  res.status(400).json({
+    error: 'VALIDATION_ERROR',
+    message: issues[0]?.message || fallbackMessage,
+    fieldErrors,
+    requestId: getRequestId(res),
+  });
+}
+
 function handleRepositoryError(res: Response, error: unknown, fallbackMessage: string): void {
+  const requestId = getRequestId(res);
   if (error instanceof RepositoryError) {
     res.status(error.statusCode).json({
       error: error.code,
       message: error.message,
+      requestId,
     });
     return;
   }
+  console.error(`[${requestId}] Repository error:`, error instanceof Error ? error.message : String(error));
   res.status(500).json({
     error: 'REPOSITORY_ERROR',
-    message: error instanceof Error ? error.message : fallbackMessage,
+    message: IS_PROD ? fallbackMessage : error instanceof Error ? error.message : fallbackMessage,
+    requestId,
   });
 }
 
@@ -132,20 +175,78 @@ function isSafeImageUrl(val: string): boolean {
   }
 }
 
+const SAFE_HOST_RE = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*|\[[0-9a-fA-F:]+\])(?::[1-9]\d{0,4})?$/;
+
 function resolveAppBaseUrl(req: Request): string {
   const envUrl = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
-  if (envUrl && /^https?:\/\//i.test(envUrl) && !envUrl.includes('MY_APP_URL')) {
-    return envUrl;
+  if (envUrl && !envUrl.includes('MY_APP_URL')) {
+    try {
+      const parsed = new URL(envUrl);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall through to validated request headers
+    }
   }
-  const proto =
+  const rawProto = (
     (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() ||
     req.protocol ||
-    'https';
-  const host =
+    'https'
+  ).toLowerCase();
+  const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
+
+  const rawHost = (
     (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() ||
     req.get('host') ||
-    `localhost:${PORT}`;
+    ''
+  );
+  const host = SAFE_HOST_RE.test(rawHost) ? rawHost : `localhost:${PORT}`;
   return `${proto}://${host}`;
+}
+
+function createRateLimiter(options: { windowMs: number; maxRequests: number; message: string }) {
+  const buckets = new Map<string, number[]>();
+  const { windowMs, maxRequests, message } = options;
+  let requestCounter = 0;
+
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+
+    const existing = buckets.get(key) || [];
+    const recent = existing.filter((ts) => ts > cutoff);
+
+    if (recent.length >= maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((recent[0] + windowMs - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      res.status(429).json({
+        error: 'RATE_LIMITED',
+        message,
+        requestId: getRequestId(res),
+      });
+      return;
+    }
+
+    recent.push(now);
+    buckets.set(key, recent);
+
+    // Periodically prune expired buckets to bound memory usage
+    requestCounter += 1;
+    if (requestCounter % 200 === 0 || buckets.size > 2000) {
+      for (const [bucketKey, timestamps] of buckets) {
+        const active = timestamps.filter((ts) => ts > cutoff);
+        if (active.length === 0) {
+          buckets.delete(bucketKey);
+        } else {
+          buckets.set(bucketKey, active);
+        }
+      }
+    }
+
+    next();
+  };
 }
 
 let runtimeIpnId: string = '';
@@ -161,17 +262,78 @@ function getIpnEnvIssue(): string | null {
   return describePesapalIpnEnvIssue(process.env.PESAPAL_IPN_ID || '');
 }
 
+function isValidConfiguredAppUrl(): { configured: boolean; isHttps: boolean; isLocalhost: boolean } {
+  const raw = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
+  if (!raw || raw.includes('MY_APP_URL')) {
+    return { configured: false, isHttps: false, isLocalhost: false };
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { configured: false, isHttps: false, isLocalhost: false };
+    }
+    const host = parsed.hostname.toLowerCase();
+    const isLocalhost = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+    return { configured: true, isHttps: parsed.protocol === 'https:', isLocalhost };
+  } catch {
+    return { configured: false, isHttps: false, isLocalhost: false };
+  }
+}
+
+function getProductionEnvDiagnostics(activeIpnId: string) {
+  const mode = getPesapalMode();
+  const credentialsConfigured = arePesapalCredentialsConfigured();
+  const ipnConfigured = Boolean(activeIpnId);
+  const missingSecrets = getPesapalMissingSecrets(activeIpnId);
+  const appUrlState = isValidConfiguredAppUrl();
+  const warnings: string[] = [];
+
+  if (!appUrlState.configured) {
+    warnings.push('APP_URL is not set to your public HTTPS domain (for example https://haibahair.co.ke).');
+  } else if (!appUrlState.isHttps || appUrlState.isLocalhost) {
+    warnings.push('APP_URL should use a public https:// domain in production so Pesapal callbacks and IPNs work reliably.');
+  }
+  if (mode !== 'LIVE') {
+    warnings.push('PESAPAL_BASE_URL is pointing to Sandbox. Switch to https://pay.pesapal.com/v3 for real M-Pesa and card payments.');
+  }
+  if (!credentialsConfigured) {
+    warnings.push('PESAPAL_CONSUMER_KEY and PESAPAL_CONSUMER_SECRET are not configured yet.');
+  }
+  if (!ipnConfigured) {
+    warnings.push('PESAPAL_IPN_ID is missing or invalid. Register your live IPN URL in Admin Settings.');
+  }
+
+  return {
+    appUrlConfigured: appUrlState.configured && appUrlState.isHttps && !appUrlState.isLocalhost,
+    productionReady:
+      IS_PROD &&
+      mode === 'LIVE' &&
+      credentialsConfigured &&
+      ipnConfigured &&
+      appUrlState.configured &&
+      appUrlState.isHttps &&
+      !appUrlState.isLocalhost,
+    missingSecrets,
+    warnings,
+    nodeEnv: process.env.NODE_ENV || 'development',
+  };
+}
+
 function handlePesapalError(res: Response, error: unknown, fallbackMessage: string): void {
+  const requestId = getRequestId(res);
   if (error instanceof PesapalApiError) {
     res.status(error.statusCode).json({
       error: error.code,
       message: error.message,
+      requestId,
     });
     return;
   }
+  console.error(`[${requestId}] Pesapal error:`, error instanceof Error ? error.message : String(error));
   res.status(500).json({
     error: 'PESAPAL_ERROR',
-    message: error instanceof Error ? error.message : fallbackMessage,
+    message: IS_PROD ? fallbackMessage : error instanceof Error ? error.message : fallbackMessage,
+    requestId,
   });
 }
 
@@ -198,6 +360,7 @@ const checkoutItemSchema = z.object({
   productId: z.string().trim().min(1).max(128).regex(/^[a-zA-Z0-9_\-]+$/),
   sku: z.string().trim().max(80).optional(),
   quantity: z.number().int().min(1).max(50),
+  expectedUnitPriceKes: z.number().finite().min(0).max(10_000_000).optional(),
 });
 
 const checkoutSchema = z.object({
@@ -298,8 +461,40 @@ const seedProductsSchema = z.object({
 
 async function startServer(): Promise<void> {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+  app.use('/api', (req, res, next) => {
+    const incomingId = typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'].trim() : '';
+    const safeId = /^[a-zA-Z0-9\-_]{6,32}$/.test(incomingId)
+      ? incomingId
+      : crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+    res.locals.requestId = safeId;
+    res.setHeader('X-Request-Id', safeId);
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
+
+  const checkoutLimiter = createRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 15,
+    message: 'Too many checkout requests. Please wait a minute and try again.',
+  });
+  const statusLimiter = createRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 30,
+    message: 'Too many payment status checks. Please wait a moment and try again.',
+  });
+  const ipnLimiter = createRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 60,
+    message: 'Rate limit exceeded.',
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'haibahair' });
@@ -374,10 +569,7 @@ async function startServer(): Promise<void> {
   app.post('/api/admin/products/seed', verifyAdminBearer, async (req, res) => {
     const parsed = seedProductsSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
-      res.status(400).json({
-        error: 'VALIDATION_ERROR',
-        message: 'Invalid seed request payload.',
-      });
+      sendValidationError(res, parsed.error.issues, 'Invalid seed request payload.');
       return;
     }
 
@@ -414,10 +606,7 @@ async function startServer(): Promise<void> {
   app.post('/api/admin/products', verifyAdminBearer, async (req, res) => {
     const parsed = createProductSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({
-        error: 'VALIDATION_ERROR',
-        message: parsed.error.issues[0]?.message || 'Invalid product payload.',
-      });
+      sendValidationError(res, parsed.error.issues, 'Invalid product payload.');
       return;
     }
 
@@ -440,10 +629,7 @@ async function startServer(): Promise<void> {
 
     const parsed = updateProductSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({
-        error: 'VALIDATION_ERROR',
-        message: parsed.error.issues[0]?.message || 'Invalid product update payload.',
-      });
+      sendValidationError(res, parsed.error.issues, 'Invalid product update payload.');
       return;
     }
 
@@ -488,10 +674,7 @@ async function startServer(): Promise<void> {
   app.post('/api/admin/inventory/adjust', verifyAdminBearer, async (req, res) => {
     const parsed = adjustInventorySchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({
-        error: 'VALIDATION_ERROR',
-        message: parsed.error.issues[0]?.message || 'Invalid inventory adjustment payload.',
-      });
+      sendValidationError(res, parsed.error.issues, 'Invalid inventory adjustment payload.');
       return;
     }
 
@@ -505,23 +688,33 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // Safe public gateway readiness indicator (never exposes keys or secrets)
-  app.get('/api/pesapal/config', (req, res) => {
+  // Safe public gateway readiness indicator (never exposes keys or secrets; detailed diagnostics are admin-only)
+  app.get('/api/pesapal/config', async (req, res) => {
     const baseAppUrl = resolveAppBaseUrl(req);
     const activeIpnId = getActiveIpnId();
     const ipnIssue = getIpnEnvIssue();
     const credentialsConfigured = arePesapalCredentialsConfigured();
     const ipnConfigured = Boolean(activeIpnId);
-    const missingSecrets = getPesapalMissingSecrets(activeIpnId);
+    const authHeader = req.headers.authorization || '';
+    const isAdmin = authHeader.startsWith('Bearer ') ? (await verifyAdminToken(req)).ok : false;
+    const diagnostics = isAdmin ? getProductionEnvDiagnostics(activeIpnId) : null;
     res.set('Cache-Control', 'no-store');
     res.json({
       mode: getPesapalMode(),
       credentialsConfigured,
       ipnConfigured,
       ipnFormatValid: !ipnIssue,
-      ...(ipnIssue ? { ipnIssue } : {}),
       ready: credentialsConfigured && ipnConfigured,
-      missingSecrets,
+      ...(isAdmin && ipnIssue ? { ipnIssue } : {}),
+      ...(diagnostics
+        ? {
+            missingSecrets: diagnostics.missingSecrets,
+            appUrlConfigured: diagnostics.appUrlConfigured,
+            productionReady: diagnostics.productionReady,
+            envWarnings: diagnostics.warnings,
+            nodeEnv: diagnostics.nodeEnv,
+          }
+        : {}),
       ipnUrl: `${baseAppUrl}/api/pesapal/ipn`,
       callbackUrl: `${baseAppUrl}/checkout/callback`,
     });
@@ -578,13 +771,14 @@ async function startServer(): Promise<void> {
   });
 
   // Create Pesapal SubmitOrderRequest (server computes authoritative order total)
-  app.post('/api/pesapal/checkout', async (req, res) => {
+  app.post('/api/pesapal/checkout', checkoutLimiter, async (req, res) => {
     const parsed = checkoutSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({
-        error: 'VALIDATION_ERROR',
-        message: 'Please double-check your customer details, delivery area, and Kenyan phone number (07XX or +254...).',
-      });
+      sendValidationError(
+        res,
+        parsed.error.issues,
+        'Please double-check your customer details, delivery area, and Kenyan phone number (07XX or +254...).',
+      );
       return;
     }
 
@@ -622,24 +816,59 @@ async function startServer(): Promise<void> {
       const qtyByProduct = new Map<string, number>();
       let subtotalKes = 0;
 
+      interface CheckoutItemIssuePayload {
+        productId: string;
+        sku?: string;
+        title?: string;
+        reason: 'UNAVAILABLE' | 'OUT_OF_STOCK' | 'INSUFFICIENT_STOCK' | 'PRICE_CHANGED' | 'INVALID_VARIANT';
+        availableStock?: number;
+        currentPriceKes?: number;
+        expectedPriceKes?: number;
+        requestedQty?: number;
+      }
+      const itemIssues: CheckoutItemIssuePayload[] = [];
+      let primaryErrorCode = 'CART_ITEMS_CHANGED';
+
       for (const item of parsed.data.items) {
         const record = productMap.get(item.productId);
         if (!record) {
-          res.status(400).json({
-            error: 'PRODUCT_UNAVAILABLE',
-            message: 'One or more items in your bag are no longer available. Please review your bag.',
+          itemIssues.push({
+            productId: item.productId,
+            sku: item.sku,
+            reason: 'UNAVAILABLE',
+            requestedQty: item.quantity,
           });
-          return;
+          if (primaryErrorCode === 'CART_ITEMS_CHANGED') primaryErrorCode = 'PRODUCT_UNAVAILABLE';
+          continue;
         }
+
         const totalQtyForProduct = (qtyByProduct.get(record.id) || 0) + item.quantity;
-        if (totalQtyForProduct > record.stock) {
-          res.status(409).json({
-            error: 'INSUFFICIENT_STOCK',
-            message: `Only ${record.stock} unit(s) of "${record.title}" are currently in stock.`,
-          });
-          return;
-        }
         qtyByProduct.set(record.id, totalQtyForProduct);
+
+        if (record.stock <= 0) {
+          itemIssues.push({
+            productId: record.id,
+            sku: item.sku || record.sku,
+            title: record.title,
+            reason: 'OUT_OF_STOCK',
+            availableStock: 0,
+            requestedQty: totalQtyForProduct,
+          });
+          if (primaryErrorCode === 'CART_ITEMS_CHANGED') primaryErrorCode = 'INSUFFICIENT_STOCK';
+          continue;
+        }
+
+        if (totalQtyForProduct > record.stock) {
+          itemIssues.push({
+            productId: record.id,
+            sku: item.sku || record.sku,
+            title: record.title,
+            reason: 'INSUFFICIENT_STOCK',
+            availableStock: record.stock,
+            requestedQty: totalQtyForProduct,
+          });
+          if (primaryErrorCode === 'CART_ITEMS_CHANGED') primaryErrorCode = 'INSUFFICIENT_STOCK';
+        }
 
         const storeProduct: StoreProduct = {
           id: record.id,
@@ -664,13 +893,61 @@ async function startServer(): Promise<void> {
 
         const resolved = computeAuthoritativeUnitPrice(storeProduct, item.sku);
         if (!resolved) {
-          res.status(400).json({
-            error: 'INVALID_VARIANT',
-            message: `Selected option for "${record.title}" could not be verified.`,
+          itemIssues.push({
+            productId: record.id,
+            sku: item.sku,
+            title: record.title,
+            reason: 'INVALID_VARIANT',
+            requestedQty: item.quantity,
           });
-          return;
+          if (primaryErrorCode === 'CART_ITEMS_CHANGED') primaryErrorCode = 'INVALID_VARIANT';
+          continue;
         }
+
+        if (
+          item.expectedUnitPriceKes !== undefined &&
+          Math.round(item.expectedUnitPriceKes) !== resolved.unitPriceKes
+        ) {
+          itemIssues.push({
+            productId: record.id,
+            sku: item.sku || resolved.matchedSku,
+            title: record.title,
+            reason: 'PRICE_CHANGED',
+            expectedPriceKes: Math.round(item.expectedUnitPriceKes),
+            currentPriceKes: resolved.unitPriceKes,
+            requestedQty: item.quantity,
+          });
+          if (primaryErrorCode === 'CART_ITEMS_CHANGED') primaryErrorCode = 'PRICE_CHANGED';
+        }
+
         subtotalKes += resolved.unitPriceKes * item.quantity;
+      }
+
+      if (itemIssues.length > 0) {
+        const first = itemIssues[0];
+        let summaryMessage = 'One or more items in your bag changed. Review the highlighted items and update your bag to continue.';
+        if (itemIssues.length === 1) {
+          const label = first.title ? `"${first.title}"` : 'An item in your bag';
+          if (first.reason === 'UNAVAILABLE') {
+            summaryMessage = `${label} is no longer available.`;
+          } else if (first.reason === 'OUT_OF_STOCK') {
+            summaryMessage = `${label} is currently out of stock.`;
+          } else if (first.reason === 'INSUFFICIENT_STOCK') {
+            summaryMessage = `Only ${first.availableStock ?? 0} unit(s) of ${label} are currently in stock.`;
+          } else if (first.reason === 'PRICE_CHANGED') {
+            summaryMessage = `The price of ${label} changed from KES ${(first.expectedPriceKes ?? 0).toLocaleString()} to KES ${(first.currentPriceKes ?? 0).toLocaleString()}.`;
+          } else if (first.reason === 'INVALID_VARIANT') {
+            summaryMessage = `Selected option for ${label} is no longer available.`;
+          }
+        }
+        res.status(409).json({
+          error: primaryErrorCode,
+          message: summaryMessage,
+          productId: first.productId,
+          issues: itemIssues,
+          requestId: getRequestId(res),
+        });
+        return;
       }
 
       const authoritativeTotalKes = subtotalKes + zone.feeKes;
@@ -704,7 +981,7 @@ async function startServer(): Promise<void> {
   });
 
   // Verify real payment status directly against Pesapal API 3.0
-  app.get('/api/pesapal/status', async (req, res) => {
+  app.get('/api/pesapal/status', statusLimiter, async (req, res) => {
     const orderTrackingId = String(req.query.orderTrackingId || '').trim();
     if (!orderTrackingId || !/^[a-zA-Z0-9\-_]{4,128}$/.test(orderTrackingId)) {
       res.status(400).json({
@@ -740,7 +1017,7 @@ async function startServer(): Promise<void> {
       .trim()
       .slice(0, 32);
 
-    if (orderTrackingId) {
+    if (orderTrackingId && /^[a-zA-Z0-9\-_]{4,128}$/.test(orderTrackingId)) {
       const event: IpnEvent = {
         orderTrackingId,
         merchantReference,
@@ -749,10 +1026,7 @@ async function startServer(): Promise<void> {
       };
 
       // Best-effort server-side status check when credentials are configured
-      if (
-        arePesapalCredentialsConfigured() &&
-        /^[a-zA-Z0-9\-_]{4,128}$/.test(orderTrackingId)
-      ) {
+      if (arePesapalCredentialsConfigured()) {
         try {
           const verified = await getPesapalTransactionStatus(orderTrackingId);
           event.verifiedStatus = verified.paymentStatus;
@@ -768,8 +1042,12 @@ async function startServer(): Promise<void> {
         }
       }
 
+      const existingIdx = recentIpnEvents.findIndex((e) => e.orderTrackingId === orderTrackingId);
+      if (existingIdx >= 0) {
+        recentIpnEvents.splice(existingIdx, 1);
+      }
       recentIpnEvents.unshift(event);
-      if (recentIpnEvents.length > 50) recentIpnEvents.pop();
+      if (recentIpnEvents.length > 200) recentIpnEvents.pop();
     }
 
     res.status(200).json({
@@ -780,11 +1058,35 @@ async function startServer(): Promise<void> {
     });
   };
 
-  app.get('/api/pesapal/ipn', handleIpn);
-  app.post('/api/pesapal/ipn', handleIpn);
+  app.get('/api/pesapal/ipn', ipnLimiter, handleIpn);
+  app.post('/api/pesapal/ipn', ipnLimiter, handleIpn);
 
   app.get('/api/pesapal/ipn-events', verifyAdminBearer, (_req, res) => {
     res.json({ events: recentIpnEvents });
+  });
+
+  // Safe error handler for malformed JSON bodies or unexpected /api errors
+  app.use('/api', (err: unknown, _req: express.Request, res: Response, _next: express.NextFunction) => {
+    const requestId = getRequestId(res);
+    if (
+      err &&
+      typeof err === 'object' &&
+      'type' in err &&
+      (err as { type?: unknown }).type === 'entity.parse.failed'
+    ) {
+      res.status(400).json({
+        error: 'INVALID_JSON',
+        message: 'Malformed JSON request body.',
+        requestId,
+      });
+      return;
+    }
+    console.error(`[${requestId}] Unhandled API error:`, err instanceof Error ? err.message : String(err));
+    res.status(500).json({
+      error: 'INTERNAL_ERROR',
+      message: IS_PROD ? 'An unexpected server error occurred.' : err instanceof Error ? err.message : 'Internal server error.',
+      requestId,
+    });
   });
 
   if (!IS_PROD) {
@@ -804,6 +1106,14 @@ async function startServer(): Promise<void> {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`HaibaHair server listening on http://localhost:${PORT}`);
+    if (IS_PROD) {
+      const diag = getProductionEnvDiagnostics(getActiveIpnId());
+      if (diag.warnings.length > 0) {
+        console.warn('[Production Readiness Checklist]', diag.warnings.join(' | '));
+      } else {
+        console.log('[Production Readiness Checklist] Live Pesapal and APP_URL configuration complete.');
+      }
+    }
   });
 }
 

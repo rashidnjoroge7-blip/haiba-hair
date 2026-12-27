@@ -102,6 +102,24 @@ export interface CartItem {
   sku?: string;
 }
 
+export type CheckoutItemIssueReason =
+  | 'UNAVAILABLE'
+  | 'OUT_OF_STOCK'
+  | 'INSUFFICIENT_STOCK'
+  | 'PRICE_CHANGED'
+  | 'INVALID_VARIANT';
+
+export interface CheckoutItemIssue {
+  productId: string;
+  sku?: string;
+  title?: string;
+  reason: CheckoutItemIssueReason;
+  availableStock?: number;
+  currentPriceKes?: number;
+  expectedPriceKes?: number;
+  requestedQty?: number;
+}
+
 export interface PesapalConfigStatus {
   mode: 'SANDBOX' | 'LIVE';
   credentialsConfigured: boolean;
@@ -110,6 +128,10 @@ export interface PesapalConfigStatus {
   ipnIssue?: string;
   ready?: boolean;
   missingSecrets?: string[];
+  appUrlConfigured?: boolean;
+  productionReady?: boolean;
+  envWarnings?: string[];
+  nodeEnv?: string;
   ipnUrl: string;
   callbackUrl: string;
 }

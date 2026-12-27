@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import { AlertCircle, Check } from 'lucide-react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import { AlertCircle, Check, RefreshCw, WifiOff } from 'lucide-react';
 import { AdminGmail, type GmailDraft } from './components/admin/AdminGmail';
 import { AdminInventory } from './components/admin/AdminInventory';
 import { AdminLayout } from './components/admin/AdminLayout';
@@ -19,6 +19,7 @@ import { ProductDetailPage } from './components/ProductDetailPage';
 import { StoreFooter } from './components/StoreFooter';
 import { StoreHeader } from './components/StoreHeader';
 import { StorefrontHome } from './components/StorefrontHome';
+import { SystemNoticeBanner } from './components/SystemNoticeBanner';
 import { WishlistDrawer } from './components/WishlistDrawer';
 import {
   adjustInventoryApi,
@@ -34,11 +35,19 @@ import {
 } from './lib/adminApi';
 import { auth, testConnection } from './lib/firebase';
 import { buildOrderEmailDraft } from './lib/gmailApi';
+import { clearGmailAccessToken } from './lib/gmailAuth';
 import { DEFAULT_SETTINGS, INITIAL_PRODUCTS } from './lib/seedData';
+import {
+  emitSystemNoticeFromError,
+  formatUserError,
+  onSystemNotice,
+  type SystemNotice,
+} from './lib/errors';
+import { installGlobalErrorHandlers } from './lib/errorReporting';
 import {
   checkIsAuthorizedAdmin,
   fetchOrdersAdmin,
-  fetchStorefrontSettings,
+  fetchStorefrontSettingsWithStatus,
   saveStorefrontSettingsAdmin,
   updateOrderFulfillmentAdmin,
   updateOrderPaymentAdmin,
@@ -59,6 +68,7 @@ import type {
 } from '../types/commerce';
 import type {
   CartItem,
+  CheckoutItemIssue,
   FulfillmentStatus,
   Order,
   PaymentStatus,
@@ -140,6 +150,10 @@ export default function App() {
   const [publicProducts, setPublicProducts] = useState<Product[]>(INITIAL_PRODUCTS);
   const [settings, setSettings] = useState<StorefrontSettings>(DEFAULT_SETTINGS);
   const [loadingPublic, setLoadingPublic] = useState(true);
+  const [fallbackNotice, setFallbackNotice] = useState<{
+    products: boolean;
+    settings: boolean;
+  }>({ products: false, settings: false });
 
   // Cart & wishlist state
   const [cartEntries, setCartEntries] = useState<StoredCartEntry[]>(readInitialCart);
@@ -159,6 +173,7 @@ export default function App() {
   const [databaseStatus, setDatabaseStatus] = useState<DatabaseStatus | null>(null);
   const [loadingAdminData, setLoadingAdminData] = useState(false);
   const [adminError, setAdminError] = useState('');
+  const [systemNotice, setSystemNotice] = useState<SystemNotice | null>(null);
   const [emailDraft, setEmailDraft] = useState<GmailDraft | null>(null);
 
   const navigate = useCallback((nextPath: string) => {
@@ -183,13 +198,44 @@ export default function App() {
     testConnection();
   }, []);
 
+  // Capture unhandled async rejections & runtime errors safely (stripping tokens/PII)
+  useEffect(() => {
+    const unsubGlobal = installGlobalErrorHandlers((safeMessage) => {
+      if (!safeMessage) return;
+      setToast({ message: safeMessage, tone: 'error' });
+      setTimeout(() => setToast((curr) => (curr?.message === safeMessage ? null : curr)), 4000);
+    });
+    const unsubNotice = onSystemNotice((notice) => {
+      setSystemNotice(notice);
+    });
+    return () => {
+      unsubGlobal();
+      unsubNotice();
+    };
+  }, []);
+
+  const handleSessionExpiredSignIn = useCallback(async () => {
+    setSystemNotice(null);
+    clearGmailAccessToken();
+    try {
+      await signOut(auth);
+    } catch {
+      // proceed to login screen even if signOut fails offline
+    }
+    navigate('/admin/login');
+  }, [navigate]);
+
   // Load public catalog dynamically from REST API (/api/products) & settings from Firestore
   const loadPublicData = useCallback(async () => {
     setLoadingPublic(true);
     try {
-      const [apiRes, remoteSettings] = await Promise.all([
-        fetchPublicProductsApi({ limit: 100 }).catch(() => null),
-        fetchStorefrontSettings(),
+      let productsFailed = false;
+      const [apiRes, settingsRes] = await Promise.all([
+        fetchPublicProductsApi({ limit: 100 }).catch(() => {
+          productsFailed = true;
+          return null;
+        }),
+        fetchStorefrontSettingsWithStatus(),
       ]);
       if (apiRes && Array.isArray(apiRes.products)) {
         setPublicProducts(
@@ -203,7 +249,11 @@ export default function App() {
       } else {
         setPublicProducts(INITIAL_PRODUCTS);
       }
-      setSettings(remoteSettings);
+      setSettings(settingsRes.settings);
+      setFallbackNotice({
+        products: productsFailed,
+        settings: settingsRes.source === 'error',
+      });
     } finally {
       setLoadingPublic(false);
     }
@@ -235,20 +285,25 @@ export default function App() {
     setLoadingAdminData(true);
     setAdminError('');
     try {
-      const [prodRes, logRes, dbStatus, ords, cfg] = await Promise.all([
+      const [prodRes, logRes, dbStatus, ords, settingsRes] = await Promise.all([
         fetchAdminProductsApi(),
         fetchInventoryLogsApi(),
         fetchDatabaseStatusApi(),
         fetchOrdersAdmin(),
-        fetchStorefrontSettings(),
+        fetchStorefrontSettingsWithStatus(),
       ]);
       setAdminProducts(prodRes.products);
       setInventoryLogs(logRes.logs);
       setDatabaseStatus(dbStatus);
       setAdminOrders(ords);
-      setSettings(cfg);
+      setSettings(settingsRes.settings);
+      setFallbackNotice((prev) => ({
+        ...prev,
+        settings: settingsRes.source === 'error',
+      }));
     } catch (err) {
-      setAdminError(err instanceof Error ? err.message : 'Could not load admin data.');
+      emitSystemNoticeFromError(err);
+      setAdminError(formatUserError(err, 'Could not load admin data.'));
     } finally {
       setLoadingAdminData(false);
     }
@@ -368,6 +423,77 @@ export default function App() {
 
   const handleClearCart = () => setCartEntries([]);
 
+  const handleApplyCartRecovery = (issues: CheckoutItemIssue[]) => {
+    if (issues.length === 0) return;
+
+    setCartEntries((prev) => {
+      const next: StoredCartEntry[] = [];
+      for (const entry of prev) {
+        const entrySku = entry.sku;
+        const matched = issues.filter(
+          (i) => i.productId === entry.productId && (!i.sku || !entrySku || i.sku === entrySku),
+        );
+        if (matched.length === 0) {
+          next.push(entry);
+          continue;
+        }
+        const remove = matched.some(
+          (i) =>
+            i.reason === 'UNAVAILABLE' ||
+            i.reason === 'OUT_OF_STOCK' ||
+            i.reason === 'INVALID_VARIANT',
+        );
+        if (remove) continue;
+
+        let updatedQty = entry.quantity;
+        let updatedPrice = entry.unitPriceKes;
+        for (const issue of matched) {
+          if (issue.reason === 'INSUFFICIENT_STOCK' && typeof issue.availableStock === 'number') {
+            updatedQty = Math.min(updatedQty, Math.max(0, issue.availableStock));
+          }
+          if (issue.reason === 'PRICE_CHANGED' && typeof issue.currentPriceKes === 'number') {
+            updatedPrice = issue.currentPriceKes;
+          }
+        }
+        if (updatedQty <= 0) continue;
+        next.push({
+          ...entry,
+          quantity: updatedQty,
+          unitPriceKes: updatedPrice,
+        });
+      }
+      return next;
+    });
+
+    // Reflect updated stock/price immediately in local catalog state, then refresh live catalog
+    setPublicProducts((prev) =>
+      prev.map((product) => {
+        const relevant = issues.filter((i) => i.productId === product.id);
+        if (relevant.length === 0) return product;
+        let nextStock = product.stock;
+        let nextPrice = product.priceKes;
+        for (const issue of relevant) {
+          if (typeof issue.availableStock === 'number') {
+            nextStock = Math.max(0, issue.availableStock);
+          } else if (issue.reason === 'OUT_OF_STOCK') {
+            nextStock = 0;
+          }
+          if (
+            issue.reason === 'PRICE_CHANGED' &&
+            typeof issue.currentPriceKes === 'number' &&
+            (!issue.sku || issue.sku === product.sku)
+          ) {
+            nextPrice = issue.currentPriceKes;
+          }
+        }
+        return { ...product, stock: nextStock, priceKes: nextPrice };
+      }),
+    );
+
+    void loadPublicData();
+    showToast('Bag updated with the latest prices and stock.');
+  };
+
   // Resolve saved wishlist products against live catalog
   const wishlistProducts: Product[] = wishlistIds
     .map((id) => publicProducts.find((p) => p.id === id && p.published && !p.archived))
@@ -448,7 +574,8 @@ export default function App() {
       await Promise.all([loadAdminData(), loadPublicData()]);
       navigate('/admin/products');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to save product.';
+      emitSystemNoticeFromError(err);
+      const msg = formatUserError(err, 'Unable to save product.');
       showToast(msg, 'error');
       throw err;
     }
@@ -463,7 +590,8 @@ export default function App() {
       await Promise.all([loadAdminData(), loadPublicData()]);
       showToast('Product updated and storefront refreshed');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Update failed.', 'error');
+      emitSystemNoticeFromError(err);
+      showToast(formatUserError(err, 'Update failed.'), 'error');
     }
   };
 
@@ -473,7 +601,8 @@ export default function App() {
       await Promise.all([loadAdminData(), loadPublicData()]);
       showToast('Product archived and removed from storefront');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Archive failed.', 'error');
+      emitSystemNoticeFromError(err);
+      showToast(formatUserError(err, 'Archive failed.'), 'error');
     }
   };
 
@@ -485,7 +614,8 @@ export default function App() {
         `${res.product.sku}: ${res.logEntry.previousStock} → ${res.logEntry.newStock} units`,
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Stock adjustment failed.';
+      emitSystemNoticeFromError(err);
+      const msg = formatUserError(err, 'Stock adjustment failed.');
       showToast(msg, 'error');
       throw err;
     }
@@ -513,7 +643,8 @@ export default function App() {
         );
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to seed products database.';
+      emitSystemNoticeFromError(err);
+      const msg = formatUserError(err, 'Failed to seed products database.');
       setAdminError(msg);
       showToast(msg, 'error');
     }
@@ -536,9 +667,96 @@ export default function App() {
       paymentMethod: string;
       pesapalDescription: string;
     },
-  ) => {
+  ): Promise<{ deductedUnits: number; stockWarnings: string[] }> => {
+    const existingOrder = adminOrders.find((o) => o.merchantReference === merchantReference);
     await updateOrderPaymentAdmin(merchantReference, payment);
-    await loadAdminData();
+
+    let deductedUnits = 0;
+    const stockWarnings: string[] = [];
+
+    // Automatically deduct inventory once when an order transitions into COMPLETED
+    if (
+      payment.paymentStatus === 'COMPLETED' &&
+      existingOrder &&
+      existingOrder.paymentStatus !== 'COMPLETED'
+    ) {
+      const qtyByProduct = new Map<string, number>();
+      for (const item of existingOrder.items) {
+        if (!item.productId || item.quantity <= 0) continue;
+        qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) || 0) + item.quantity);
+      }
+
+      const idempotencyTag = `[ORDER:${merchantReference}]`;
+      let latestLogs = inventoryLogs;
+      let latestProducts = adminProducts;
+      try {
+        const [logsRes, productsRes] = await Promise.all([
+          fetchInventoryLogsApi(),
+          fetchAdminProductsApi(),
+        ]);
+        latestLogs = logsRes.logs;
+        latestProducts = productsRes.products;
+      } catch {
+        // Fall back to in-memory snapshots if refresh momentarily fails
+      }
+
+      const productMap = new Map(latestProducts.map((p) => [p.id, p]));
+      for (const [productId, orderedQty] of qtyByProduct.entries()) {
+        const alreadyDeducted = latestLogs.some(
+          (log) =>
+            log.productId === productId &&
+            log.adjustmentType === 'SALE' &&
+            log.reason.includes(idempotencyTag),
+        );
+        if (alreadyDeducted) continue;
+
+        const product = productMap.get(productId);
+        if (!product) {
+          stockWarnings.push(`Product ${productId} was not found in catalog; stock not deducted.`);
+          continue;
+        }
+
+        const currentStock = Math.max(0, Math.round(product.stock));
+        const deductQty = Math.min(orderedQty, currentStock);
+        if (deductQty <= 0) {
+          stockWarnings.push(
+            `${product.sku} is already at 0 stock (${orderedQty} ordered) — review allocation.`,
+          );
+          continue;
+        }
+
+        const reason = `Verified Pesapal order ${idempotencyTag} (${payment.paymentMethod || 'Pesapal'})`.slice(
+          0,
+          300,
+        );
+        try {
+          await adjustInventoryApi({
+            productId,
+            adjustmentType: 'SALE',
+            quantityDelta: -deductQty,
+            reason,
+          });
+          deductedUnits += deductQty;
+          if (deductQty < orderedQty) {
+            stockWarnings.push(
+              `${product.sku}: deducted ${deductQty} of ${orderedQty} ordered (insufficient stock).`,
+            );
+          }
+        } catch (err) {
+          stockWarnings.push(
+            `${product.sku}: ${formatUserError(err, 'could not deduct stock automatically.')}`,
+          );
+        }
+      }
+    }
+
+    if (deductedUnits > 0) {
+      await Promise.all([loadAdminData(), loadPublicData()]);
+    } else {
+      await loadAdminData();
+    }
+
+    return { deductedUnits, stockWarnings };
   };
 
   const handleSaveSettings = async (next: StorefrontSettings) => {
@@ -590,26 +808,74 @@ export default function App() {
           onNavigate={navigate}
           onBackToStore={() => navigate('/')}
         >
+          {systemNotice && (
+            <SystemNoticeBanner
+              notice={systemNotice}
+              onSignInAgain={handleSessionExpiredSignIn}
+              onDismiss={() => setSystemNotice(null)}
+              compact
+            />
+          )}
+
+          {fallbackNotice.settings && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-gold-500/10 border border-gold-500/35 text-xs text-gold-100"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <WifiOff className="w-4 h-4 text-gold-400 shrink-0" />
+                <span>
+                  Showing default storefront settings because live settings could not be loaded.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={loadAdminData}
+                disabled={loadingAdminData}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-gold-500/50 text-gold-200 font-medium hover:bg-gold-500/15 disabled:opacity-60 cursor-pointer shrink-0"
+              >
+                <RefreshCw className={`w-3 h-3 ${loadingAdminData ? 'animate-spin' : ''}`} />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
+
           {adminError && (
-            <div className="mb-6 p-3.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
-              {adminError}
+            <div
+              role="alert"
+              className="mb-6 flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200"
+            >
+              <span>{adminError}</span>
+              <button
+                type="button"
+                onClick={loadAdminData}
+                disabled={loadingAdminData}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-rose-400/40 text-rose-100 font-medium hover:bg-rose-500/20 disabled:opacity-60 cursor-pointer shrink-0"
+              >
+                <RefreshCw className={`w-3 h-3 ${loadingAdminData ? 'animate-spin' : ''}`} />
+                <span>Retry</span>
+              </button>
             </div>
           )}
 
           {isNewProductRoute ? (
-            <AdminProductForm
-              allProducts={adminProducts}
-              onSave={handleSaveProduct}
-              onCancel={() => navigate('/admin/products')}
-            />
-          ) : editingId ? (
-            editingProduct ? (
+            <ErrorBoundary variant="section" sectionName="Add Product" resetKey={path}>
               <AdminProductForm
-                existingProduct={editingProduct}
                 allProducts={adminProducts}
                 onSave={handleSaveProduct}
                 onCancel={() => navigate('/admin/products')}
               />
+            </ErrorBoundary>
+          ) : editingId ? (
+            editingProduct ? (
+              <ErrorBoundary variant="section" sectionName="Edit Product" resetKey={path}>
+                <AdminProductForm
+                  existingProduct={editingProduct}
+                  allProducts={adminProducts}
+                  onSave={handleSaveProduct}
+                  onCancel={() => navigate('/admin/products')}
+                />
+              </ErrorBoundary>
             ) : (
               <div className="p-8 bg-obsidian-900 border border-zinc-800 rounded-xl text-sm text-zinc-300">
                 Product not found.{' '}
@@ -623,67 +889,79 @@ export default function App() {
               </div>
             )
           ) : path.startsWith('/admin/products') ? (
-            <AdminProducts
-              products={adminProducts}
-              databaseStatus={databaseStatus}
-              loading={loadingAdminData}
-              onNewProduct={() => navigate('/admin/products/new')}
-              onEditProduct={(id) => navigate(`/admin/products/${id}`)}
-              onViewLive={(slug) => navigate(`/products/${slug}`)}
-              onUpdateProduct={handleQuickProductUpdate}
-              onArchiveProduct={handleArchiveProduct}
-              onSeedCatalog={handleSeedCatalog}
-              onProductsImported={async () => {
-                await Promise.all([loadAdminData(), loadPublicData()]);
-              }}
-              onNotify={showToast}
-            />
+            <ErrorBoundary variant="section" sectionName="Products" resetKey={path}>
+              <AdminProducts
+                products={adminProducts}
+                databaseStatus={databaseStatus}
+                loading={loadingAdminData}
+                onNewProduct={() => navigate('/admin/products/new')}
+                onEditProduct={(id) => navigate(`/admin/products/${id}`)}
+                onViewLive={(slug) => navigate(`/products/${slug}`)}
+                onUpdateProduct={handleQuickProductUpdate}
+                onArchiveProduct={handleArchiveProduct}
+                onSeedCatalog={handleSeedCatalog}
+                onProductsImported={async () => {
+                  await Promise.all([loadAdminData(), loadPublicData()]);
+                }}
+                onNotify={showToast}
+              />
+            </ErrorBoundary>
           ) : path.startsWith('/admin/inventory') ? (
-            <AdminInventory
-              products={adminProducts}
-              logs={inventoryLogs}
-              loading={loadingAdminData}
-              onAdjustStock={handleAdjustInventory}
-              onUpdateThreshold={(productId, lowStockThreshold) =>
-                handleQuickProductUpdate(productId, { lowStockThreshold })
-              }
-            />
+            <ErrorBoundary variant="section" sectionName="Inventory" resetKey={path}>
+              <AdminInventory
+                products={adminProducts}
+                logs={inventoryLogs}
+                loading={loadingAdminData}
+                onAdjustStock={handleAdjustInventory}
+                onUpdateThreshold={(productId, lowStockThreshold) =>
+                  handleQuickProductUpdate(productId, { lowStockThreshold })
+                }
+              />
+            </ErrorBoundary>
           ) : path.startsWith('/admin/orders') ? (
-            <AdminOrders
-              orders={adminOrders}
-              onUpdateFulfillment={handleUpdateFulfillment}
-              onUpdatePayment={handleUpdatePayment}
-              onEmailOrder={(order) => {
-                setEmailDraft(buildOrderEmailDraft(order));
-                navigate('/admin/gmail');
-              }}
-            />
+            <ErrorBoundary variant="section" sectionName="Orders" resetKey={path}>
+              <AdminOrders
+                orders={adminOrders}
+                onUpdateFulfillment={handleUpdateFulfillment}
+                onUpdatePayment={handleUpdatePayment}
+                onEmailOrder={(order) => {
+                  setEmailDraft(buildOrderEmailDraft(order));
+                  navigate('/admin/gmail');
+                }}
+              />
+            </ErrorBoundary>
           ) : path.startsWith('/admin/gmail') ? (
-            <AdminGmail
-              orders={adminOrders}
-              initialDraft={emailDraft}
-              onConsumeDraft={() => setEmailDraft(null)}
-              onNotify={showToast}
-            />
+            <ErrorBoundary variant="section" sectionName="Gmail" resetKey={path}>
+              <AdminGmail
+                orders={adminOrders}
+                initialDraft={emailDraft}
+                onConsumeDraft={() => setEmailDraft(null)}
+                onNotify={showToast}
+              />
+            </ErrorBoundary>
           ) : path.startsWith('/admin/settings') ? (
-            <AdminSettings settings={settings} onSaveSettings={handleSaveSettings} />
+            <ErrorBoundary variant="section" sectionName="Settings" resetKey={path}>
+              <AdminSettings settings={settings} onSaveSettings={handleSaveSettings} />
+            </ErrorBoundary>
           ) : (
-            <AdminOverview
-              products={adminProducts}
-              orders={adminOrders}
-              databaseStatus={databaseStatus}
-              loading={loadingAdminData}
-              onNavigate={navigate}
-              onQuickRestock={(productId, delta) =>
-                handleAdjustInventory({
-                  productId,
-                  adjustmentType: 'RESTOCK',
-                  quantityDelta: delta,
-                  reason: 'One-click restock from Dashboard',
-                })
-              }
-              onSeedCatalog={handleSeedCatalog}
-            />
+            <ErrorBoundary variant="section" sectionName="Overview" resetKey={path}>
+              <AdminOverview
+                products={adminProducts}
+                orders={adminOrders}
+                databaseStatus={databaseStatus}
+                loading={loadingAdminData}
+                onNavigate={navigate}
+                onQuickRestock={(productId, delta) =>
+                  handleAdjustInventory({
+                    productId,
+                    adjustmentType: 'RESTOCK',
+                    quantityDelta: delta,
+                    reason: 'One-click restock from Dashboard',
+                  })
+                }
+                onSeedCatalog={handleSeedCatalog}
+              />
+            </ErrorBoundary>
           )}
         </AdminLayout>
         {toast && (
@@ -726,6 +1004,43 @@ export default function App() {
           onSelectCategory={setSelectedCategory}
         />
 
+        {systemNotice && systemNotice.type === 'QUOTA_EXCEEDED' && (
+          <SystemNoticeBanner
+            notice={systemNotice}
+            onSignInAgain={handleSessionExpiredSignIn}
+            onDismiss={() => setSystemNotice(null)}
+          />
+        )}
+
+        {(fallbackNotice.products || fallbackNotice.settings) && (
+          <div
+            role="status"
+            className="bg-obsidian-900 border-b border-gold-500/35 px-4 sm:px-6 lg:px-8 py-2.5"
+          >
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5 text-xs text-gold-100">
+              <div className="flex items-center gap-2 min-w-0">
+                <WifiOff className="w-4 h-4 text-gold-400 shrink-0" />
+                <span>
+                  {fallbackNotice.products && fallbackNotice.settings
+                    ? 'Showing starter catalog & settings — live store data could not be reached. Prices and stock may be out of date.'
+                    : fallbackNotice.products
+                    ? 'Showing starter catalog — live inventory could not be reached. Prices and stock may be out of date.'
+                    : 'Showing default delivery settings — live settings could not be loaded.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={loadPublicData}
+                disabled={loadingPublic}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-gold-500/50 text-gold-200 font-medium hover:bg-gold-500/15 disabled:opacity-60 cursor-pointer shrink-0"
+              >
+                <RefreshCw className={`w-3 h-3 ${loadingPublic ? 'animate-spin' : ''}`} />
+                <span>Retry</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="flex-1">
           {productMatch ? (
             <ProductDetailPage
@@ -759,6 +1074,7 @@ export default function App() {
                 if (isAdminAuthorized) loadAdminData();
               }}
               onClearCart={handleClearCart}
+              onApplyCartRecovery={handleApplyCartRecovery}
             />
           ) : (
             <StorefrontHome

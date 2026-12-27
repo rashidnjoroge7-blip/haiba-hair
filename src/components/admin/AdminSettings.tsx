@@ -10,8 +10,11 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
+import { formatUserError, getErrorFields } from '../../lib/errors';
 import { auth } from '../../lib/firebase';
 import { formatDateTime, slugify } from '../../lib/format';
+import { fetchWithTimeoutAndRetry } from '../../lib/http';
+import { storefrontSettingsSchema, validateSafe } from '../../lib/validation';
 import type {
   DeliveryZone,
   PesapalConfigStatus,
@@ -30,6 +33,29 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
   const [draft, setDraft] = useState<StorefrontSettings>(settings);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const clearFieldError = (...keys: string[]) => {
+    setFieldErrors((prev) => {
+      if (keys.every((k) => !(k in prev))) return prev;
+      const next = { ...prev };
+      for (const k of keys) delete next[k];
+      return next;
+    });
+  };
+
+  const fieldRing = (key: string) =>
+    fieldErrors[key]
+      ? 'border-rose-500/70 focus:ring-rose-500/35 focus:border-rose-400'
+      : 'border-zinc-700 focus:ring-gold-500/35 focus:border-gold-500';
+
+  const renderFieldError = (key: string) =>
+    fieldErrors[key] ? (
+      <p role="alert" className="mt-1 text-[11px] text-rose-300 leading-snug">
+        {fieldErrors[key]}
+      </p>
+    ) : null;
 
   const [pesapalStatus, setPesapalStatus] = useState<PesapalConfigStatus | null>(null);
   const [ipnUrlInput, setIpnUrlInput] = useState('');
@@ -50,7 +76,15 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
 
   const loadGatewayStatus = async () => {
     try {
-      const resp = await fetch('/api/pesapal/config');
+      const idToken = await auth.currentUser?.getIdToken().catch(() => undefined);
+      const resp = await fetchWithTimeoutAndRetry(
+        '/api/pesapal/config',
+        {
+          cache: 'no-store',
+          headers: idToken ? { Authorization: `Bearer ${idToken}` } : undefined,
+        },
+        { timeoutMs: 8_000, retries: 1 },
+      );
       if (resp.ok) {
         const data = (await resp.json()) as PesapalConfigStatus;
         setPesapalStatus(data);
@@ -179,6 +213,11 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
       ...prev,
       deliveryZones: prev.deliveryZones.map((z, i) => (i === index ? { ...z, ...patch } : z)),
     }));
+    const clearedKeys: string[] = ['deliveryZones'];
+    if ('name' in patch) clearedKeys.push(`deliveryZones.${index}.name`);
+    if ('eta' in patch) clearedKeys.push(`deliveryZones.${index}.eta`);
+    if ('feeKes' in patch) clearedKeys.push(`deliveryZones.${index}.feeKes`);
+    clearFieldError(...clearedKeys);
   };
 
   const addZone = () => {
@@ -190,6 +229,7 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
         { id: `zone-${Date.now()}`, name: 'New Zone', eta: '1–2 days', feeKes: 350, enabled: true },
       ],
     }));
+    clearFieldError('deliveryZones');
   };
 
   const removeZone = (index: number) => {
@@ -198,12 +238,21 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
       ...prev,
       deliveryZones: prev.deliveryZones.filter((_, i) => i !== index),
     }));
+    setFieldErrors((prev) => {
+      const next: Record<string, string> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (!k.startsWith('deliveryZones.')) next[k] = v;
+      }
+      return next;
+    });
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setSavedNotice(false);
+    setSaveError('');
+    setFieldErrors({});
     try {
       const sanitized: StorefrontSettings = {
         ...draft,
@@ -212,16 +261,28 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
           id: slugify(z.name) || z.id,
         })),
       };
+      const check = validateSafe(storefrontSettingsSchema, sanitized);
+      if (!check.ok) {
+        setFieldErrors(check.fieldErrors);
+        setSaveError(check.message);
+        return;
+      }
       await onSaveSettings(sanitized);
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2500);
+    } catch (err) {
+      const serverFields = getErrorFields(err);
+      if (Object.keys(serverFields).length > 0) {
+        setFieldErrors(serverFields);
+      }
+      setSaveError(formatUserError(err, 'Unable to save storefront settings.'));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <form onSubmit={handleSave} className="space-y-8 max-w-4xl">
+    <form onSubmit={handleSave} noValidate className="space-y-8 max-w-4xl">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
@@ -241,6 +302,16 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
           <span>{saving ? 'Saving...' : savedNotice ? 'Saved' : 'Save Settings'}</span>
         </button>
       </div>
+
+      {saveError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200"
+        >
+          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <span>{saveError}</span>
+        </div>
+      )}
 
       {/* Pesapal Gateway Status & IPN Manager */}
       <section className="bg-obsidian-900 border border-zinc-800 rounded-xl p-6 space-y-5">
@@ -271,21 +342,46 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
         </div>
 
         {pesapalStatus && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div className="p-3.5 rounded-lg bg-obsidian-950 border border-zinc-800 flex items-center justify-between">
-              <span className="text-zinc-400">API Consumer Credentials</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="p-3.5 rounded-lg bg-obsidian-950 border border-zinc-800 flex items-center justify-between gap-2">
+              <span className="text-zinc-400">API Credentials</span>
               <StatusBadge
                 label={pesapalStatus.credentialsConfigured ? 'Configured' : 'Missing'}
                 tone={pesapalStatus.credentialsConfigured ? 'success' : 'warning'}
               />
             </div>
-            <div className="p-3.5 rounded-lg bg-obsidian-950 border border-zinc-800 flex items-center justify-between">
+            <div className="p-3.5 rounded-lg bg-obsidian-950 border border-zinc-800 flex items-center justify-between gap-2">
               <span className="text-zinc-400">PESAPAL_IPN_ID</span>
               <StatusBadge
                 label={pesapalStatus.ipnConfigured ? 'Configured' : 'Not Set'}
                 tone={pesapalStatus.ipnConfigured ? 'success' : 'warning'}
               />
             </div>
+            <div className="p-3.5 rounded-lg bg-obsidian-950 border border-zinc-800 flex items-center justify-between gap-2">
+              <span className="text-zinc-400">APP_URL (HTTPS)</span>
+              <StatusBadge
+                label={pesapalStatus.appUrlConfigured ? 'Configured' : 'Needs Setup'}
+                tone={pesapalStatus.appUrlConfigured ? 'success' : 'warning'}
+              />
+            </div>
+            <div className="p-3.5 rounded-lg bg-obsidian-950 border border-zinc-800 flex items-center justify-between gap-2">
+              <span className="text-zinc-400">Go-Live Status</span>
+              <StatusBadge
+                label={pesapalStatus.productionReady ? 'Live Ready' : pesapalStatus.mode === 'LIVE' ? 'Partial' : 'Sandbox'}
+                tone={pesapalStatus.productionReady ? 'success' : 'warning'}
+              />
+            </div>
+          </div>
+        )}
+
+        {pesapalStatus?.envWarnings && pesapalStatus.envWarnings.length > 0 && (
+          <div className="p-3.5 rounded-lg bg-obsidian-950 border border-zinc-800 text-xs text-zinc-300 space-y-1.5">
+            <p className="font-semibold text-zinc-100">Go-Live Environment Checklist</p>
+            <ul className="list-disc list-inside space-y-1 text-zinc-400">
+              {pesapalStatus.envWarnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
           </div>
         )}
 
@@ -566,10 +662,15 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
           <input
             type="text"
             maxLength={160}
+            aria-invalid={Boolean(fieldErrors.announcementText)}
             value={draft.announcementText}
-            onChange={(e) => setDraft((p) => ({ ...p, announcementText: e.target.value }))}
-            className="w-full px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white"
+            onChange={(e) => {
+              setDraft((p) => ({ ...p, announcementText: e.target.value }));
+              clearFieldError('announcementText');
+            }}
+            className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('announcementText')}`}
           />
+          {renderFieldError('announcementText')}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -577,19 +678,29 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
             <label className="block text-xs font-medium text-zinc-300 mb-1.5">WhatsApp Number</label>
             <input
               type="text"
+              aria-invalid={Boolean(fieldErrors.whatsappPhone)}
               value={draft.whatsappPhone}
-              onChange={(e) => setDraft((p) => ({ ...p, whatsappPhone: e.target.value }))}
-              className="w-full px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono text-white"
+              onChange={(e) => {
+                setDraft((p) => ({ ...p, whatsappPhone: e.target.value }));
+                clearFieldError('whatsappPhone');
+              }}
+              className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 ${fieldRing('whatsappPhone')}`}
             />
+            {renderFieldError('whatsappPhone')}
           </div>
           <div>
             <label className="block text-xs font-medium text-zinc-300 mb-1.5">Support Phone</label>
             <input
               type="text"
+              aria-invalid={Boolean(fieldErrors.supportPhone)}
               value={draft.supportPhone}
-              onChange={(e) => setDraft((p) => ({ ...p, supportPhone: e.target.value }))}
-              className="w-full px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono text-white"
+              onChange={(e) => {
+                setDraft((p) => ({ ...p, supportPhone: e.target.value }));
+                clearFieldError('supportPhone');
+              }}
+              className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 ${fieldRing('supportPhone')}`}
             />
+            {renderFieldError('supportPhone')}
           </div>
         </div>
 
@@ -597,10 +708,15 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
           <label className="block text-xs font-medium text-zinc-300 mb-1.5">Store Location</label>
           <input
             type="text"
+            aria-invalid={Boolean(fieldErrors.storeLocation)}
             value={draft.storeLocation}
-            onChange={(e) => setDraft((p) => ({ ...p, storeLocation: e.target.value }))}
-            className="w-full px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white"
+            onChange={(e) => {
+              setDraft((p) => ({ ...p, storeLocation: e.target.value }));
+              clearFieldError('storeLocation');
+            }}
+            className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('storeLocation')}`}
           />
+          {renderFieldError('storeLocation')}
         </div>
 
         <div className="flex flex-wrap gap-6 pt-2">
@@ -642,54 +758,80 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
           </button>
         </div>
 
+        {fieldErrors.deliveryZones && (
+          <p role="alert" className="text-[11px] text-rose-300">
+            {fieldErrors.deliveryZones}
+          </p>
+        )}
+
         <div className="space-y-2.5">
-          {draft.deliveryZones.map((zone, idx) => (
-            <div
-              key={`${zone.id}-${idx}`}
-              className="grid grid-cols-12 gap-2.5 items-center p-3 rounded-lg bg-obsidian-950 border border-zinc-800"
-            >
-              <input
-                type="text"
-                value={zone.name}
-                onChange={(e) => updateZone(idx, { name: e.target.value })}
-                aria-label="Zone name"
-                className="col-span-12 sm:col-span-4 px-2.5 py-1.5 rounded border border-zinc-700 bg-obsidian-900 text-xs text-white"
-              />
-              <input
-                type="text"
-                value={zone.eta}
-                onChange={(e) => updateZone(idx, { eta: e.target.value })}
-                aria-label="Estimated delivery time"
-                className="col-span-6 sm:col-span-4 px-2.5 py-1.5 rounded border border-zinc-700 bg-obsidian-900 text-xs text-white"
-              />
-              <input
-                type="number"
-                min={0}
-                value={zone.feeKes}
-                onChange={(e) => updateZone(idx, { feeKes: Math.max(0, Number(e.target.value) || 0) })}
-                aria-label="Fee in KES"
-                className="col-span-4 sm:col-span-2 px-2.5 py-1.5 rounded border border-zinc-700 bg-obsidian-900 text-xs font-mono tabular-nums text-gold-300"
-              />
-              <div className="col-span-2 flex items-center justify-end gap-2">
-                <input
-                  type="checkbox"
-                  checked={zone.enabled}
-                  onChange={(e) => updateZone(idx, { enabled: e.target.checked })}
-                  aria-label="Enable zone"
-                  className="accent-gold-500"
-                />
-                <button
-                  type="button"
-                  onClick={() => removeZone(idx)}
-                  disabled={draft.deliveryZones.length <= 1}
-                  className="text-zinc-500 hover:text-rose-400 disabled:opacity-30 cursor-pointer"
-                  aria-label="Remove zone"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+          {draft.deliveryZones.map((zone, idx) => {
+            const nameErr = fieldErrors[`deliveryZones.${idx}.name`];
+            const etaErr = fieldErrors[`deliveryZones.${idx}.eta`];
+            const feeErr = fieldErrors[`deliveryZones.${idx}.feeKes`];
+            const rowErr = nameErr || etaErr || feeErr;
+            return (
+              <div
+                key={`${zone.id}-${idx}`}
+                className={`p-3 rounded-lg bg-obsidian-950 border space-y-1.5 ${
+                  rowErr ? 'border-rose-500/60' : 'border-zinc-800'
+                }`}
+              >
+                <div className="grid grid-cols-12 gap-2.5 items-center">
+                  <input
+                    type="text"
+                    aria-invalid={Boolean(nameErr)}
+                    value={zone.name}
+                    onChange={(e) => updateZone(idx, { name: e.target.value })}
+                    aria-label="Zone name"
+                    className={`col-span-12 sm:col-span-4 px-2.5 py-1.5 rounded border bg-obsidian-900 text-xs text-white focus:outline-none focus:ring-2 ${fieldRing(`deliveryZones.${idx}.name`)}`}
+                  />
+                  <input
+                    type="text"
+                    aria-invalid={Boolean(etaErr)}
+                    value={zone.eta}
+                    onChange={(e) => updateZone(idx, { eta: e.target.value })}
+                    aria-label="Estimated delivery time"
+                    className={`col-span-6 sm:col-span-4 px-2.5 py-1.5 rounded border bg-obsidian-900 text-xs text-white focus:outline-none focus:ring-2 ${fieldRing(`deliveryZones.${idx}.eta`)}`}
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    aria-invalid={Boolean(feeErr)}
+                    value={zone.feeKes}
+                    onChange={(e) =>
+                      updateZone(idx, { feeKes: Math.max(0, Number(e.target.value) || 0) })
+                    }
+                    aria-label="Fee in KES"
+                    className={`col-span-4 sm:col-span-2 px-2.5 py-1.5 rounded border bg-obsidian-900 text-xs font-mono tabular-nums text-gold-300 focus:outline-none focus:ring-2 ${fieldRing(`deliveryZones.${idx}.feeKes`)}`}
+                  />
+                  <div className="col-span-2 flex items-center justify-end gap-2">
+                    <input
+                      type="checkbox"
+                      checked={zone.enabled}
+                      onChange={(e) => updateZone(idx, { enabled: e.target.checked })}
+                      aria-label="Enable zone"
+                      className="accent-gold-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeZone(idx)}
+                      disabled={draft.deliveryZones.length <= 1}
+                      className="text-zinc-500 hover:text-rose-400 disabled:opacity-30 cursor-pointer"
+                      aria-label="Remove zone"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                {rowErr && (
+                  <p role="alert" className="text-[11px] text-rose-300 leading-snug">
+                    {rowErr}
+                  </p>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
     </form>

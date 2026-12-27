@@ -277,10 +277,45 @@ function isPrivateOrMetadataIpv4(hostname: string): boolean {
   return false;
 }
 
+function isPrivateOrMetadataHost(rawHostname: string): boolean {
+  const host = rawHostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host || host === '0.0.0.0' || host === '::' || host === 'metadata.google.internal' || host === 'metadata') {
+    return true;
+  }
+  if (isPrivateOrMetadataIpv4(host)) return true;
+
+  // Block IPv4-mapped IPv6 addresses (e.g. ::ffff:169.254.169.254, ::ffff:127.0.0.1, ::ffff:a9fe:a9fe)
+  if (host.startsWith('::ffff:')) {
+    const mapped = host.slice('::ffff:'.length);
+    if (mapped === '127.0.0.1' || mapped.startsWith('127.') || isPrivateOrMetadataIpv4(mapped)) {
+      return true;
+    }
+    const hexMatch = mapped.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hexMatch) {
+      const high = parseInt(hexMatch[1], 16);
+      const low = parseInt(hexMatch[2], 16);
+      const a = (high >> 8) & 0xff;
+      const b = high & 0xff;
+      const c = (low >> 8) & 0xff;
+      const d = low & 0xff;
+      if (a === 127 || isPrivateOrMetadataIpv4(`${a}.${b}.${c}.${d}`)) {
+        return true;
+      }
+    }
+  }
+
+  // Block IPv6 unique local (fc00::/7) and link-local (fe80::/10)
+  if (/^(?:fc|fd)[0-9a-f]{2}:/.test(host) || /^fe[89ab][0-9a-f]:/.test(host)) {
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Validates the target IPN callback URL.
- * Rejects invalid schemes and private/metadata IPs.
- * Allows HTTPS public URLs cleanly, and warns when localhost/127.0.0.1 is used.
+ * Rejects embedded credentials, invalid schemes, private/metadata IPv4 & IPv6 addresses,
+ * and localhost in production.
  */
 export function validateIpnUrl(rawUrl: string): { normalizedUrl: string; warning?: string } {
   let parsed: URL;
@@ -298,12 +333,24 @@ export function validateIpnUrl(rawUrl: string): { normalizedUrl: string; warning
     throw new PesapalApiError('IPN URL must use the https:// protocol.', 400, 'INVALID_IPN_URL');
   }
 
-  const host = parsed.hostname.toLowerCase();
+  if (parsed.username || parsed.password) {
+    throw new PesapalApiError('IPN URL must not contain embedded credentials.', 400, 'INVALID_IPN_URL');
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   const isLocalhost = host === 'localhost' || host === '127.0.0.1' || host === '::1';
 
-  if (!isLocalhost && isPrivateOrMetadataIpv4(host)) {
+  if (isLocalhost && process.env.NODE_ENV === 'production') {
     throw new PesapalApiError(
-      'IPN URL cannot point to a private or link-local IP address.',
+      'Localhost IPN URLs are not allowed in production. Use your public HTTPS domain.',
+      400,
+      'INVALID_IPN_URL',
+    );
+  }
+
+  if (!isLocalhost && isPrivateOrMetadataHost(host)) {
+    throw new PesapalApiError(
+      'IPN URL cannot point to a private, metadata, or link-local address.',
       400,
       'INVALID_IPN_URL',
     );

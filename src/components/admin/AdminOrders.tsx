@@ -9,6 +9,7 @@ import type {
   PesapalIpnEvent,
   PesapalStatusResult,
 } from '../../lib/types';
+import { formatUserError } from '../../lib/errors';
 import { StatusBadge, getFulfillmentTone, getPaymentTone } from '../StatusText';
 
 interface AdminOrdersProps {
@@ -26,7 +27,7 @@ interface AdminOrdersProps {
       paymentMethod: string;
       pesapalDescription: string;
     },
-  ) => Promise<void>;
+  ) => Promise<{ deductedUnits?: number; stockWarnings?: string[] } | void>;
   onEmailOrder?: (order: Order) => void;
 }
 
@@ -42,9 +43,15 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEm
   const [trackingIdDraft, setTrackingIdDraft] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [verifyFeedback, setVerifyFeedback] = useState('');
+  const [reconcilingAll, setReconcilingAll] = useState(false);
+  const [reconcileSummary, setReconcileSummary] = useState('');
   const [savingFulfillment, setSavingFulfillment] = useState(false);
 
   const activeOrder = orders.find((o) => o.merchantReference === activeOrderRef) || null;
+  const pendingOrders = useMemo(
+    () => orders.filter((o) => o.paymentStatus === 'PENDING'),
+    [orders],
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -73,8 +80,12 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEm
   const handleFulfillmentChange = async (status: FulfillmentStatus) => {
     if (!activeOrder) return;
     setSavingFulfillment(true);
+    setVerifyFeedback('');
     try {
       await onUpdateFulfillment(activeOrder.merchantReference, status, notesDraft);
+      setVerifyFeedback(`Updated fulfillment status to ${status}.`);
+    } catch (err) {
+      setVerifyFeedback(formatUserError(err, 'Could not update fulfillment status.'));
     } finally {
       setSavingFulfillment(false);
     }
@@ -143,18 +154,26 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEm
         }
       }
 
-      await onUpdatePayment(activeOrder.merchantReference, {
+      const syncResult = await onUpdatePayment(activeOrder.merchantReference, {
         orderTrackingId: data.orderTrackingId,
         paymentStatus: data.paymentStatus,
         paymentMethod: data.paymentMethod,
         pesapalDescription: data.description,
       });
       setTrackingIdDraft(data.orderTrackingId);
+      const stockSuffix =
+        syncResult?.deductedUnits && syncResult.deductedUnits > 0
+          ? ` Deducted ${syncResult.deductedUnits} unit${syncResult.deductedUnits === 1 ? '' : 's'} from inventory.`
+          : '';
+      const warningSuffix =
+        syncResult?.stockWarnings && syncResult.stockWarnings.length > 0
+          ? ` Review: ${syncResult.stockWarnings.join(' ')}`
+          : '';
       setVerifyFeedback(
-        `Verified with Pesapal: ${data.paymentStatus} (${data.paymentMethod}, ${data.currency} ${data.amount}).`,
+        `Verified with Pesapal: ${data.paymentStatus} (${data.paymentMethod}, ${data.currency} ${data.amount}).${stockSuffix}${warningSuffix}`,
       );
-    } catch {
-      setVerifyFeedback('Network error while checking Pesapal.');
+    } catch (err) {
+      setVerifyFeedback(formatUserError(err, 'Unable to verify or update payment status.'));
     } finally {
       setVerifying(false);
     }
@@ -198,16 +217,153 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEm
     }
   };
 
+  const handleReconcilePending = async () => {
+    if (pendingOrders.length === 0) return;
+    setReconcilingAll(true);
+    setReconcileSummary('');
+    try {
+      let ipnEvents: PesapalIpnEvent[] = [];
+      try {
+        const idToken = await auth.currentUser?.getIdToken();
+        const ipnResp = await fetch('/api/pesapal/ipn-events', {
+          headers: { ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}) },
+        });
+        if (ipnResp.ok) {
+          const ipnData = (await ipnResp.json()) as { events?: PesapalIpnEvent[] };
+          ipnEvents = ipnData.events || [];
+        }
+      } catch {
+        // Proceed with orderTrackingIds stored directly on orders
+      }
+
+      let confirmed = 0;
+      let failed = 0;
+      let stillPending = 0;
+      let skippedNoId = 0;
+      let deductedTotal = 0;
+      let reviewFlags = 0;
+
+      for (const order of pendingOrders) {
+        const matchedIpn = ipnEvents.find(
+          (ev) => ev.merchantReference === order.merchantReference && ev.orderTrackingId,
+        );
+        const trackingId = (order.orderTrackingId || matchedIpn?.orderTrackingId || '').trim();
+        if (!trackingId || !/^[a-zA-Z0-9\-_]{4,128}$/.test(trackingId)) {
+          skippedNoId += 1;
+          continue;
+        }
+
+        try {
+          const resp = await fetch(
+            `/api/pesapal/status?orderTrackingId=${encodeURIComponent(trackingId)}`,
+          );
+          if (!resp.ok) {
+            stillPending += 1;
+            continue;
+          }
+          const data = (await resp.json()) as PesapalStatusResult;
+          if (data.merchantReference && data.merchantReference !== order.merchantReference) {
+            reviewFlags += 1;
+            continue;
+          }
+          if (data.paymentStatus === 'COMPLETED') {
+            const currencyOk = (data.currency || '').toUpperCase() === 'KES';
+            const amountOk =
+              typeof data.amount === 'number' && data.amount >= order.totalKes - 0.01;
+            if (!currencyOk || !amountOk) {
+              reviewFlags += 1;
+              continue;
+            }
+            const syncResult = await onUpdatePayment(order.merchantReference, {
+              orderTrackingId: data.orderTrackingId,
+              paymentStatus: data.paymentStatus,
+              paymentMethod: data.paymentMethod,
+              pesapalDescription: data.description,
+            });
+            confirmed += 1;
+            deductedTotal += syncResult?.deductedUnits || 0;
+            if (syncResult?.stockWarnings?.length) {
+              reviewFlags += syncResult.stockWarnings.length;
+            }
+          } else if (data.paymentStatus === 'FAILED' || data.paymentStatus === 'REVERSED') {
+            await onUpdatePayment(order.merchantReference, {
+              orderTrackingId: data.orderTrackingId,
+              paymentStatus: data.paymentStatus,
+              paymentMethod: data.paymentMethod,
+              pesapalDescription: data.description,
+            });
+            failed += 1;
+          } else {
+            stillPending += 1;
+          }
+        } catch {
+          stillPending += 1;
+        }
+      }
+
+      const parts = [`Checked ${pendingOrders.length} pending order${pendingOrders.length === 1 ? '' : 's'}`];
+      if (confirmed > 0) {
+        parts.push(
+          `${confirmed} confirmed${deductedTotal > 0 ? ` (${deductedTotal} units deducted)` : ''}`,
+        );
+      }
+      if (failed > 0) parts.push(`${failed} failed/reversed`);
+      if (stillPending > 0) parts.push(`${stillPending} still pending`);
+      if (skippedNoId > 0) parts.push(`${skippedNoId} missing tracking ID`);
+      if (reviewFlags > 0) parts.push(`${reviewFlags} flagged for manual review`);
+      setReconcileSummary(parts.join(' · ') + '.');
+    } catch (err) {
+      setReconcileSummary(formatUserError(err, 'Could not reconcile pending payments right now.'));
+    } finally {
+      setReconcilingAll(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
-          Orders &amp; Fulfillment
-        </h1>
-        <p className="text-sm text-zinc-400 mt-1">
-          Inspect discreet Kenya dispatches, message buyers on WhatsApp, and re-verify pending Pesapal payments.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
+            Orders &amp; Fulfillment
+          </h1>
+          <p className="text-sm text-zinc-400 mt-1">
+            Inspect discreet Kenya dispatches, message buyers on WhatsApp, and reconcile pending Pesapal payments with automatic stock deduction.
+          </p>
+        </div>
+
+        {pendingOrders.length > 0 && (
+          <button
+            type="button"
+            disabled={reconcilingAll}
+            onClick={handleReconcilePending}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-gold-500/45 bg-gold-500/10 text-xs font-semibold text-gold-200 hover:bg-gold-500/20 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${reconcilingAll ? 'animate-spin' : ''}`} />
+            <span>
+              {reconcilingAll
+                ? 'Reconciling...'
+                : `Reconcile Pending (${pendingOrders.length})`}
+            </span>
+          </button>
+        )}
       </div>
+
+      {reconcileSummary && (
+        <div
+          role="status"
+          className="px-4 py-3 rounded-lg bg-gold-500/10 border border-gold-500/35 text-xs text-gold-100 flex items-center justify-between gap-3"
+        >
+          <span>{reconcileSummary}</span>
+          <button
+            type="button"
+            onClick={() => setReconcileSummary('')}
+            aria-label="Dismiss summary"
+            className="text-gold-300/80 hover:text-gold-100 cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
         <div className="relative flex-1 max-w-sm">
@@ -476,7 +632,11 @@ export function AdminOrders({ orders, onUpdateFulfillment, onUpdatePayment, onEm
                     rows={2}
                     value={notesDraft}
                     onChange={(e) => setNotesDraft(e.target.value)}
-                    onBlur={() => handleFulfillmentChange(activeOrder.fulfillmentStatus)}
+                    onBlur={() => {
+                      if (notesDraft !== (activeOrder.notes || '')) {
+                        void handleFulfillmentChange(activeOrder.fulfillmentStatus);
+                      }
+                    }}
                     placeholder="Rider name, courier waybill number, or delivery notes..."
                     className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs text-white placeholder:text-zinc-500"
                   />

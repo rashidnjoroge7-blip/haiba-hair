@@ -1,9 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, AlertCircle, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, AlertCircle, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
+import { formatUserError } from '../lib/errors';
 import { auth } from '../lib/firebase';
 import { formatKes, isValidKenyanPhone, normalizeKenyanPhone } from '../lib/format';
+import { extractRequestId, fetchWithTimeoutAndRetry } from '../lib/http';
 import { createOrder } from '../lib/storeService';
-import type { CartItem, Order, PesapalConfigStatus, StorefrontSettings } from '../lib/types';
+import type {
+  CartItem,
+  CheckoutItemIssue,
+  Order,
+  PesapalConfigStatus,
+  StorefrontSettings,
+} from '../lib/types';
 import { PaymentBadges } from './PaymentBadges';
 
 function isTrustedPesapalUrl(rawUrl: string): boolean {
@@ -25,6 +33,7 @@ interface CheckoutPageProps {
   onBackToCart: () => void;
   onOrderCreated: (order: Order) => void;
   onClearCart: () => void;
+  onApplyCartRecovery?: (issues: CheckoutItemIssue[]) => void;
 }
 
 export function CheckoutPage({
@@ -33,6 +42,7 @@ export function CheckoutPage({
   onBackToCart,
   onOrderCreated,
   onClearCart,
+  onApplyCartRecovery,
 }: CheckoutPageProps) {
   const enabledZones = useMemo(
     () => settings.deliveryZones.filter((z) => z.enabled),
@@ -47,12 +57,39 @@ export function CheckoutPage({
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [cartIssues, setCartIssues] = useState<CheckoutItemIssue[]>([]);
   const [savedPendingOrder, setSavedPendingOrder] = useState<{ reference: string; message: string } | null>(null);
   const [gatewayStatus, setGatewayStatus] = useState<PesapalConfigStatus | null>(null);
 
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const fieldRing = (key: string) =>
+    fieldErrors[key]
+      ? 'border-rose-500/70 focus:ring-rose-500/35 focus:border-rose-400'
+      : 'border-zinc-700 focus:ring-gold-500/35 focus:border-gold-500';
+
+  const renderFieldError = (key: string) =>
+    fieldErrors[key] ? (
+      <p role="alert" className="mt-1 text-xs text-rose-300 leading-snug">
+        {fieldErrors[key]}
+      </p>
+    ) : null;
+
   useEffect(() => {
     let active = true;
-    fetch('/api/pesapal/config')
+    fetchWithTimeoutAndRetry(
+      '/api/pesapal/config',
+      { cache: 'no-store' },
+      { timeoutMs: 8_000, retries: 1 },
+    )
       .then((r) => (r.ok ? r.json() : null))
       .then((data: PesapalConfigStatus | null) => {
         if (active && data) setGatewayStatus(data);
@@ -97,30 +134,34 @@ export function CheckoutPage({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setFieldErrors({});
+    setCartIssues([]);
 
     const trimmedName = fullName.trim();
     const trimmedEmail = email.trim();
     const normalizedPhone = normalizeKenyanPhone(phone);
     const trimmedAddress = address.trim();
 
+    const nextErrors: Record<string, string> = {};
     if (trimmedName.length < 2) {
-      setErrorMsg('Please enter your full name.');
-      return;
+      nextErrors.customerName = 'Please enter your full name.';
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setErrorMsg('Please enter a valid email address for your receipt.');
-      return;
+      nextErrors.customerEmail = 'Please enter a valid email address for your receipt.';
     }
     if (!isValidKenyanPhone(normalizedPhone)) {
-      setErrorMsg('Enter a valid Kenyan phone number (for example 0712345678, 0112345678, or +254712345678).');
-      return;
-    }
-    if (trimmedAddress.length < 5) {
-      setErrorMsg('Please enter your delivery building, estate, or landmark.');
-      return;
+      nextErrors.customerPhone =
+        'Enter a valid Kenyan phone number (for example 0712345678, 0112345678, or +254712345678).';
     }
     if (!selectedZone) {
-      setErrorMsg('Please select a delivery zone.');
+      nextErrors.deliveryZoneId = 'Please select a delivery zone.';
+    }
+    if (trimmedAddress.length < 5) {
+      nextErrors.deliveryAddress = 'Please enter your delivery building, estate, or landmark.';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setErrorMsg(Object.values(nextErrors)[0]);
       return;
     }
 
@@ -163,29 +204,38 @@ export function CheckoutPage({
     };
 
     try {
-      const resp = await fetch('/api/pesapal/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          merchantReference,
-          deliveryZoneId: selectedZone.id,
-          items: order.items.map((item) => ({
-            productId: item.productId,
-            sku: item.sku,
-            quantity: item.quantity,
-          })),
-          description: `HaibaHair Order ${merchantReference}`,
-          customer: {
-            fullName: trimmedName,
-            email: trimmedEmail,
-            phone: normalizedPhone,
-            address: trimmedAddress,
-            city: selectedZone.id === 'outside-mombasa' ? 'Kenya' : 'Mombasa',
-          },
-        }),
-      });
+      const resp = await fetchWithTimeoutAndRetry(
+        '/api/pesapal/checkout',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            merchantReference,
+            deliveryZoneId: selectedZone.id,
+            items: order.items.map((item) => ({
+              productId: item.productId,
+              sku: item.sku,
+              quantity: item.quantity,
+              expectedUnitPriceKes: item.unitPriceKes,
+            })),
+            description: `HaibaHair Order ${merchantReference}`,
+            customer: {
+              fullName: trimmedName,
+              email: trimmedEmail,
+              phone: normalizedPhone,
+              address: trimmedAddress,
+              city: selectedZone.id === 'outside-mombasa' ? 'Kenya' : 'Mombasa',
+            },
+          }),
+        },
+        {
+          timeoutMs: 20_000,
+          retries: 0,
+          fallbackMessage: 'Checkout timed out while reaching our server. Please check your connection before retrying.',
+        },
+      );
 
-      const data = (await resp.json()) as {
+      const data = (await resp.json().catch(() => ({}))) as {
         redirectUrl?: string;
         orderTrackingId?: string;
         amountKes?: number;
@@ -193,10 +243,45 @@ export function CheckoutPage({
         deliveryFeeKes?: number;
         error?: string;
         message?: string;
+        requestId?: string;
+        productId?: string;
+        issues?: CheckoutItemIssue[];
+        fieldErrors?: Record<string, string>;
       };
+      const requestId = extractRequestId(resp, data);
 
       if (!resp.ok || !data.redirectUrl) {
         if (resp.status >= 400 && resp.status < 500) {
+          if (Array.isArray(data.issues) && data.issues.length > 0) {
+            setCartIssues(data.issues);
+          } else if (data.productId) {
+            const fallbackReason =
+              data.error === 'INSUFFICIENT_STOCK'
+                ? 'INSUFFICIENT_STOCK'
+                : data.error === 'PRICE_CHANGED'
+                ? 'PRICE_CHANGED'
+                : 'UNAVAILABLE';
+            setCartIssues([{ productId: data.productId, reason: fallbackReason }]);
+          }
+          if (data.fieldErrors && typeof data.fieldErrors === 'object') {
+            const mapped: Record<string, string> = {};
+            const keyMap: Record<string, string> = {
+              'customer.fullName': 'customerName',
+              'customer.email': 'customerEmail',
+              'customer.phone': 'customerPhone',
+              'customer.address': 'deliveryAddress',
+              deliveryZoneId: 'deliveryZoneId',
+            };
+            for (const [k, v] of Object.entries(data.fieldErrors)) {
+              const target = keyMap[k] || k;
+              if (typeof v === 'string' && v.trim()) {
+                mapped[target] = v;
+              }
+            }
+            if (Object.keys(mapped).length > 0) {
+              setFieldErrors(mapped);
+            }
+          }
           setErrorMsg(
             data.message || 'Please review your order details and try again.',
           );
@@ -220,11 +305,13 @@ export function CheckoutPage({
           // Non-blocking
         }
         onClearCart();
+        const refSuffix = requestId && resp.status >= 500 ? ` (Ref: ${requestId})` : '';
         setSavedPendingOrder({
           reference: merchantReference,
           message:
-            data.message ||
-            'Your HaibaHair order is saved as Pending, waiting for Pesapal API credentials to be configured.',
+            (data.message ||
+              'Your HaibaHair order is saved as Pending, waiting for Pesapal API credentials to be configured.') +
+            refSuffix,
         });
         setSubmitting(false);
         return;
@@ -284,9 +371,7 @@ export function CheckoutPage({
       window.location.href = data.redirectUrl;
     } catch (err) {
       setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Could not submit your order right now. Please try again.',
+        formatUserError(err, 'Could not submit your order right now. Please try again.'),
       );
       setSubmitting(false);
     }
@@ -336,12 +421,40 @@ export function CheckoutPage({
 
       <h1 className="font-display text-3xl font-medium text-white mb-8">Checkout</h1>
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+      <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
         <div className="lg:col-span-7 space-y-6">
           {errorMsg && (
-            <div className="flex items-start gap-2.5 p-4 rounded-lg bg-rose-500/15 border border-rose-500/35 text-sm text-rose-200">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
+            <div
+              role="alert"
+              className="p-4 rounded-lg bg-rose-500/15 border border-rose-500/35 text-sm text-rose-200 space-y-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+                <span>{errorMsg}</span>
+              </div>
+              {cartIssues.length > 0 && onApplyCartRecovery && (
+                <div className="flex flex-wrap items-center gap-2.5 pl-6">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onApplyCartRecovery(cartIssues);
+                      setCartIssues([]);
+                      setErrorMsg('');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Update bag &amp; continue</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onBackToCart}
+                    className="px-3 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 cursor-pointer"
+                  >
+                    Review Bag
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -357,11 +470,16 @@ export function CheckoutPage({
                 id="fullName"
                 type="text"
                 required
+                aria-invalid={Boolean(fieldErrors.customerName)}
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => {
+                  setFullName(e.target.value);
+                  clearFieldError('customerName');
+                }}
                 placeholder="Amina Hassan"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
+                className={`w-full px-3.5 py-2.5 rounded-lg border bg-obsidian-900 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 ${fieldRing('customerName')}`}
               />
+              {renderFieldError('customerName')}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -373,11 +491,16 @@ export function CheckoutPage({
                   id="email"
                   type="email"
                   required
+                  aria-invalid={Boolean(fieldErrors.customerEmail)}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearFieldError('customerEmail');
+                  }}
                   placeholder="amina@haibahair.co.ke"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
+                  className={`w-full px-3.5 py-2.5 rounded-lg border bg-obsidian-900 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 ${fieldRing('customerEmail')}`}
                 />
+                {renderFieldError('customerEmail')}
               </div>
               <div>
                 <label htmlFor="phone" className="block text-xs font-medium text-zinc-300 mb-1.5">
@@ -387,11 +510,16 @@ export function CheckoutPage({
                   id="phone"
                   type="tel"
                   required
+                  aria-invalid={Boolean(fieldErrors.customerPhone)}
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    clearFieldError('customerPhone');
+                  }}
                   placeholder="0712 345 678 or +254712345678"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-sm font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
+                  className={`w-full px-3.5 py-2.5 rounded-lg border bg-obsidian-900 text-sm font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 ${fieldRing('customerPhone')}`}
                 />
+                {renderFieldError('customerPhone')}
               </div>
             </div>
           </div>
@@ -406,9 +534,13 @@ export function CheckoutPage({
               </label>
               <select
                 id="zone"
+                aria-invalid={Boolean(fieldErrors.deliveryZoneId)}
                 value={zoneId}
-                onChange={(e) => setZoneId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
+                onChange={(e) => {
+                  setZoneId(e.target.value);
+                  clearFieldError('deliveryZoneId');
+                }}
+                className={`w-full px-3.5 py-2.5 rounded-lg border bg-obsidian-900 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('deliveryZoneId')}`}
               >
                 {enabledZones.map((zone) => (
                   <option key={zone.id} value={zone.id}>
@@ -416,6 +548,7 @@ export function CheckoutPage({
                   </option>
                 ))}
               </select>
+              {renderFieldError('deliveryZoneId')}
             </div>
 
             <div>
@@ -426,11 +559,16 @@ export function CheckoutPage({
                 id="address"
                 required
                 rows={3}
+                aria-invalid={Boolean(fieldErrors.deliveryAddress)}
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                onChange={(e) => {
+                  setAddress(e.target.value);
+                  clearFieldError('deliveryAddress');
+                }}
                 placeholder="Building / Office, Estate, Road, or Courier pickup branch"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
+                className={`w-full px-3.5 py-2.5 rounded-lg border bg-obsidian-900 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 ${fieldRing('deliveryAddress')}`}
               />
+              {renderFieldError('deliveryAddress')}
             </div>
 
             <div>
@@ -454,15 +592,50 @@ export function CheckoutPage({
           <h2 className="text-base font-semibold text-white">Order Summary</h2>
 
           <ul className="divide-y divide-zinc-800 text-sm max-h-64 overflow-y-auto pr-1">
-            {items.map(({ cartKey, product, quantity, variantLabel, unitPriceKes }) => {
+            {items.map(({ cartKey, product, quantity, variantLabel, unitPriceKes, sku }) => {
               const unitPrice = unitPriceKes ?? product.priceKes;
+              const matchedIssue = cartIssues.find(
+                (issue) =>
+                  issue.productId === product.id &&
+                  (!issue.sku || !sku || issue.sku === sku),
+              );
+              const issueLabel = matchedIssue
+                ? matchedIssue.reason === 'PRICE_CHANGED'
+                  ? `Price updated: ${formatKes(matchedIssue.expectedPriceKes ?? unitPrice)} → ${formatKes(matchedIssue.currentPriceKes ?? unitPrice)}`
+                  : matchedIssue.reason === 'INSUFFICIENT_STOCK'
+                  ? `Only ${matchedIssue.availableStock ?? 0} left in stock`
+                  : matchedIssue.reason === 'OUT_OF_STOCK'
+                  ? 'Out of stock — will be removed'
+                  : matchedIssue.reason === 'INVALID_VARIANT'
+                  ? 'Selected option unavailable — will be removed'
+                  : 'No longer available — will be removed'
+                : null;
+              const isPriceOnly = matchedIssue?.reason === 'PRICE_CHANGED';
               return (
-                <li key={cartKey} className="py-3 flex items-center justify-between gap-3">
+                <li
+                  key={cartKey}
+                  className={`py-3 flex items-start justify-between gap-3 ${
+                    matchedIssue
+                      ? isPriceOnly
+                        ? 'px-2.5 -mx-2.5 rounded-lg bg-gold-500/10 border border-gold-500/40'
+                        : 'px-2.5 -mx-2.5 rounded-lg bg-rose-500/10 border border-rose-500/40'
+                      : ''
+                  }`}
+                >
                   <div className="min-w-0">
                     <p className="font-medium text-white truncate">{product.title}</p>
                     <p className="text-xs text-zinc-400">
                       {variantLabel ? `${variantLabel} · ` : ''}Qty {quantity} · {formatKes(unitPrice)}
                     </p>
+                    {issueLabel && (
+                      <p
+                        className={`mt-1 text-[11px] font-medium ${
+                          isPriceOnly ? 'text-gold-300' : 'text-rose-300'
+                        }`}
+                      >
+                        {issueLabel}
+                      </p>
+                    )}
                   </div>
                   <span className="font-mono tabular-nums text-gold-300 shrink-0">
                     {formatKes(unitPrice * quantity)}

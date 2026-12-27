@@ -13,13 +13,13 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { formatUserError, getErrorFields } from '../../lib/errors';
 import {
-  SKU_REGEX,
-  SLUG_REGEX,
   generateUniqueSku,
   isSafeHttpOrAssetUrl,
   slugify,
 } from '../../lib/format';
+import { productUpsertSchema, validateSafe } from '../../lib/validation';
 import {
   CAP_SIZE_PRESETS,
   COLOR_PRESETS,
@@ -113,6 +113,28 @@ export function AdminProductForm({
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const clearFieldError = (...keys: string[]) => {
+    setFieldErrors((prev) => {
+      if (keys.every((k) => !(k in prev))) return prev;
+      const next = { ...prev };
+      for (const k of keys) delete next[k];
+      return next;
+    });
+  };
+
+  const fieldRing = (key: string) =>
+    fieldErrors[key]
+      ? 'border-rose-500/70 focus:ring-rose-500/35 focus:border-rose-400'
+      : 'border-zinc-700 focus:ring-gold-500/35 focus:border-gold-500';
+
+  const renderFieldError = (key: string) =>
+    fieldErrors[key] ? (
+      <p role="alert" className="mt-1 text-[11px] text-rose-300 leading-snug">
+        {fieldErrors[key]}
+      </p>
+    ) : null;
 
   const categoryOptions = useMemo(() => {
     const base = PRODUCT_CATEGORIES.filter((c) => c !== 'All');
@@ -128,13 +150,16 @@ export function AdminProductForm({
 
   const handleTitleChange = (val: string) => {
     setTitle(val);
+    clearFieldError('title');
     if (!slugEdited) {
       setSlug(slugify(val));
+      clearFieldError('slug');
     }
   };
 
   const handleCategoryChange = (nextCategory: string) => {
     setCategory(nextCategory);
+    clearFieldError('category');
     if (isNew && !skuEdited) {
       setSku(
         generateUniqueSku(
@@ -142,6 +167,7 @@ export function AdminProductForm({
           allProducts.map((p) => p.sku),
         ),
       );
+      clearFieldError('sku');
     }
   };
 
@@ -152,6 +178,7 @@ export function AdminProductForm({
     const nextSku = generateUniqueSku(category, existing);
     setSku(nextSku);
     setSkuEdited(false);
+    clearFieldError('sku');
     setErrorMsg('');
   };
 
@@ -315,42 +342,12 @@ export function AdminProductForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setMediaError('');
+    setFieldErrors({});
 
     const cleanSlug = slugify(slug || title);
     const cleanSku = sku.trim().toUpperCase();
-
-    if (title.trim().length < 2) {
-      setErrorMsg('Product title must be at least 2 characters.');
-      return;
-    }
-    if (!SLUG_REGEX.test(cleanSlug)) {
-      setErrorMsg('Slug must contain only lowercase letters, numbers, and hyphens.');
-      return;
-    }
-    if (!SKU_REGEX.test(cleanSku)) {
-      setErrorMsg('SKU must use uppercase letters, numbers, hyphens, or underscores.');
-      return;
-    }
-    if (price < 0) {
-      setErrorMsg('Price in KES cannot be negative.');
-      return;
-    }
-
     const allImages = [primaryImageUrl.trim(), ...galleryUrls.map((u) => u.trim())].filter(Boolean);
-    for (const url of allImages) {
-      if (url.length > 500) {
-        const msg = 'All image URLs must be 500 characters or fewer.';
-        setMediaError(msg);
-        setErrorMsg(msg);
-        return;
-      }
-      if (!isSafeHttpOrAssetUrl(url)) {
-        const msg = 'All image URLs must be https://, http://, /images/<file>.jpg, or /src/assets/images/<file>.jpg (lowercase extension, no spaces).';
-        setMediaError(msg);
-        setErrorMsg(msg);
-        return;
-      }
-    }
 
     // Flush any unsubmitted chip text
     const finalTags = [...tags];
@@ -359,16 +356,16 @@ export function AdminProductForm({
       if (!finalTags.includes(extra) && finalTags.length < 10) finalTags.push(extra);
     }
 
-    const payload: ProductUpsertPayload = {
+    const candidate: ProductUpsertPayload = {
       title: title.trim(),
       slug: cleanSlug,
       sku: cleanSku,
       category,
       tags: finalTags,
-      price: Math.max(0, Math.round(Number(price) || 0)),
-      compareAtPrice: Math.max(0, Math.round(Number(compareAtPrice) || 0)),
-      stock: Math.max(0, Math.round(Number(stock) || 0)),
-      lowStockThreshold: Math.max(0, Math.round(Number(lowStockThreshold) || 0)),
+      price: Math.round(Number(price)),
+      compareAtPrice: Math.round(Number(compareAtPrice) || 0),
+      stock: Math.round(Number(stock) || 0),
+      lowStockThreshold: Math.round(Number(lowStockThreshold) || 0),
       status,
       featured,
       shortDescription: shortDescription.trim(),
@@ -380,23 +377,46 @@ export function AdminProductForm({
       lengths: lengths.slice(0, 12),
       colors: colors.slice(0, 12),
       densities: densities.slice(0, 8),
-      texture: texture.trim().slice(0, 60),
-      laceType: laceType.trim().slice(0, 60),
-      hairOrigin: hairOrigin.trim().slice(0, 80),
-      capSize: capSize.trim().slice(0, 60),
+      texture: texture.trim(),
+      laceType: laceType.trim(),
+      hairOrigin: hairOrigin.trim(),
+      capSize: capSize.trim(),
     };
+
+    const validated = validateSafe(productUpsertSchema, candidate);
+    if (!validated.ok) {
+      setErrorMsg(validated.message);
+      setFieldErrors(validated.fieldErrors);
+      const imageErrKey = Object.keys(validated.fieldErrors).find(
+        (k) => k === 'images' || k.startsWith('images.'),
+      );
+      if (imageErrKey) {
+        setMediaError(validated.fieldErrors[imageErrKey] || validated.message);
+      }
+      return;
+    }
 
     setSaving(true);
     try {
-      await onSave(payload, existingProduct?.id);
+      await onSave(validated.data, existingProduct?.id);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to save product.');
+      const serverFields = getErrorFields(err);
+      if (Object.keys(serverFields).length > 0) {
+        setFieldErrors(serverFields);
+        const imageErrKey = Object.keys(serverFields).find(
+          (k) => k === 'images' || k.startsWith('images.'),
+        );
+        if (imageErrKey) {
+          setMediaError(serverFields[imageErrKey]);
+        }
+      }
+      setErrorMsg(formatUserError(err, 'Unable to save product.'));
       setSaving(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-5xl">
+    <form onSubmit={handleSubmit} noValidate className="space-y-6 max-w-5xl">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <button
@@ -437,11 +457,13 @@ export function AdminProductForm({
             <input
               type="text"
               required
+              aria-invalid={Boolean(fieldErrors.title)}
               value={title}
               onChange={(e) => handleTitleChange(e.target.value)}
               placeholder='22" Body Wave HD Lace Unit'
-              className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+              className={`w-full px-3.5 py-2.5 rounded-lg border bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('title')}`}
             />
+            {renderFieldError('title')}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -452,13 +474,16 @@ export function AdminProductForm({
               <input
                 type="text"
                 required
+                aria-invalid={Boolean(fieldErrors.slug)}
                 value={slug}
                 onChange={(e) => {
                   setSlugEdited(true);
                   setSlug(e.target.value);
+                  clearFieldError('slug');
                 }}
-                className="w-full px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 ${fieldRing('slug')}`}
               />
+              {renderFieldError('slug')}
             </div>
             <div>
               <label className="block text-xs font-medium text-zinc-300 mb-1.5">
@@ -468,13 +493,15 @@ export function AdminProductForm({
                 <input
                   type="text"
                   required
+                  aria-invalid={Boolean(fieldErrors.sku)}
                   value={sku}
                   onChange={(e) => {
                     setSkuEdited(true);
                     setSku(e.target.value.toUpperCase());
+                    clearFieldError('sku');
                   }}
                   placeholder="HH-WIG-002"
-                  className="flex-1 min-w-0 px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                  className={`flex-1 min-w-0 px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 ${fieldRing('sku')}`}
                 />
                 <button
                   type="button"
@@ -487,6 +514,7 @@ export function AdminProductForm({
                   <span>Generate</span>
                 </button>
               </div>
+              {renderFieldError('sku')}
             </div>
           </div>
 
@@ -494,9 +522,10 @@ export function AdminProductForm({
             <div>
               <label className="block text-xs font-medium text-zinc-300 mb-1.5">Category</label>
               <select
+                aria-invalid={Boolean(fieldErrors.category)}
                 value={category}
                 onChange={(e) => handleCategoryChange(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('category')}`}
               >
                 {categoryOptions.map((c) => (
                   <option key={c} value={c}>
@@ -504,6 +533,7 @@ export function AdminProductForm({
                   </option>
                 ))}
               </select>
+              {renderFieldError('category')}
             </div>
 
             <div>
@@ -562,11 +592,16 @@ export function AdminProductForm({
             <input
               type="text"
               maxLength={280}
+              aria-invalid={Boolean(fieldErrors.shortDescription)}
               value={shortDescription}
-              onChange={(e) => setShortDescription(e.target.value)}
+              onChange={(e) => {
+                setShortDescription(e.target.value);
+                clearFieldError('shortDescription');
+              }}
               placeholder="Signature 180% density body wave unit with pre-plucked HD lace."
-              className="w-full px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+              className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('shortDescription')}`}
             />
+            {renderFieldError('shortDescription')}
           </div>
 
           <div>
@@ -575,10 +610,15 @@ export function AdminProductForm({
             </label>
             <textarea
               rows={4}
+              aria-invalid={Boolean(fieldErrors.description)}
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+              onChange={(e) => {
+                setDescription(e.target.value);
+                clearFieldError('description');
+              }}
+              className={`w-full px-3.5 py-2.5 rounded-lg border bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('description')}`}
             />
+            {renderFieldError('description')}
           </div>
 
           {/* Hair Attributes Section */}
@@ -961,11 +1001,16 @@ export function AdminProductForm({
             </label>
             <input
               type="text"
+              aria-invalid={Boolean(fieldErrors.details)}
               value={details}
-              onChange={(e) => setDetails(e.target.value)}
+              onChange={(e) => {
+                setDetails(e.target.value);
+                clearFieldError('details');
+              }}
               placeholder="22 inches · 180% density · 13×4 HD lace · 100% Virgin Human Hair"
-              className="w-full px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+              className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('details')}`}
             />
+            {renderFieldError('details')}
           </div>
 
           {/* Media Section */}
@@ -1271,10 +1316,15 @@ export function AdminProductForm({
                 type="number"
                 min={0}
                 required
+                aria-invalid={Boolean(fieldErrors.price)}
                 value={price}
-                onChange={(e) => setPrice(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono tabular-nums text-white"
+                onChange={(e) => {
+                  setPrice(Number(e.target.value));
+                  clearFieldError('price');
+                }}
+                className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-white focus:outline-none focus:ring-2 ${fieldRing('price')}`}
               />
+              {renderFieldError('price')}
             </div>
             <div>
               <label className="block text-xs font-medium text-zinc-300 mb-1">
@@ -1283,10 +1333,15 @@ export function AdminProductForm({
               <input
                 type="number"
                 min={0}
+                aria-invalid={Boolean(fieldErrors.compareAtPrice)}
                 value={compareAtPrice}
-                onChange={(e) => setCompareAtPrice(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono tabular-nums text-white"
+                onChange={(e) => {
+                  setCompareAtPrice(Number(e.target.value));
+                  clearFieldError('compareAtPrice');
+                }}
+                className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-white focus:outline-none focus:ring-2 ${fieldRing('compareAtPrice')}`}
               />
+              {renderFieldError('compareAtPrice')}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -1294,20 +1349,30 @@ export function AdminProductForm({
                 <input
                   type="number"
                   min={0}
+                  aria-invalid={Boolean(fieldErrors.stock)}
                   value={stock}
-                  onChange={(e) => setStock(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono tabular-nums text-white"
+                  onChange={(e) => {
+                    setStock(Number(e.target.value));
+                    clearFieldError('stock');
+                  }}
+                  className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-white focus:outline-none focus:ring-2 ${fieldRing('stock')}`}
                 />
+                {renderFieldError('stock')}
               </div>
               <div>
                 <label className="block text-xs font-medium text-zinc-300 mb-1">Low Alert</label>
                 <input
                   type="number"
                   min={0}
+                  aria-invalid={Boolean(fieldErrors.lowStockThreshold)}
                   value={lowStockThreshold}
-                  onChange={(e) => setLowStockThreshold(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono tabular-nums text-white"
+                  onChange={(e) => {
+                    setLowStockThreshold(Number(e.target.value));
+                    clearFieldError('lowStockThreshold');
+                  }}
+                  className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-white focus:outline-none focus:ring-2 ${fieldRing('lowStockThreshold')}`}
                 />
+                {renderFieldError('lowStockThreshold')}
               </div>
             </div>
           </div>

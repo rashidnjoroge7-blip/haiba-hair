@@ -1,6 +1,6 @@
 {
-  "name": "Pwani House",
-  "description": "Mombasa coastal living e-commerce storefront and admin portal with M-Pesa and card checkout powered by Pesapal API 3.0.",
+  "name": "HaibaHair",
+  "description": "Luxury midrange 100% human hair wigs, virgin bundles, and HD closures storefront and admin portal (haibahair.co.ke) with WhatsApp ordering and Pesapal API 3.0 checkout.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

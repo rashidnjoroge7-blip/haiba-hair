@@ -1,4 +1,13 @@
+import { AppError, emitSystemNoticeFromError, mapHttpStatusToErrorCode } from './errors';
 import { auth } from './firebase';
+import { extractRequestId, fetchWithTimeoutAndRetry } from './http';
+import {
+  docIdSchema,
+  productPatchSchema,
+  productUpsertSchema,
+  stockAdjustmentSchema,
+  validateOrThrow,
+} from './validation';
 import type {
   Category,
   DatabaseStatus,
@@ -48,7 +57,12 @@ export function commerceToStoreProduct(p: CommerceProduct): StoreProduct {
 async function getAdminAuthHeaders(): Promise<Record<string, string>> {
   const user = auth.currentUser;
   if (!user) {
-    throw new Error('Admin sign-in is required.');
+    const authErr = new AppError('Admin sign-in is required.', {
+      code: 'AUTH_REQUIRED',
+      status: 401,
+    });
+    emitSystemNoticeFromError(authErr);
+    throw authErr;
   }
   const token = await user.getIdToken();
   return {
@@ -58,9 +72,23 @@ async function getAdminAuthHeaders(): Promise<Record<string, string>> {
 }
 
 async function parseJsonOrThrow<T>(resp: Response, fallback: string): Promise<T> {
-  const body = (await resp.json().catch(() => ({}))) as { message?: string; error?: string };
+  const body = (await resp.json().catch(() => ({}))) as {
+    message?: string;
+    error?: string;
+    fieldErrors?: Record<string, string>;
+    requestId?: string;
+  };
   if (!resp.ok) {
-    throw new Error(body.message || body.error || fallback);
+    const appErr = new AppError(body.message || body.error || fallback, {
+      code: mapHttpStatusToErrorCode(resp.status, body.error),
+      status: resp.status,
+      fieldErrors: body.fieldErrors,
+      requestId: extractRequestId(resp, body),
+    });
+    if (appErr.code === 'AUTH_REQUIRED' || appErr.code === 'QUOTA_EXCEEDED') {
+      emitSystemNoticeFromError(appErr);
+    }
+    throw appErr;
   }
   return body as T;
 }
@@ -82,19 +110,29 @@ export async function fetchPublicProductsApi(params: {
   if (params.limit) qs.set('limit', String(params.limit));
   if (params.page) qs.set('page', String(params.page));
 
-  const resp = await fetch(`/api/products${qs.toString() ? `?${qs.toString()}` : ''}`, {
-    cache: 'no-store',
-  });
+  const resp = await fetchWithTimeoutAndRetry(
+    `/api/products${qs.toString() ? `?${qs.toString()}` : ''}`,
+    { cache: 'no-store' },
+    { timeoutMs: 12_000, retries: 2, fallbackMessage: 'Unable to load storefront products.' },
+  );
   return parseJsonOrThrow<PaginatedProductsResponse>(resp, 'Unable to load storefront products.');
 }
 
 export async function fetchProductBySlugApi(slug: string): Promise<ProductDetailResponse> {
-  const resp = await fetch(`/api/products/${encodeURIComponent(slug)}`, { cache: 'no-store' });
+  const resp = await fetchWithTimeoutAndRetry(
+    `/api/products/${encodeURIComponent(slug)}`,
+    { cache: 'no-store' },
+    { timeoutMs: 12_000, retries: 2, fallbackMessage: 'Product not found.' },
+  );
   return parseJsonOrThrow<ProductDetailResponse>(resp, 'Product not found.');
 }
 
 export async function fetchCategoriesApi(): Promise<{ categories: Category[]; revalidatedAt: string }> {
-  const resp = await fetch('/api/categories', { cache: 'no-store' });
+  const resp = await fetchWithTimeoutAndRetry(
+    '/api/categories',
+    { cache: 'no-store' },
+    { timeoutMs: 12_000, retries: 2, fallbackMessage: 'Unable to load categories.' },
+  );
   return parseJsonOrThrow<{ categories: Category[]; revalidatedAt: string }>(
     resp,
     'Unable to load categories.',
@@ -113,10 +151,14 @@ export async function fetchAdminProductsApi(params: {
   if (params.category && params.category !== 'All') qs.set('category', params.category);
   if (params.status && params.status !== 'ALL') qs.set('status', params.status);
 
-  const resp = await fetch(`/api/admin/products${qs.toString() ? `?${qs.toString()}` : ''}`, {
-    headers,
-    cache: 'no-store',
-  });
+  const resp = await fetchWithTimeoutAndRetry(
+    `/api/admin/products${qs.toString() ? `?${qs.toString()}` : ''}`,
+    {
+      headers,
+      cache: 'no-store',
+    },
+    { timeoutMs: 12_000, retries: 2, fallbackMessage: 'Unable to load admin products.' },
+  );
   return parseJsonOrThrow<{ products: CommerceProduct[]; revalidatedAt: string }>(
     resp,
     'Unable to load admin products.',
@@ -126,12 +168,17 @@ export async function fetchAdminProductsApi(params: {
 export async function createAdminProductApi(
   payload: ProductUpsertPayload,
 ): Promise<{ product: CommerceProduct; revalidatedAt: string }> {
+  const validated = validateOrThrow(productUpsertSchema, payload, 'Invalid product details.');
   const headers = await getAdminAuthHeaders();
-  const resp = await fetch('/api/admin/products', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
+  const resp = await fetchWithTimeoutAndRetry(
+    '/api/admin/products',
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(validated),
+    },
+    { timeoutMs: 15_000, retries: 0, fallbackMessage: 'Unable to create product.' },
+  );
   return parseJsonOrThrow<{ product: CommerceProduct; revalidatedAt: string }>(
     resp,
     'Unable to create product.',
@@ -142,12 +189,18 @@ export async function updateAdminProductApi(
   id: string,
   payload: Partial<ProductUpsertPayload>,
 ): Promise<{ product: CommerceProduct; revalidatedAt: string }> {
+  const validId = validateOrThrow(docIdSchema, id, 'Invalid product ID.');
+  const validated = validateOrThrow(productPatchSchema, payload, 'Invalid product update.');
   const headers = await getAdminAuthHeaders();
-  const resp = await fetch(`/api/admin/products/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify(payload),
-  });
+  const resp = await fetchWithTimeoutAndRetry(
+    `/api/admin/products/${encodeURIComponent(validId)}`,
+    {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify(validated),
+    },
+    { timeoutMs: 15_000, retries: 0, fallbackMessage: 'Unable to update product.' },
+  );
   return parseJsonOrThrow<{ product: CommerceProduct; revalidatedAt: string }>(
     resp,
     'Unable to update product.',
@@ -157,11 +210,16 @@ export async function updateAdminProductApi(
 export async function archiveAdminProductApi(
   id: string,
 ): Promise<{ product: CommerceProduct; revalidatedAt: string }> {
+  const validId = validateOrThrow(docIdSchema, id, 'Invalid product ID.');
   const headers = await getAdminAuthHeaders();
-  const resp = await fetch(`/api/admin/products/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    headers,
-  });
+  const resp = await fetchWithTimeoutAndRetry(
+    `/api/admin/products/${encodeURIComponent(validId)}`,
+    {
+      method: 'DELETE',
+      headers,
+    },
+    { timeoutMs: 15_000, retries: 0, fallbackMessage: 'Unable to archive product.' },
+  );
   return parseJsonOrThrow<{ product: CommerceProduct; revalidatedAt: string }>(
     resp,
     'Unable to archive product.',
@@ -171,12 +229,17 @@ export async function archiveAdminProductApi(
 export async function adjustInventoryApi(
   payload: StockAdjustmentPayload,
 ): Promise<{ product: CommerceProduct; logEntry: InventoryLogEntry; revalidatedAt: string }> {
+  const validated = validateOrThrow(stockAdjustmentSchema, payload, 'Invalid stock adjustment.');
   const headers = await getAdminAuthHeaders();
-  const resp = await fetch('/api/admin/inventory/adjust', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
+  const resp = await fetchWithTimeoutAndRetry(
+    '/api/admin/inventory/adjust',
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(validated),
+    },
+    { timeoutMs: 15_000, retries: 0, fallbackMessage: 'Unable to adjust inventory.' },
+  );
   return parseJsonOrThrow<{
     product: CommerceProduct;
     logEntry: InventoryLogEntry;
@@ -189,10 +252,14 @@ export async function fetchInventoryLogsApi(
 ): Promise<{ logs: InventoryLogEntry[] }> {
   const headers = await getAdminAuthHeaders();
   const qs = productId ? `?productId=${encodeURIComponent(productId)}` : '';
-  const resp = await fetch(`/api/admin/inventory/logs${qs}`, {
-    headers,
-    cache: 'no-store',
-  });
+  const resp = await fetchWithTimeoutAndRetry(
+    `/api/admin/inventory/logs${qs}`,
+    {
+      headers,
+      cache: 'no-store',
+    },
+    { timeoutMs: 12_000, retries: 2, fallbackMessage: 'Unable to load inventory movement log.' },
+  );
   return parseJsonOrThrow<{ logs: InventoryLogEntry[] }>(
     resp,
     'Unable to load inventory movement log.',
@@ -201,10 +268,14 @@ export async function fetchInventoryLogsApi(
 
 export async function fetchDatabaseStatusApi(): Promise<DatabaseStatus> {
   const headers = await getAdminAuthHeaders();
-  const resp = await fetch('/api/admin/database/status', {
-    headers,
-    cache: 'no-store',
-  });
+  const resp = await fetchWithTimeoutAndRetry(
+    '/api/admin/database/status',
+    {
+      headers,
+      cache: 'no-store',
+    },
+    { timeoutMs: 12_000, retries: 2, fallbackMessage: 'Unable to check products database status.' },
+  );
   return parseJsonOrThrow<DatabaseStatus>(resp, 'Unable to check products database status.');
 }
 
@@ -212,11 +283,15 @@ export async function seedProductsDatabaseApi(
   overwriteExisting = false,
 ): Promise<SeedProductsResult> {
   const headers = await getAdminAuthHeaders();
-  const resp = await fetch('/api/admin/products/seed', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ overwriteExisting }),
-  });
+  const resp = await fetchWithTimeoutAndRetry(
+    '/api/admin/products/seed',
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ overwriteExisting }),
+    },
+    { timeoutMs: 25_000, retries: 0, fallbackMessage: 'Unable to seed products database.' },
+  );
   return parseJsonOrThrow<SeedProductsResult>(resp, 'Unable to seed products database.');
 }
 
