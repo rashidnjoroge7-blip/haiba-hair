@@ -99,8 +99,6 @@
         "deliveryAddress",
         "deliveryFeeKes",
         "subtotalKes",
-        "discountKes",
-        "promoCode",
         "totalKes",
         "items",
         "paymentStatus",

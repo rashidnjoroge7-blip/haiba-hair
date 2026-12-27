@@ -168,7 +168,10 @@ describe('Schema & firestore.rules synchronization', () => {
     const blueprintOrderRequired = sortStrings(blueprint.entities.Order.required);
 
     assert.deepEqual(zodOrderKeys, ruleAllowed, 'orderCreateSchema keys must match isValidOrderBase hasOnly');
-    assert.deepEqual(ruleRequired, ruleAllowed, 'all Order fields should be required');
+    const expectedOrderRequired = sortStrings(
+      ruleAllowed.filter((k) => k !== 'discountKes' && k !== 'promoCode'),
+    );
+    assert.deepEqual(ruleRequired, expectedOrderRequired, 'all core Order fields should be required (promo fields optional for legacy compatibility)');
     assert.deepEqual(blueprintOrderKeys, ruleAllowed, 'blueprint Order properties must match isValidOrderBase');
     assert.deepEqual(blueprintOrderRequired, ruleRequired, 'blueprint Order required must match isValidOrderBase');
 

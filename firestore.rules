@@ -131,7 +131,7 @@ service cloud.firestore {
       return data.keys().hasAll([
           'merchantReference', 'orderTrackingId', 'customerUid', 'customerName',
           'customerEmail', 'customerPhone', 'deliveryZoneId', 'deliveryZoneName',
-          'deliveryAddress', 'deliveryFeeKes', 'subtotalKes', 'discountKes', 'promoCode', 'totalKes', 'items',
+          'deliveryAddress', 'deliveryFeeKes', 'subtotalKes', 'totalKes', 'items',
           'paymentStatus', 'paymentMethod', 'pesapalDescription', 'fulfillmentStatus',
           'notes', 'createdAt', 'updatedAt'
         ])
@@ -153,10 +153,12 @@ service cloud.firestore {
         && data.deliveryAddress is string && data.deliveryAddress.size() >= 5 && data.deliveryAddress.size() <= 300
         && data.deliveryFeeKes is number && data.deliveryFeeKes >= 0 && data.deliveryFeeKes <= 100000
         && data.subtotalKes is number && data.subtotalKes > 0 && data.subtotalKes <= 50000000
-        && data.discountKes is number && data.discountKes >= 0 && data.discountKes <= data.subtotalKes
-        && data.promoCode is string && data.promoCode.size() <= 32 && data.promoCode.matches('^(?:|[A-Z0-9\\-_]{2,32})$')
+        && (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 32 && data.promoCode.matches('^(?:|[A-Z0-9\\-_]{2,32})$')))
         && data.totalKes is number && data.totalKes > 0 && data.totalKes <= 50000000
-        && data.totalKes == (data.subtotalKes - data.discountKes) + data.deliveryFeeKes
+        && (
+          (!('discountKes' in data) && data.totalKes == data.subtotalKes + data.deliveryFeeKes) ||
+          (('discountKes' in data) && data.discountKes is number && data.discountKes >= 0 && data.discountKes <= data.subtotalKes && data.totalKes == (data.subtotalKes - data.discountKes) + data.deliveryFeeKes)
+        )
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 25
         && data.items[0] is map
         && data.items[0].keys().hasAll(['productId', 'title', 'quantity', 'unitPriceKes', 'lineTotalKes'])
