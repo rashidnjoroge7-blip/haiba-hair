@@ -246,7 +246,10 @@ const safeImageUrlSchema = z
   .string()
   .trim()
   .max(500)
-  .refine(isSafeImageUrl, 'Image URL must start with https://, http://, or /src/assets/images/.');
+  .refine(
+    isSafeImageUrl,
+    'Image URL must be https://, http://, /images/<file>.jpg, or /src/assets/images/<file>.jpg.',
+  );
 
 const createProductSchema = z.object({
   title: z.string().trim().min(2).max(120),

@@ -7,12 +7,19 @@ import {
   ImagePlus,
   Loader2,
   Plus,
+  RefreshCw,
   Save,
   Star,
   Trash2,
   X,
 } from 'lucide-react';
-import { SKU_REGEX, SLUG_REGEX, isSafeHttpOrAssetUrl, slugify } from '../../lib/format';
+import {
+  SKU_REGEX,
+  SLUG_REGEX,
+  generateUniqueSku,
+  isSafeHttpOrAssetUrl,
+  slugify,
+} from '../../lib/format';
 import {
   CAP_SIZE_PRESETS,
   COLOR_PRESETS,
@@ -49,8 +56,16 @@ export function AdminProductForm({
   const [title, setTitle] = useState(existingProduct?.title || '');
   const [slug, setSlug] = useState(existingProduct?.slug || '');
   const [slugEdited, setSlugEdited] = useState(Boolean(existingProduct));
-  const [sku, setSku] = useState(existingProduct?.sku || '');
   const [category, setCategory] = useState(existingProduct?.category || 'Lace Wigs');
+  const [sku, setSku] = useState(
+    () =>
+      existingProduct?.sku ||
+      generateUniqueSku(
+        existingProduct?.category || 'Lace Wigs',
+        allProducts.map((p) => p.sku),
+      ),
+  );
+  const [skuEdited, setSkuEdited] = useState(Boolean(existingProduct));
 
   const [tags, setTags] = useState<string[]>(existingProduct?.tags || []);
   const [tagInput, setTagInput] = useState('');
@@ -90,6 +105,7 @@ export function AdminProductForm({
   const [uploadingImages, setUploadingImages] = useState(false);
   const [uploadStatusText, setUploadStatusText] = useState('');
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [mediaError, setMediaError] = useState('');
 
   const [relatedProductIds, setRelatedProductIds] = useState<string[]>(
     (existingProduct?.relatedProductIds || []).slice(0, 4),
@@ -117,6 +133,28 @@ export function AdminProductForm({
     }
   };
 
+  const handleCategoryChange = (nextCategory: string) => {
+    setCategory(nextCategory);
+    if (isNew && !skuEdited) {
+      setSku(
+        generateUniqueSku(
+          nextCategory,
+          allProducts.map((p) => p.sku),
+        ),
+      );
+    }
+  };
+
+  const handleGenerateSku = () => {
+    const existing = allProducts
+      .filter((p) => p.id !== existingProduct?.id)
+      .map((p) => p.sku);
+    const nextSku = generateUniqueSku(category, existing);
+    setSku(nextSku);
+    setSkuEdited(false);
+    setErrorMsg('');
+  };
+
   const addTag = (raw: string) => {
     const cleaned = raw
       .split(',')
@@ -142,14 +180,19 @@ export function AdminProductForm({
     const existingCount = [primaryImageUrl.trim(), ...galleryUrls].filter(Boolean).length;
     const remainingSlots = Math.max(0, 8 - existingCount);
     if (remainingSlots <= 0) {
-      setErrorMsg('Maximum of 8 images reached (1 primary + 7 gallery). Remove an image before uploading more.');
+      const msg = 'Maximum of 8 images reached (1 primary + 7 gallery). Remove an image before uploading more.';
+      setMediaError(msg);
+      setErrorMsg(msg);
       return;
     }
 
     const batch = files.slice(0, remainingSlots);
     if (files.length > remainingSlots) {
-      setErrorMsg(`Only uploading the first ${remainingSlots} image(s) to stay within the 8-image limit.`);
+      const msg = `Only uploading the first ${remainingSlots} image(s) to stay within the 8-image limit.`;
+      setMediaError(msg);
+      setErrorMsg(msg);
     } else {
+      setMediaError('');
       setErrorMsg('');
     }
 
@@ -180,6 +223,7 @@ export function AdminProductForm({
       }
 
       if (errors.length > 0) {
+        setMediaError(errors[0]);
         setErrorMsg(errors[0]);
       }
     } finally {
@@ -204,20 +248,32 @@ export function AdminProductForm({
   const handleAddGalleryUrl = () => {
     const url = newGalleryUrl.trim();
     if (!url) return;
+    if (url.length > 500) {
+      const msg = 'Image URL must be 500 characters or fewer.';
+      setMediaError(msg);
+      setErrorMsg(msg);
+      return;
+    }
     if (!isSafeHttpOrAssetUrl(url)) {
-      setErrorMsg('Image URL must be https://, http://, /images/<file>.jpg, or /src/assets/images/<file>.jpg.');
+      const msg = 'Image URL must be https://, http://, /images/<file>.jpg, or /src/assets/images/<file>.jpg (lowercase extension, no spaces).';
+      setMediaError(msg);
+      setErrorMsg(msg);
       return;
     }
     if (!primaryImageUrl.trim()) {
+      setMediaError('');
       setErrorMsg('');
       setPrimaryImageUrl(url);
       setNewGalleryUrl('');
       return;
     }
     if (galleryUrls.length >= 7) {
-      setErrorMsg('Up to 8 total images (1 primary + 7 gallery) are allowed.');
+      const msg = 'Up to 8 total images (1 primary + 7 gallery) are allowed.';
+      setMediaError(msg);
+      setErrorMsg(msg);
       return;
     }
+    setMediaError('');
     setErrorMsg('');
     setGalleryUrls((prev) => [...prev, url]);
     setNewGalleryUrl('');
@@ -282,8 +338,16 @@ export function AdminProductForm({
 
     const allImages = [primaryImageUrl.trim(), ...galleryUrls.map((u) => u.trim())].filter(Boolean);
     for (const url of allImages) {
+      if (url.length > 500) {
+        const msg = 'All image URLs must be 500 characters or fewer.';
+        setMediaError(msg);
+        setErrorMsg(msg);
+        return;
+      }
       if (!isSafeHttpOrAssetUrl(url)) {
-        setErrorMsg('All image URLs must be https://, http://, /images/<file>.jpg, or /src/assets/images/<file>.jpg.');
+        const msg = 'All image URLs must be https://, http://, /images/<file>.jpg, or /src/assets/images/<file>.jpg (lowercase extension, no spaces).';
+        setMediaError(msg);
+        setErrorMsg(msg);
         return;
       }
     }
@@ -397,15 +461,32 @@ export function AdminProductForm({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Unique SKU</label>
-              <input
-                type="text"
-                required
-                value={sku}
-                onChange={(e) => setSku(e.target.value.toUpperCase())}
-                placeholder="HH-WIG-007"
-                className="w-full px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
-              />
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                Unique SKU {isNew && !skuEdited ? '(auto-generated)' : ''}
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  required
+                  value={sku}
+                  onChange={(e) => {
+                    setSkuEdited(true);
+                    setSku(e.target.value.toUpperCase());
+                  }}
+                  placeholder="HH-WIG-002"
+                  className="flex-1 min-w-0 px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                />
+                <button
+                  type="button"
+                  onClick={handleGenerateSku}
+                  title="Generate a unique SKU"
+                  aria-label="Generate unique SKU"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-medium text-gold-300 hover:border-gold-500 hover:bg-gold-500/10 cursor-pointer shrink-0 transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Generate</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -414,7 +495,7 @@ export function AdminProductForm({
               <label className="block text-xs font-medium text-zinc-300 mb-1.5">Category</label>
               <select
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                onChange={(e) => handleCategoryChange(e.target.value)}
                 className="w-full px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
               >
                 {categoryOptions.map((c) => (
@@ -896,13 +977,36 @@ export function AdminProductForm({
               </span>
             </div>
 
-            {/* Drag & Drop Firebase Storage Uploader */}
+            {/* Drag & Drop Firebase Storage Uploader (input kept outside clickable div to avoid recursive click bubbling) */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif,.jpg,.jpeg,.png,.webp,.avif"
+              multiple
+              className="hidden"
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => {
+                if (e.target.files?.length) {
+                  void handleImageFiles(e.target.files);
+                }
+              }}
+            />
             <div
-              onDragOver={(e) => {
+              onDragEnter={(e) => {
                 e.preventDefault();
+                e.stopPropagation();
                 if (!uploadingImages) setIsDraggingOver(true);
               }}
-              onDragLeave={() => setIsDraggingOver(false)}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!uploadingImages && !isDraggingOver) setIsDraggingOver(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.currentTarget === e.target) setIsDraggingOver(false);
+              }}
               onDrop={handleDropFiles}
               onClick={() => {
                 if (!uploadingImages) fileInputRef.current?.click();
@@ -924,18 +1028,6 @@ export function AdminProductForm({
                   : 'border-zinc-700 bg-obsidian-950 hover:border-gold-500/70 hover:bg-obsidian-900/60 cursor-pointer'
               }`}
             >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files?.length) {
-                    void handleImageFiles(e.target.files);
-                  }
-                }}
-              />
               {uploadingImages ? (
                 <div className="space-y-2.5 max-w-xs mx-auto">
                   <Loader2 className="w-6 h-6 text-gold-400 animate-spin mx-auto" />
@@ -961,6 +1053,24 @@ export function AdminProductForm({
                 </div>
               )}
             </div>
+
+            {mediaError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 p-3 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200"
+              >
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <span className="flex-1 leading-relaxed">{mediaError}</span>
+                <button
+                  type="button"
+                  onClick={() => setMediaError('')}
+                  aria-label="Dismiss image error"
+                  className="text-rose-300 hover:text-white cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-medium text-zinc-300 mb-1.5">

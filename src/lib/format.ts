@@ -26,6 +26,56 @@ export function slugify(input: string): string {
     .replace(/^-|-$/g, '');
 }
 
+const CATEGORY_SKU_CODES: Record<string, string> = {
+  'lace wigs': 'WIG',
+  wigs: 'WIG',
+  bundles: 'BND',
+  bobs: 'BOB',
+  closures: 'CLS',
+  frontals: 'FRT',
+  'hair care': 'CAR',
+  extensions: 'EXT',
+  ponytails: 'PON',
+  accessories: 'ACC',
+};
+
+function getCategorySkuCode(category: string): string {
+  const normalized = category.trim().toLowerCase();
+  if (normalized in CATEGORY_SKU_CODES) {
+    return CATEGORY_SKU_CODES[normalized];
+  }
+  const letters = normalized.replace(/[^a-z0-9]/g, '').toUpperCase().slice(0, 3);
+  return letters || 'GEN';
+}
+
+export function generateUniqueSku(category: string, existingSkus: Iterable<string>): string {
+  const code = getCategorySkuCode(category);
+  const prefix = `HH-${code}-`;
+  const used = new Set<string>();
+  let maxSeq = 0;
+
+  for (const raw of existingSkus) {
+    const upper = raw.trim().toUpperCase();
+    if (!upper) continue;
+    used.add(upper);
+    if (upper.startsWith(prefix)) {
+      const suffix = upper.slice(prefix.length);
+      if (/^\d+$/.test(suffix)) {
+        const parsed = parseInt(suffix, 10);
+        if (parsed > maxSeq) maxSeq = parsed;
+      }
+    }
+  }
+
+  let next = maxSeq + 1;
+  let candidate = `${prefix}${String(next).padStart(3, '0')}`;
+  while (used.has(candidate)) {
+    next += 1;
+    candidate = `${prefix}${String(next).padStart(3, '0')}`;
+  }
+  return candidate;
+}
+
 const SAFE_LOCAL_IMAGE_RE = /^\/(?:src\/assets\/)?images\/[a-zA-Z0-9_\-]+\.(?:jpg|jpeg|png|webp|avif)$/;
 
 export function isSafeHttpOrAssetUrl(url: string): boolean {
