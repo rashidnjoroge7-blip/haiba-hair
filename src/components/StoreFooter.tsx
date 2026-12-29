@@ -128,13 +128,6 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-4">
             <PWAInstallButton compact />
-            <button
-              type="button"
-              onClick={() => onNavigate('/admin')}
-              className="text-xs font-medium text-gold-300 hover:text-gold-200 underline underline-offset-4 cursor-pointer"
-            >
-              Store Admin Portal
-            </button>
           </div>
         </div>
       </div>

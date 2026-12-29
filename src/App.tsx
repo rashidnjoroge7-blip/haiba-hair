@@ -103,7 +103,7 @@ import {
   updateOrderPaymentAdmin,
   updateStockReservationStatusAdmin,
 } from './lib/storeService';
-import { resetDefaultSeo } from './lib/seo';
+import { applyAdminSeo, resetDefaultSeo } from './lib/seo';
 import {
   appendAttributesToVariant,
   getDefaultVariantSelection,
@@ -289,14 +289,20 @@ export default function App() {
     cartEntriesRef.current = cartEntries;
   }, [cartEntries]);
 
-  const navigate = useCallback((nextPath: string) => {
+  const navigate = useCallback((nextPath: string, options?: { replace?: boolean }) => {
     const clean = nextPath.startsWith('/') ? nextPath : `/${nextPath}`;
     if (window.location.pathname + window.location.search !== clean) {
-      window.history.pushState({}, '', clean);
+      if (options?.replace) {
+        window.history.replaceState({}, '', clean);
+      } else {
+        window.history.pushState({}, '', clean);
+      }
     }
     const urlObj = new URL(clean, window.location.origin);
     setPath(urlObj.pathname);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!options?.replace) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }, []);
 
   useEffect(() => {
@@ -312,7 +318,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!path.startsWith('/products/') && !path.startsWith('/admin')) {
+    if (path.startsWith('/admin')) {
+      applyAdminSeo(path);
+    } else if (!path.startsWith('/products/')) {
       resetDefaultSeo(path);
     }
   }, [path]);
@@ -740,18 +748,33 @@ export default function App() {
     return unsub;
   }, [verifyUserAdminStatus]);
 
-  // Remember deep-linked /admin/* route when signed out & bounce authorized admins off /admin/login
+  // Standard /admin routing: normalize trailing slashes, redirect unauthenticated users to /admin/login,
+  // and return authorized admins to their requested /admin/* destination.
   useEffect(() => {
-    if (!authReady || !adminChecked) return;
-    if (path.startsWith('/admin') && path !== '/admin/login' && (!user || !isAdminAuthorized)) {
-      pendingAdminPathRef.current = `${path}${window.location.search || ''}`;
+    if (!path.startsWith('/admin')) return;
+
+    if (path.length > 1 && path.endsWith('/')) {
+      const normalized = path.replace(/\/+$/, '') || '/admin';
+      navigate(`${normalized}${window.location.search || ''}`, { replace: true });
+      return;
     }
+
+    if (!authReady || !adminChecked) return;
+
+    if (path !== '/admin/login' && (!user || !isAdminAuthorized)) {
+      if (!adminCheckError) {
+        pendingAdminPathRef.current = `${path}${window.location.search || ''}`;
+        navigate('/admin/login', { replace: true });
+      }
+      return;
+    }
+
     if (path === '/admin/login' && user && isAdminAuthorized) {
       const dest = pendingAdminPathRef.current || '/admin';
       pendingAdminPathRef.current = null;
-      navigate(dest);
+      navigate(dest, { replace: true });
     }
-  }, [adminChecked, authReady, isAdminAuthorized, navigate, path, user]);
+  }, [adminCheckError, adminChecked, authReady, isAdminAuthorized, navigate, path, user]);
 
   // Load admin data from protected REST APIs & Firestore once authorized
   const loadAdminData = useCallback(async () => {
@@ -1750,7 +1773,7 @@ export default function App() {
       );
     }
 
-    if (path === '/admin/login' || !user || !isAdminAuthorized) {
+    if (path === '/admin/login') {
       return (
         <ErrorBoundary>
           <Suspense
@@ -1768,12 +1791,20 @@ export default function App() {
                 setIsAdminAuthorized(true);
                 const dest = pendingAdminPathRef.current || '/admin';
                 pendingAdminPathRef.current = null;
-                navigate(dest);
+                navigate(dest, { replace: true });
               }}
               onBackToStore={() => navigate('/')}
             />
           </Suspense>
         </ErrorBoundary>
+      );
+    }
+
+    if (!user || !isAdminAuthorized) {
+      return (
+        <div className="min-h-screen bg-obsidian-950 flex items-center justify-center text-sm text-zinc-400">
+          Redirecting to admin sign-in...
+        </div>
       );
     }
 

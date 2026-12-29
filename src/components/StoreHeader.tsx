@@ -124,13 +124,6 @@ export function StoreHeader({
           >
             Track Order
           </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('/admin')}
-            className="hover:text-gold-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Admin
-          </button>
         </nav>
 
         {/* Zone 3: Wishlist & primary Cart action */}
@@ -202,13 +195,6 @@ export function StoreHeader({
               action: () => {
                 setMobileMenuOpen(false);
                 onNavigate('/returns');
-              },
-            },
-            {
-              label: 'Admin Portal',
-              action: () => {
-                setMobileMenuOpen(false);
-                onNavigate('/admin');
               },
             },
           ].map((item) => (

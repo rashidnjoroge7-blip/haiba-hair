@@ -101,11 +101,22 @@ export function resetDefaultSeo(pathname = window.location.pathname): void {
   setMetaByProperty('og:image', toAbsoluteUrl(DEFAULT_OG_IMAGE));
   removeMetaByProperty('product:price:amount');
   removeMetaByProperty('product:price:currency');
+  setMetaByName('robots', 'index, follow');
   setMetaByName('twitter:card', 'summary_large_image');
   setMetaByName('twitter:title', routeCopy.title);
   setMetaByName('twitter:description', routeCopy.description);
   setMetaByName('twitter:image', toAbsoluteUrl(DEFAULT_OG_IMAGE));
   setCanonical(canonicalUrl);
+  const existing = document.getElementById(JSON_LD_SCRIPT_ID);
+  if (existing) existing.remove();
+}
+
+export function applyAdminSeo(pathname = window.location.pathname): void {
+  document.title =
+    pathname === '/admin/login' ? 'Admin Sign In | HaibaHair' : 'Admin Portal | HaibaHair';
+  setMetaByName('robots', 'noindex, nofollow');
+  removeMetaByProperty('product:price:amount');
+  removeMetaByProperty('product:price:currency');
   const existing = document.getElementById(JSON_LD_SCRIPT_ID);
   if (existing) existing.remove();
 }
@@ -126,6 +137,7 @@ export function applyProductSeo(product: Product, reviewStats?: { average: numbe
   setMetaByProperty('og:image', imageUrl);
   setMetaByProperty('product:price:amount', String(product.priceKes));
   setMetaByProperty('product:price:currency', 'KES');
+  setMetaByName('robots', 'index, follow');
   setMetaByName('twitter:card', 'summary_large_image');
   setMetaByName('twitter:title', title);
   setMetaByName('twitter:description', description);
