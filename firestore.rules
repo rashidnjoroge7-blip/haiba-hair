@@ -31,7 +31,11 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isBootstrapAdmin() || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+      return isBootstrapAdmin() || (
+        isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin'
+      );
     }
 
     function isValidEmail(email) {
@@ -44,8 +48,8 @@ service cloud.firestore {
     function isValidSafeUrl(url) {
       return url is string && url.size() <= 500 && (
         url == '' ||
-        url.matches('^https://[^\\s]+$') ||
-        url.matches('^http://[^\\s]+$') ||
+        url.matches('^https://[^\\s/@?#]+(?::[0-9]+)?(?:[/?#][^\\s]*)?$') ||
+        url.matches('^http://[^\\s/@?#]+(?::[0-9]+)?(?:[/?#][^\\s]*)?$') ||
         url.matches('^/src/assets/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp|avif)$') ||
         url.matches('^/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp|avif)$')
       );
@@ -167,6 +171,11 @@ service cloud.firestore {
         && data.items[0].quantity is number && data.items[0].quantity >= 1 && data.items[0].quantity <= 1000
         && data.items[0].unitPriceKes is number && data.items[0].unitPriceKes >= 0 && data.items[0].unitPriceKes <= 10000000
         && data.items[0].lineTotalKes is number && data.items[0].lineTotalKes >= 0 && data.items[0].lineTotalKes == data.items[0].quantity * data.items[0].unitPriceKes
+        && data.items[data.items.size() - 1] is map
+        && data.items[data.items.size() - 1].keys().hasAll(['productId', 'title', 'quantity', 'unitPriceKes', 'lineTotalKes'])
+        && data.items[data.items.size() - 1].productId is string && data.items[data.items.size() - 1].productId.size() >= 1 && data.items[data.items.size() - 1].productId.size() <= 128
+        && data.items[data.items.size() - 1].quantity is number && data.items[data.items.size() - 1].quantity >= 1 && data.items[data.items.size() - 1].quantity <= 1000
+        && data.items[data.items.size() - 1].lineTotalKes is number && data.items[data.items.size() - 1].lineTotalKes == data.items[data.items.size() - 1].quantity * data.items[data.items.size() - 1].unitPriceKes
         && data.paymentStatus in ['PENDING', 'COMPLETED', 'FAILED', 'REVERSED']
         && data.paymentMethod is string && data.paymentMethod.size() <= 60
         && data.pesapalDescription is string && data.pesapalDescription.size() <= 200
@@ -198,6 +207,10 @@ service cloud.firestore {
         && data.deliveryZones[0].name is string && data.deliveryZones[0].name.size() >= 2 && data.deliveryZones[0].name.size() <= 100
         && data.deliveryZones[0].feeKes is number && data.deliveryZones[0].feeKes >= 0 && data.deliveryZones[0].feeKes <= 100000
         && data.deliveryZones[0].enabled is bool
+        && data.deliveryZones[data.deliveryZones.size() - 1] is map
+        && data.deliveryZones[data.deliveryZones.size() - 1].keys().hasAll(['id', 'name', 'feeKes', 'enabled'])
+        && data.deliveryZones[data.deliveryZones.size() - 1].feeKes is number && data.deliveryZones[data.deliveryZones.size() - 1].feeKes >= 0 && data.deliveryZones[data.deliveryZones.size() - 1].feeKes <= 100000
+        && data.deliveryZones[data.deliveryZones.size() - 1].enabled is bool
         && data.updatedAt is timestamp;
     }
 
@@ -284,7 +297,14 @@ service cloud.firestore {
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['fulfillmentStatus', 'notes', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['orderTrackingId', 'paymentStatus', 'paymentMethod', 'pesapalDescription', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['orderTrackingId', 'paymentStatus', 'paymentMethod', 'pesapalDescription', 'fulfillmentStatus', 'notes', 'updatedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly(['orderTrackingId', 'paymentStatus', 'paymentMethod', 'pesapalDescription', 'fulfillmentStatus', 'notes', 'updatedAt']) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['customerName', 'customerEmail', 'customerPhone', 'deliveryAddress', 'notes', 'updatedAt'])
+            && incoming().customerName == 'Redacted Customer'
+            && incoming().customerEmail == 'redacted@anonymized.haibahair.co.ke'
+            && incoming().customerPhone == '0700000000'
+            && incoming().deliveryAddress == 'Redacted for KDPA request'
+          )
         );
       allow delete: if false;
     }
@@ -474,11 +494,109 @@ service cloud.firestore {
         && isValidOrderTracking(incoming())
         && isAdmin()
         && incoming().merchantReference == existing().merchantReference
-        && incoming().phoneLast4 == existing().phoneLast4
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['fulfillmentStatus', 'paymentStatus', 'deliveryEta', 'updatedAt']);
+        && (
+          (
+            incoming().phoneLast4 == existing().phoneLast4
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fulfillmentStatus', 'paymentStatus', 'deliveryEta', 'updatedAt'])
+          ) ||
+          (
+            incoming().phoneLast4 == '0000'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['phoneLast4', 'updatedAt'])
+          )
+        );
       allow delete: if false;
+    }
+
+    function isValidStockReservation(data) {
+      return data.keys().hasAll(['id', 'items', 'status', 'expiresAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'items', 'status', 'expiresAt', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.size() >= 4 && data.id.size() <= 64 && data.id.matches('^[A-Z0-9\\-_]+$')
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 25
+        && data.items[0] is map
+        && data.items[0].keys().hasAll(['productId', 'sku', 'quantity'])
+        && data.items[0].keys().hasOnly(['productId', 'sku', 'quantity'])
+        && isValidId(data.items[0].productId)
+        && data.items[0].sku is string && data.items[0].sku.size() >= 1 && data.items[0].sku.size() <= 64
+        && data.items[0].quantity is number && data.items[0].quantity >= 1 && data.items[0].quantity <= 20
+        && data.items[data.items.size() - 1] is map
+        && data.items[data.items.size() - 1].keys().hasAll(['productId', 'sku', 'quantity'])
+        && data.items[data.items.size() - 1].keys().hasOnly(['productId', 'sku', 'quantity'])
+        && isValidId(data.items[data.items.size() - 1].productId)
+        && data.items[data.items.size() - 1].sku is string && data.items[data.items.size() - 1].sku.size() >= 1 && data.items[data.items.size() - 1].sku.size() <= 64
+        && data.items[data.items.size() - 1].quantity is number && data.items[data.items.size() - 1].quantity >= 1 && data.items[data.items.size() - 1].quantity <= 20
+        && data.status in ['ACTIVE', 'CONSUMED', 'RELEASED']
+        && data.expiresAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /stockReservations/{reservationId} {
+      allow get: if isValidId(reservationId) && (isAdmin() || existing().status == 'ACTIVE');
+      allow list: if isAdmin() || existing().status == 'ACTIVE';
+      allow create: if isValidId(reservationId)
+        && isValidStockReservation(incoming())
+        && incoming().id == reservationId
+        && incoming().status == 'ACTIVE'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().expiresAt > request.time
+        && incoming().expiresAt <= request.time + duration.value(20, 'm')
+        && exists(/databases/$(database)/documents/orders/$(reservationId));
+      allow update: if isValidId(reservationId)
+        && isValidStockReservation(incoming())
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().items == existing().items
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(reservationId) && isAdmin();
+    }
+
+    function isValidDataRequest(data) {
+      return data.keys().hasAll([
+          'id', 'requestType', 'contact', 'orderReference', 'details',
+          'status', 'resolutionNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'requestType', 'contact', 'orderReference', 'details',
+          'status', 'resolutionNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.requestType in ['ACCESS', 'CORRECTION', 'ERASURE', 'OPT_OUT']
+        && data.contact is string && data.contact.size() >= 5 && data.contact.size() <= 160
+        && data.orderReference is string && data.orderReference.size() <= 64
+        && data.details is string && data.details.size() <= 500
+        && data.status in ['PENDING', 'IN_REVIEW', 'COMPLETED', 'REJECTED']
+        && data.resolutionNote is string && data.resolutionNote.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /dataRequests/{requestId} {
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(requestId)
+        && isValidDataRequest(incoming())
+        && incoming().id == requestId
+        && incoming().status == 'PENDING'
+        && incoming().resolutionNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isValidDataRequest(incoming())
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().requestType == existing().requestType
+        && incoming().contact == existing().contact
+        && incoming().orderReference == existing().orderReference
+        && incoming().details == existing().details
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'updatedAt']);
+      allow delete: if isValidId(requestId) && isAdmin();
     }
   }
 }

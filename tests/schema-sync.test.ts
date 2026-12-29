@@ -4,6 +4,9 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
   VALIDATION_LIMITS,
+  dataRequestCreateSchema,
+  dataRequestStatusSchema,
+  dataRequestTypeSchema,
   fulfillmentStatusSchema,
   inventoryAdjustmentTypeSchema,
   orderCreateSchema,
@@ -234,12 +237,60 @@ describe('Schema & firestore.rules synchronization', () => {
     );
   });
 
+  it('keeps StockReservation fields aligned between blueprint and firestore.rules', () => {
+    const resFn = extractRuleFunctionBody('isValidStockReservation');
+    const ruleAllowed = sortStrings(extractHasOnlyKeys(resFn, 'isValidStockReservation'));
+    const ruleRequired = sortStrings(extractHasAllKeys(resFn, 'isValidStockReservation'));
+    const blueprintKeys = sortStrings(Object.keys(blueprint.entities.StockReservation.properties));
+    const blueprintRequired = sortStrings(blueprint.entities.StockReservation.required);
+
+    assert.deepEqual(blueprintKeys, ruleAllowed);
+    assert.deepEqual(blueprintRequired, ruleRequired);
+    assert.match(resFn, /data\.items\[data\.items\.size\(\) - 1\]/);
+  });
+
+  it('keeps DataRequest fields and enums aligned across validation.ts, firestore.rules, and blueprint', () => {
+    const drFn = extractRuleFunctionBody('isValidDataRequest');
+    const ruleAllowed = sortStrings(extractHasOnlyKeys(drFn, 'isValidDataRequest'));
+    const ruleRequired = sortStrings(extractHasAllKeys(drFn, 'isValidDataRequest'));
+    const zodKeys = sortStrings([...Object.keys(dataRequestCreateSchema.shape), 'createdAt', 'updatedAt']);
+    const blueprintKeys = sortStrings(Object.keys(blueprint.entities.DataRequest.properties));
+    const blueprintRequired = sortStrings(blueprint.entities.DataRequest.required);
+
+    assert.deepEqual(zodKeys, ruleAllowed);
+    assert.deepEqual(blueprintKeys, ruleAllowed);
+    assert.deepEqual(blueprintRequired, ruleRequired);
+
+    const typeMatch = drFn.match(/data\.requestType in \[([^\]]+)\]/);
+    assert.ok(typeMatch, 'isValidDataRequest must enumerate requestType');
+    assert.deepEqual(sortStrings(parseQuotedList(typeMatch[1])), sortStrings([...dataRequestTypeSchema.options]));
+    assert.deepEqual(
+      sortStrings(blueprint.entities.DataRequest.properties.requestType.enum || []),
+      sortStrings([...dataRequestTypeSchema.options]),
+    );
+
+    const statusMatch = drFn.match(/data\.status in \[([^\]]+)\]/);
+    assert.ok(statusMatch, 'isValidDataRequest must enumerate status');
+    assert.deepEqual(sortStrings(parseQuotedList(statusMatch[1])), sortStrings([...dataRequestStatusSchema.options]));
+    assert.deepEqual(
+      sortStrings(blueprint.entities.DataRequest.properties.status.enum || []),
+      sortStrings([...dataRequestStatusSchema.options]),
+    );
+
+    // Ensure zero public read/list/delete and admin-only PII anonymization paths exist
+    assert.match(rulesText, /match \/dataRequests\/\{requestId\}[\s\S]*allow get: if isValidId\(requestId\) && isAdmin\(\);[\s\S]*allow list: if isAdmin\(\);/);
+    assert.match(rulesText, /incoming\(\)\.customerEmail == 'redacted@anonymized\.haibahair\.co\.ke'/);
+    assert.match(rulesText, /incoming\(\)\.phoneLast4 == '0000'/);
+  });
+
   it('preserves global Firestore security invariants', () => {
     assert.match(rulesText, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
     assert.match(rulesText, /function isValidId\(id\)/);
     assert.match(rulesText, /incoming\(\)\.updatedAt == request\.time/);
     assert.match(rulesText, /incoming\(\)\.createdAt == request\.time/);
     assert.match(rulesText, /match \/inventoryLogs\/\{logId\}[\s\S]*allow update: if false;[\s\S]*allow delete: if false;/);
+    assert.match(rulesText, /data\.items\[data\.items\.size\(\) - 1\]/);
+    assert.match(rulesText, /data\.deliveryZones\[data\.deliveryZones\.size\(\) - 1\]/);
   });
 
   it('enforces runtime validation rules in Zod schemas', () => {

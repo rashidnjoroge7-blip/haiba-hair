@@ -1,6 +1,10 @@
-import { ArrowLeft, MessageCircle } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { ArrowLeft, CheckCircle2, MessageCircle, ShieldCheck } from 'lucide-react';
+import { formatUserError } from '../lib/errors';
 import { formatKes, getWhatsAppHref } from '../lib/format';
-import type { StorefrontSettings } from '../lib/types';
+import { openPrivacyPreferences } from '../lib/privacy';
+import { createDataRequestPublic } from '../lib/storeService';
+import type { DataRequestType, StorefrontSettings } from '../lib/types';
 
 export type InfoPageType = 'shipping' | 'returns' | 'privacy' | 'terms' | 'not-found';
 
@@ -10,7 +14,44 @@ interface InfoPagesProps {
   onBackToShop: () => void;
 }
 
+const REQUEST_TYPE_OPTIONS: Array<{ value: DataRequestType; label: string; help: string }> = [
+  { value: 'ACCESS', label: 'Access / Export My Data', help: 'Request a copy of order or alert records tied to your email or phone.' },
+  { value: 'CORRECTION', label: 'Correct My Details', help: 'Fix an inaccurate name, phone number, email, or delivery address.' },
+  { value: 'ERASURE', label: 'Delete / Anonymize Data', help: 'Remove restock alerts and redact personal details from past orders.' },
+  { value: 'OPT_OUT', label: 'Opt Out of Alerts', help: 'Stop receiving back-in-stock notifications for your contact details.' },
+];
+
 export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
+  const [requestType, setRequestType] = useState<DataRequestType>('ACCESS');
+  const [contact, setContact] = useState('');
+  const [orderReference, setOrderReference] = useState('');
+  const [details, setDetails] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [submittedRef, setSubmittedRef] = useState('');
+
+  const handleSubmitDataRequest = async (e: FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+    setSubmitting(true);
+    try {
+      const refId = await createDataRequestPublic({
+        requestType,
+        contact,
+        orderReference,
+        details,
+      });
+      setSubmittedRef(refId);
+      setContact('');
+      setOrderReference('');
+      setDetails('');
+    } catch (err) {
+      setFormError(formatUserError(err, 'Could not submit your request. Please check your details and try again.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   if (page === 'not-found') {
     return (
       <main className="max-w-xl mx-auto px-4 sm:px-6 lg:px-8 py-28 text-center">
@@ -84,8 +125,12 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
           body: 'Your contact details are used solely for order confirmation, courier dispatch updates, exchange support, and receipts. We never sell or rent customer data to third parties.',
         },
         {
+          heading: 'Your Rights Under Kenya’s Data Protection Act (KDPA, 2019)',
+          body: 'You may request access to, correction of, or deletion of your personal data and restock-alert contact details at any time. Order records are retained only as long as required for delivery support, warranty/exchange handling, and statutory accounting obligations.',
+        },
+        {
           heading: 'Discreet Packaging & Requests',
-          body: `All parcels ship without product descriptions on the exterior label. To update or request deletion of your order contact details, reach us via WhatsApp at ${settings.whatsappPhone} or call ${settings.supportPhone}.`,
+          body: `All parcels ship without product descriptions on the exterior label. To update, export, opt out of restock alerts, or request deletion of your contact details, use the request form below, reach us via WhatsApp at ${settings.whatsappPhone}, or call ${settings.supportPhone}.`,
         },
       ],
     },
@@ -132,6 +177,141 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
             <p className="text-sm text-zinc-300 leading-relaxed">{section.body}</p>
           </section>
         ))}
+
+        {page === 'privacy' && (
+          <section className="space-y-4 pt-6 border-t border-zinc-800">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-gold-400 shrink-0" />
+                <h2 className="text-base font-semibold text-white">Submit a Data Rights Request</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => openPrivacyPreferences()}
+                className="text-xs font-medium text-gold-300 hover:text-gold-200 underline underline-offset-4 cursor-pointer"
+              >
+                Manage browser storage
+              </button>
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Exercise your rights under the Kenya Data Protection Act (2019). Requests are reviewed privately by our team—we will verify your contact details before sharing or modifying any record.
+            </p>
+
+            {submittedRef ? (
+              <div className="p-5 rounded-xl bg-emerald-500/10 border border-emerald-500/35 space-y-2">
+                <div className="flex items-center gap-2 text-emerald-300">
+                  <CheckCircle2 className="w-5 h-5 shrink-0" />
+                  <p className="text-sm font-semibold">Request received</p>
+                </div>
+                <p className="text-xs text-zinc-200 leading-relaxed">
+                  Reference ID: <span className="font-mono text-gold-300">{submittedRef}</span>. Please keep this reference for follow-up via WhatsApp or phone.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSubmittedRef('')}
+                  className="mt-1 text-xs font-medium text-zinc-300 hover:text-white underline cursor-pointer"
+                >
+                  Submit another request
+                </button>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleSubmitDataRequest}
+                className="rounded-xl bg-obsidian-900 border border-zinc-800 p-5 space-y-4"
+              >
+                <div className="space-y-1.5">
+                  <label htmlFor="dsar-type" className="block text-xs font-medium text-zinc-300">
+                    Request Type
+                  </label>
+                  <select
+                    id="dsar-type"
+                    value={requestType}
+                    onChange={(e) => setRequestType(e.target.value as DataRequestType)}
+                    className="w-full px-3 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-700 text-sm text-white focus:outline-none focus:border-gold-500"
+                  >
+                    {REQUEST_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-zinc-500">
+                    {REQUEST_TYPE_OPTIONS.find((opt) => opt.value === requestType)?.help}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label htmlFor="dsar-contact" className="block text-xs font-medium text-zinc-300">
+                      Email or Kenyan Phone *
+                    </label>
+                    <input
+                      id="dsar-contact"
+                      type="text"
+                      required
+                      maxLength={160}
+                      value={contact}
+                      onChange={(e) => setContact(e.target.value)}
+                      placeholder="0712345678 or name@example.com"
+                      className="w-full px-3 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-700 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="dsar-ref" className="block text-xs font-medium text-zinc-300">
+                      Order Reference (optional)
+                    </label>
+                    <input
+                      id="dsar-ref"
+                      type="text"
+                      maxLength={64}
+                      value={orderReference}
+                      onChange={(e) => setOrderReference(e.target.value.toUpperCase())}
+                      placeholder="e.g. HBH-..."
+                      className="w-full px-3 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-700 text-sm font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="dsar-details" className="block text-xs font-medium text-zinc-300">
+                    Additional Details (optional)
+                  </label>
+                  <textarea
+                    id="dsar-details"
+                    rows={3}
+                    maxLength={500}
+                    value={details}
+                    onChange={(e) => setDetails(e.target.value)}
+                    placeholder="Tell us what you would like updated, exported, or removed..."
+                    className="w-full px-3 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-700 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500 resize-y"
+                  />
+                  <p className="text-[11px] text-zinc-500 text-right tabular-nums">
+                    {details.length}/500
+                  </p>
+                </div>
+
+                {formError && (
+                  <p role="alert" className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
+                    {formError}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <p className="text-[11px] text-zinc-500">
+                    Records are never publicly searchable.
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-4 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {submitting ? 'Submitting...' : 'Submit Request'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        )}
 
         {page === 'shipping' && (
           <section className="space-y-3 pt-4 border-t border-zinc-800">

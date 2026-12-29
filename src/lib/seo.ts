@@ -43,18 +43,67 @@ function toAbsoluteUrl(maybeRelative: string): string {
   return `${window.location.origin}${normalized}`;
 }
 
+const ROUTE_META: Record<string, { title: string; description: string }> = {
+  '/shipping': {
+    title: 'Shipping & Delivery — Mombasa & Kenya | HaibaHair',
+    description:
+      'Same-day discreet Mombasa delivery and tracked nationwide Kenya courier rates from HaibaHair (haibahair.co.ke).',
+  },
+  '/returns': {
+    title: 'Returns & Exchanges — 48-Hour Policy | HaibaHair',
+    description:
+      'Review HaibaHair hygiene standards and 48-hour exchange policy for unworn human hair wigs, bundles, and closures.',
+  },
+  '/privacy': {
+    title: 'Privacy Policy & Data Protection | HaibaHair',
+    description:
+      'Learn how HaibaHair protects customer order information in line with the Kenya Data Protection Act (KDPA, 2019).',
+  },
+  '/terms': {
+    title: 'Terms of Service | HaibaHair',
+    description:
+      'Pricing in KES, order confirmation, payment verification, and human hair care terms for haibahair.co.ke.',
+  },
+  '/track': {
+    title: 'Track Your Order | HaibaHair',
+    description:
+      'Check live dispatch and payment status for your HaibaHair Mombasa or nationwide Kenya delivery.',
+  },
+  '/cart': {
+    title: 'Your Shopping Bag | HaibaHair',
+    description:
+      'Review your selected HaibaHair units and checkout securely via Pesapal M-Pesa/card or WhatsApp concierge.',
+  },
+  '/checkout': {
+    title: 'Secure Checkout | HaibaHair',
+    description:
+      'Complete your HaibaHair order with Mombasa same-day or nationwide Kenya delivery and verified payment.',
+  },
+};
+
+function removeMetaByProperty(property: string): void {
+  const tag = document.querySelector<HTMLMetaElement>(`meta[property="${property}"]`);
+  if (tag) tag.remove();
+}
+
 export function resetDefaultSeo(pathname = window.location.pathname): void {
-  document.title = DEFAULT_TITLE;
+  const routeCopy = ROUTE_META[pathname] || {
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+  };
+  document.title = routeCopy.title;
   const canonicalUrl = `${window.location.origin}${pathname || '/'}`;
-  setMetaByName('description', DEFAULT_DESCRIPTION);
-  setMetaByProperty('og:title', DEFAULT_TITLE);
-  setMetaByProperty('og:description', DEFAULT_DESCRIPTION);
+  setMetaByName('description', routeCopy.description);
+  setMetaByProperty('og:title', routeCopy.title);
+  setMetaByProperty('og:description', routeCopy.description);
   setMetaByProperty('og:type', 'website');
   setMetaByProperty('og:url', canonicalUrl);
   setMetaByProperty('og:image', toAbsoluteUrl(DEFAULT_OG_IMAGE));
+  removeMetaByProperty('product:price:amount');
+  removeMetaByProperty('product:price:currency');
   setMetaByName('twitter:card', 'summary_large_image');
-  setMetaByName('twitter:title', DEFAULT_TITLE);
-  setMetaByName('twitter:description', DEFAULT_DESCRIPTION);
+  setMetaByName('twitter:title', routeCopy.title);
+  setMetaByName('twitter:description', routeCopy.description);
   setMetaByName('twitter:image', toAbsoluteUrl(DEFAULT_OG_IMAGE));
   setCanonical(canonicalUrl);
   const existing = document.getElementById(JSON_LD_SCRIPT_ID);

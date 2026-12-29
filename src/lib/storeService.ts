@@ -3,20 +3,33 @@ import {
   doc,
   getDoc,
   getDocs,
-  increment,
   limit,
+  onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   deleteDoc,
   orderBy,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import { BOOTSTRAP_ADMIN_EMAIL, db, handleFirestoreError, OperationType } from './firebase';
+import { RESERVATION_TTL_MS } from './reservations';
 import { DEFAULT_SETTINGS, INITIAL_PRODUCTS } from './seedData';
 import type { PromoCodeRecord } from './promo';
 import type {
+  InventoryAdjustmentType,
+  InventoryLogEntry,
+  Product as CommerceProduct,
+  ProductStatus,
+} from '../../types/commerce';
+import type {
+  DataRequest,
+  DataRequestStatus,
+  DataRequestType,
   FulfillmentStatus,
   Order,
   OrderTrackingRecord,
@@ -24,9 +37,14 @@ import type {
   Product,
   ProductReview,
   RestockAlert,
+  StockReservation,
+  StockReservationItem,
+  StockReservationStatus,
   StorefrontSettings,
 } from './types';
 import {
+  dataRequestCreateSchema,
+  dataRequestUpdateSchema,
   docIdSchema,
   orderCreateSchema,
   orderFulfillmentUpdateSchema,
@@ -524,6 +542,121 @@ export async function deleteRestockAlertAdmin(alertId: string): Promise<void> {
   }
 }
 
+// ---------- KDPA 2019 Data Subject Rights Requests & Order PII Anonymization ----------
+export const REDACTED_ORDER_FIELDS = {
+  customerName: 'Redacted Customer',
+  customerEmail: 'redacted@anonymized.haibahair.co.ke',
+  customerPhone: '0700000000',
+  deliveryAddress: 'Redacted for KDPA request',
+} as const;
+
+export async function createDataRequestPublic(input: {
+  requestType: DataRequestType;
+  contact: string;
+  orderReference?: string;
+  details?: string;
+}): Promise<string> {
+  const id = `dsar-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const validated = validateOrThrow(
+    dataRequestCreateSchema,
+    {
+      id,
+      requestType: input.requestType,
+      contact: input.contact.trim(),
+      orderReference: (input.orderReference || '').trim().toUpperCase(),
+      details: (input.details || '').trim(),
+      status: 'PENDING' as const,
+      resolutionNote: '' as const,
+    },
+    'Please check your request details and try again.',
+  );
+  const path = `dataRequests/${validated.id}`;
+  try {
+    await setDoc(doc(db, 'dataRequests', validated.id), {
+      ...validated,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return validated.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchDataRequestsAdmin(): Promise<DataRequest[]> {
+  const path = 'dataRequests';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(200));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as DataRequest);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateDataRequestAdmin(
+  requestId: string,
+  status: DataRequestStatus,
+  resolutionNote: string,
+): Promise<void> {
+  const validated = validateOrThrow(
+    dataRequestUpdateSchema,
+    {
+      id: requestId,
+      status,
+      resolutionNote: resolutionNote.trim(),
+    },
+    'Invalid data request update.',
+  );
+  const path = `dataRequests/${validated.id}`;
+  try {
+    await updateDoc(doc(db, 'dataRequests', validated.id), {
+      status: validated.status,
+      resolutionNote: validated.resolutionNote,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteDataRequestAdmin(requestId: string): Promise<void> {
+  const validId = validateOrThrow(docIdSchema, requestId, 'Invalid request ID.');
+  const path = `dataRequests/${validId}`;
+  try {
+    await deleteDoc(doc(db, 'dataRequests', validId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function anonymizeOrderPiiAdmin(
+  merchantReference: string,
+  reasonNote = 'Customer PII redacted under KDPA 2019 request.',
+): Promise<void> {
+  const cleanRef = validateOrThrow(docIdSchema, merchantReference.trim().toUpperCase(), 'Invalid order reference.');
+  const path = `orders/${cleanRef}`;
+  const safeNote = reasonNote.trim().slice(0, 500);
+  try {
+    await updateDoc(doc(db, 'orders', cleanRef), {
+      customerName: REDACTED_ORDER_FIELDS.customerName,
+      customerEmail: REDACTED_ORDER_FIELDS.customerEmail,
+      customerPhone: REDACTED_ORDER_FIELDS.customerPhone,
+      deliveryAddress: REDACTED_ORDER_FIELDS.deliveryAddress,
+      notes: safeNote,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+  await updateDoc(doc(db, 'orderTracking', cleanRef), {
+    phoneLast4: '0000',
+    updatedAt: serverTimestamp(),
+  }).catch(() => {
+    // Legacy orders created before tracking snapshots exist won't have a doc
+  });
+}
+
 // ---------- Moderated Customer Reviews ----------
 export async function fetchApprovedReviewsPublic(productId: string): Promise<ProductReview[]> {
   const validId = productId.trim();
@@ -692,13 +825,295 @@ export async function incrementPromoUsageAdmin(code: string): Promise<boolean> {
   const cleanCode = code.trim().toUpperCase();
   if (!/^[A-Z0-9\-_]{2,32}$/.test(cleanCode)) return false;
   const ref = doc(db, 'promoCodes', cleanCode);
-  const snap = await getDoc(ref);
-  if (!snap.exists()) return false;
-  const currentUsed = Math.max(0, Math.round(Number(snap.data().usedCount) || 0));
-  if (currentUsed >= 1_000_000) return false;
-  await updateDoc(ref, {
-    usedCount: increment(1),
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return false;
+    const data = snap.data();
+    const currentUsed = Math.max(0, Math.round(Number(data.usedCount) || 0));
+    const maxUses = Math.max(0, Math.round(Number(data.maxUses) || 0));
+    if (currentUsed >= 1_000_000) return false;
+    if (maxUses > 0 && currentUsed >= maxUses) return false;
+    tx.update(ref, {
+      usedCount: currentUsed + 1,
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  });
+}
+
+// ---------- Timestamp & Real-Time Mapping Helpers ----------
+function toIsoStringSafe(value: unknown): string {
+  if (!value) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object' && value !== null) {
+    if ('toDate' in value && typeof (value as { toDate: unknown }).toDate === 'function') {
+      return (value as { toDate: () => Date }).toDate().toISOString();
+    }
+    if ('seconds' in value && typeof (value as { seconds: unknown }).seconds === 'number') {
+      return new Date((value as { seconds: number }).seconds * 1000).toISOString();
+    }
+  }
+  return '';
+}
+
+function mapSnapshotToStoreProduct(id: string, data: Record<string, unknown>): Product {
+  const imageUrl = typeof data.imageUrl === 'string' ? data.imageUrl : '';
+  const images = Array.isArray(data.images)
+    ? data.images.filter((u): u is string => typeof u === 'string' && Boolean(u))
+    : imageUrl
+      ? [imageUrl]
+      : [];
+  const rawVariantStock = data.variantStock;
+  const variantStock =
+    rawVariantStock && typeof rawVariantStock === 'object' && !Array.isArray(rawVariantStock)
+      ? Object.fromEntries(
+          Object.entries(rawVariantStock as Record<string, unknown>).map(([k, v]) => [
+            k,
+            Math.max(0, Math.round(Number(v) || 0)),
+          ]),
+        )
+      : undefined;
+
+  return {
+    ...(data as unknown as Product),
+    id: typeof data.id === 'string' && data.id ? data.id : id,
+    stock: Math.max(0, Math.round(Number(data.stock) || 0)),
+    lowStockThreshold: Math.max(0, Math.round(Number(data.lowStockThreshold) || 0)),
+    priceKes: Math.max(0, Math.round(Number(data.priceKes) || 0)),
+    compareAtKes: Math.max(0, Math.round(Number(data.compareAtKes) || 0)),
+    published: Boolean(data.published),
+    featured: Boolean(data.featured),
+    archived: Boolean(data.archived),
+    imageUrl: imageUrl || images[0] || '',
+    images,
+    ...(variantStock && Object.keys(variantStock).length > 0 ? { variantStock } : {}),
+    createdAt: toIsoStringSafe(data.createdAt),
+    updatedAt: toIsoStringSafe(data.updatedAt),
+  };
+}
+
+function mapSnapshotToCommerceProduct(
+  id: string,
+  data: Record<string, unknown>,
+  existingCost?: number,
+): CommerceProduct {
+  const published = Boolean(data.published);
+  const archived = Boolean(data.archived);
+  const status: ProductStatus = archived ? 'ARCHIVED' : published ? 'ACTIVE' : 'DRAFT';
+  const imageUrl = typeof data.imageUrl === 'string' ? data.imageUrl : '';
+  const images = Array.isArray(data.images)
+    ? data.images.filter((u): u is string => typeof u === 'string' && Boolean(u))
+    : imageUrl
+      ? [imageUrl]
+      : [];
+  const rawVariantStock = data.variantStock;
+  const variantStock =
+    rawVariantStock && typeof rawVariantStock === 'object' && !Array.isArray(rawVariantStock)
+      ? Object.fromEntries(
+          Object.entries(rawVariantStock as Record<string, unknown>).map(([k, v]) => [
+            k,
+            Math.max(0, Math.round(Number(v) || 0)),
+          ]),
+        )
+      : undefined;
+
+  return {
+    id: typeof data.id === 'string' && data.id ? data.id : id,
+    title: String(data.title || ''),
+    slug: String(data.slug || ''),
+    sku: String(data.sku || ''),
+    category: String(data.category || ''),
+    tags: Array.isArray(data.tags) ? (data.tags as string[]) : [],
+    price: Math.max(0, Math.round(Number(data.priceKes) || 0)),
+    compareAtPrice: Math.max(0, Math.round(Number(data.compareAtKes) || 0)),
+    ...(existingCost !== undefined ? { costPriceKes: existingCost } : {}),
+    stock: Math.max(0, Math.round(Number(data.stock) || 0)),
+    ...(variantStock && Object.keys(variantStock).length > 0 ? { variantStock } : {}),
+    lowStockThreshold: Math.max(0, Math.round(Number(data.lowStockThreshold) || 0)),
+    status,
+    featured: Boolean(data.featured),
+    shortDescription: typeof data.shortDescription === 'string' ? data.shortDescription : '',
+    description: String(data.description || ''),
+    details: String(data.details || ''),
+    images,
+    relatedProductIds: Array.isArray(data.pinnedRelatedIds) ? (data.pinnedRelatedIds as string[]) : [],
+    visualKey: String(data.visualKey || ''),
+    ...(Array.isArray(data.lengths) && data.lengths.length ? { lengths: data.lengths as string[] } : {}),
+    ...(Array.isArray(data.colors) && data.colors.length ? { colors: data.colors as string[] } : {}),
+    ...(Array.isArray(data.densities) && data.densities.length ? { densities: data.densities as string[] } : {}),
+    ...(typeof data.texture === 'string' && data.texture ? { texture: data.texture } : {}),
+    ...(typeof data.laceType === 'string' && data.laceType ? { laceType: data.laceType } : {}),
+    ...(typeof data.hairOrigin === 'string' && data.hairOrigin ? { hairOrigin: data.hairOrigin } : {}),
+    ...(typeof data.capSize === 'string' && data.capSize ? { capSize: data.capSize } : {}),
+    createdAt: toIsoStringSafe(data.createdAt),
+    updatedAt: toIsoStringSafe(data.updatedAt),
+  };
+}
+
+function mapSnapshotToInventoryLog(id: string, data: Record<string, unknown>): InventoryLogEntry {
+  return {
+    id: typeof data.id === 'string' && data.id ? data.id : id,
+    timestamp: toIsoStringSafe(data.createdAt),
+    productId: String(data.productId || ''),
+    productTitle: String(data.productTitle || ''),
+    sku: String(data.sku || ''),
+    previousStock: Number(data.previousStock) || 0,
+    delta: Number(data.delta) || 0,
+    newStock: Number(data.newStock) || 0,
+    adjustmentType: (String(data.adjustmentType || 'CORRECTION') as InventoryAdjustmentType),
+    reason: String(data.reason || ''),
+    adminUser: String(data.adminUser || ''),
+  };
+}
+
+// ---------- Soft Stock Reservations (15 min TTL, zero PII) ----------
+export async function createStockReservation(
+  merchantReference: string,
+  items: StockReservationItem[],
+): Promise<void> {
+  const cleanId = merchantReference.trim().toUpperCase();
+  if (!/^[A-Z0-9\-_]{4,64}$/.test(cleanId) || items.length === 0) return;
+  const safeItems = items
+    .slice(0, 25)
+    .map((item) => ({
+      productId: item.productId.trim(),
+      sku: (item.sku || 'DEFAULT').trim().toUpperCase().slice(0, 64),
+      quantity: Math.min(20, Math.max(1, Math.round(Number(item.quantity) || 1))),
+    }))
+    .filter((item) => Boolean(item.productId));
+  if (safeItems.length === 0) return;
+
+  await setDoc(doc(db, 'stockReservations', cleanId), {
+    id: cleanId,
+    items: safeItems,
+    status: 'ACTIVE' satisfies StockReservationStatus,
+    expiresAt: Timestamp.fromMillis(Date.now() + RESERVATION_TTL_MS),
+    createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
-  return true;
 }
+
+export async function updateStockReservationStatusAdmin(
+  merchantReference: string,
+  status: 'CONSUMED' | 'RELEASED',
+): Promise<void> {
+  const cleanId = merchantReference.trim().toUpperCase();
+  if (!/^[A-Z0-9\-_]{4,64}$/.test(cleanId)) return;
+  await updateDoc(doc(db, 'stockReservations', cleanId), {
+    status,
+    updatedAt: serverTimestamp(),
+  }).catch(() => {
+    // Legacy orders or expired uncreated holds won't have a reservation doc
+  });
+}
+
+// ---------- Real-Time Firestore Subscriptions (bounded, quota-safe) ----------
+export function subscribePublicProducts(
+  onData: (products: Product[]) => void,
+  onError?: (err: unknown) => void,
+): Unsubscribe {
+  const q = query(
+    collection(db, 'products'),
+    where('published', '==', true),
+    where('archived', '==', false),
+    limit(100),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => mapSnapshotToStoreProduct(d.id, d.data() as Record<string, unknown>)));
+    },
+    (err) => {
+      onError?.(err);
+    },
+  );
+}
+
+export function subscribeActiveReservations(
+  onData: (reservations: StockReservation[]) => void,
+  onError?: (err: unknown) => void,
+): Unsubscribe {
+  const q = query(
+    collection(db, 'stockReservations'),
+    where('status', '==', 'ACTIVE'),
+    limit(100),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(
+        snap.docs.map((d) => ({
+          ...(d.data() as StockReservation),
+          id: d.id,
+        })),
+      );
+    },
+    (err) => {
+      onError?.(err);
+    },
+  );
+}
+
+export function subscribeAdminProducts(
+  onData: (products: CommerceProduct[]) => void,
+  getExistingCosts: () => Map<string, number>,
+  onError?: (err: unknown) => void,
+): Unsubscribe {
+  const q = query(collection(db, 'products'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const costMap = getExistingCosts();
+      const mapped = snap.docs
+        .map((d) =>
+          mapSnapshotToCommerceProduct(
+            d.id,
+            d.data() as Record<string, unknown>,
+            costMap.get(d.id),
+          ),
+        )
+        .sort((a, b) => a.title.localeCompare(b.title));
+      onData(mapped);
+    },
+    (err) => {
+      onError?.(err);
+    },
+  );
+}
+
+export function subscribeInventoryLogsAdmin(
+  onData: (logs: InventoryLogEntry[]) => void,
+  onError?: (err: unknown) => void,
+): Unsubscribe {
+  const q = query(collection(db, 'inventoryLogs'), orderBy('createdAt', 'desc'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(
+        snap.docs.map((d) =>
+          mapSnapshotToInventoryLog(d.id, d.data() as Record<string, unknown>),
+        ),
+      );
+    },
+    (err) => {
+      onError?.(err);
+    },
+  );
+}
+
+export function subscribeOrdersAdmin(
+  onData: (orders: Order[]) => void,
+  onError?: (err: unknown) => void,
+): Unsubscribe {
+  const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => d.data() as Order));
+    },
+    (err) => {
+      onError?.(err);
+    },
+  );
+}
+

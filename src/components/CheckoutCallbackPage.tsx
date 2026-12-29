@@ -9,6 +9,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { formatKes, getWhatsAppHref } from '../lib/format';
+import { fetchWithTimeoutAndRetry } from '../lib/http';
 import type { PesapalStatusResult, StorefrontSettings } from '../lib/types';
 
 interface CheckoutCallbackPageProps {
@@ -53,20 +54,27 @@ export function CheckoutCallbackPage({
 
   const verifyPayment = async () => {
     if (!trackingId) return;
+    if (!/^[a-zA-Z0-9\-_]{4,128}$/.test(trackingId.trim())) {
+      setLoading(false);
+      setErrorMsg('The payment tracking reference in this link is invalid. Please contact support or track your order manually.');
+      return;
+    }
     setLoading(true);
     setErrorMsg('');
     try {
-      const resp = await fetch(
-        `/api/pesapal/status?orderTrackingId=${encodeURIComponent(trackingId)}`,
+      const resp = await fetchWithTimeoutAndRetry(
+        `/api/pesapal/status?orderTrackingId=${encodeURIComponent(trackingId.trim())}`,
+        { cache: 'no-store' },
+        { timeoutMs: 12_000, retries: 1, fallbackMessage: 'Payment status check timed out. Tap Refresh Status to try again.' },
       );
-      const data = (await resp.json()) as PesapalStatusResult & { message?: string };
+      const data = (await resp.json().catch(() => ({}))) as PesapalStatusResult & { message?: string };
       if (!resp.ok) {
         setErrorMsg(data.message || 'Unable to verify payment status with Pesapal right now.');
       } else {
         setStatusResult(data);
       }
     } catch {
-      setErrorMsg('Network error while checking payment status.');
+      setErrorMsg('Network error while checking payment status. Please try again in a moment.');
     } finally {
       setLoading(false);
     }

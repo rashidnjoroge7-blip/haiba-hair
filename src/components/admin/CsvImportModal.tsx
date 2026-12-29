@@ -274,7 +274,9 @@ function validateAndParseRows(
     const category = getCell(cells, 'category');
     const rawPrice = getCell(cells, 'price', 'priceKes');
     const rawCompareAt = getCell(cells, 'compareAtPrice', 'compareAtKes', 'comparePrice');
+    const rawCostPrice = getCell(cells, 'costPriceKes', 'costPrice', 'cost');
     const rawStock = getCell(cells, 'stock', 'quantity');
+    const rawVariantStock = getCell(cells, 'variantStock');
     const rawLowThreshold = getCell(cells, 'lowStockThreshold', 'lowStock');
     const rawStatus = getCell(cells, 'status').toUpperCase();
     const rawFeatured = getCell(cells, 'featured');
@@ -321,9 +323,50 @@ function validateAndParseRows(
       errors.push('compareAtPrice must be a valid non-negative number.');
     }
 
+    const costPriceKes = parseNumberField(rawCostPrice);
+    if (
+      costPriceKes !== null &&
+      (Number.isNaN(costPriceKes) || costPriceKes < 0 || costPriceKes > 10_000_000)
+    ) {
+      errors.push('costPriceKes must be a valid non-negative number.');
+    }
+
     const stock = parseNumberField(rawStock);
     if (stock !== null && (Number.isNaN(stock) || stock < 0 || stock > 100_000)) {
       errors.push('Stock must be between 0 and 100,000.');
+    }
+
+    let parsedVariantStock: Record<string, number> | undefined;
+    if (rawVariantStock) {
+      const entries = splitList(rawVariantStock);
+      const map: Record<string, number> = {};
+      let badVariant = false;
+      for (const entry of entries) {
+        const sepIdx = entry.lastIndexOf(':');
+        if (sepIdx <= 0) {
+          badVariant = true;
+          break;
+        }
+        const vSku = entry.slice(0, sepIdx).trim().toUpperCase();
+        const vQty = Number(entry.slice(sepIdx + 1).trim());
+        if (!/^[A-Z0-9\-_]{1,64}$/.test(vSku) || !Number.isFinite(vQty) || vQty < 0 || vQty > 100_000) {
+          badVariant = true;
+          break;
+        }
+        map[vSku] = Math.round(vQty);
+      }
+      if (badVariant) {
+        errors.push('variantStock must use SKU:qty separated by | (e.g. HH-WIG-18:4|HH-WIG-20:2).');
+      } else if (Object.keys(map).length > 40) {
+        errors.push('Maximum 40 variant stock SKUs allowed.');
+      } else {
+        const total = Object.values(map).reduce((s, n) => s + n, 0);
+        if (total > 100_000) {
+          errors.push('Combined variantStock cannot exceed 100,000 units.');
+        } else if (Object.keys(map).length > 0) {
+          parsedVariantStock = map;
+        }
+      }
     }
 
     const lowStockThreshold = parseNumberField(rawLowThreshold);
@@ -386,10 +429,16 @@ function validateAndParseRows(
             category,
             price: Math.round(price),
             compareAtPrice: compareAtPrice !== null ? Math.round(compareAtPrice) : 0,
-            stock: stock !== null ? Math.round(stock) : 0,
+            ...(costPriceKes !== null ? { costPriceKes: Math.round(costPriceKes) } : {}),
+            stock: parsedVariantStock
+              ? Object.values(parsedVariantStock).reduce((s, n) => s + n, 0)
+              : stock !== null
+              ? Math.round(stock)
+              : 0,
+            ...(parsedVariantStock ? { variantStock: parsedVariantStock } : {}),
             lowStockThreshold: lowStockThreshold !== null ? Math.round(lowStockThreshold) : 3,
             status: resolvedStatus,
-            featured: rawFeatured ? parseOptionalBool(rawFeatured) : false,
+            featured: resolvedStatus === 'ARCHIVED' ? false : rawFeatured ? parseOptionalBool(rawFeatured) : false,
             shortDescription,
             description,
             details,

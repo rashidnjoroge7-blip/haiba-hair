@@ -63,9 +63,14 @@ export function AdminProducts({
       setEditingStockId(null);
       return;
     }
+    if (product.variantStock && Object.keys(product.variantStock).length > 0) {
+      onNotify?.('This product tracks per-variant stock. Adjust counts in Edit or Inventory Control.', 'error');
+      setEditingStockId(null);
+      return;
+    }
     const parsed = Math.round(Number(stockDraft));
     if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100_000) {
-      onNotify?.('Enter a valid non-negative whole stock count.', 'error');
+      onNotify?.('Enter a valid non-negative whole stock count (0–100,000).', 'error');
       return;
     }
     if (parsed === product.stock) {
@@ -76,6 +81,8 @@ export function AdminProducts({
     try {
       await onQuickAdjustStock(product.id, parsed, product.stock);
       setEditingStockId(null);
+    } catch {
+      // Parent displays toast; keep inline input open so admin can correct & retry
     } finally {
       setBusyId(null);
     }
@@ -123,9 +130,14 @@ export function AdminProducts({
   }, [products, search, category, statusTab]);
 
   const handleExportCsv = () => {
-    const rows = filtered.length > 0 ? filtered : products;
+    const rows = filtered;
     if (rows.length === 0) {
-      onNotify?.('No products available to export.', 'error');
+      onNotify?.(
+        products.length === 0
+          ? 'No products available to export.'
+          : 'No products match your current filter to export.',
+        'error',
+      );
       return;
     }
     const headers = [
@@ -135,7 +147,9 @@ export function AdminProducts({
       'category',
       'price',
       'compareAtPrice',
+      'costPriceKes',
       'stock',
+      'variantStock',
       'lowStockThreshold',
       'status',
       'featured',
@@ -154,15 +168,23 @@ export function AdminProducts({
     ];
     const csvLines = [
       headers.map(escapeCsvCell).join(','),
-      ...rows.map((p) =>
-        [
+      ...rows.map((p) => {
+        const serializedVariants =
+          p.variantStock && Object.keys(p.variantStock).length > 0
+            ? Object.entries(p.variantStock)
+                .map(([skuKey, qty]) => `${skuKey}:${qty}`)
+                .join('|')
+            : '';
+        return [
           p.title,
           p.sku,
           p.slug,
           p.category,
           p.price,
           p.compareAtPrice,
+          p.costPriceKes ?? '',
           p.stock,
+          serializedVariants,
           p.lowStockThreshold,
           p.status,
           p.featured ? 'true' : 'false',
@@ -180,8 +202,8 @@ export function AdminProducts({
           (p.images || []).join(';'),
         ]
           .map(escapeCsvCell)
-          .join(','),
-      ),
+          .join(',');
+      }),
     ];
     const blob = new Blob([csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -203,6 +225,8 @@ export function AdminProducts({
     setBusyId(id);
     try {
       await onUpdateProduct(id, patch);
+    } catch {
+      // Parent handles error toast
     } finally {
       setBusyId(null);
     }
@@ -214,6 +238,8 @@ export function AdminProducts({
     try {
       await onArchiveProduct(archiveTarget.id);
       setArchiveTarget(null);
+    } catch {
+      // Parent handles error toast; keep confirmation dialog open for retry
     } finally {
       setBusyId(null);
     }
@@ -234,7 +260,7 @@ export function AdminProducts({
           <button
             type="button"
             onClick={handleExportCsv}
-            disabled={products.length === 0}
+            disabled={filtered.length === 0}
             className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-4 h-4" />
@@ -459,7 +485,9 @@ export function AdminProducts({
                               <X className="w-3 h-3" />
                             </button>
                           </form>
-                        ) : onQuickAdjustStock && product.status !== 'ARCHIVED' ? (
+                        ) : onQuickAdjustStock &&
+                          product.status !== 'ARCHIVED' &&
+                          !(product.variantStock && Object.keys(product.variantStock).length > 0) ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -481,16 +509,30 @@ export function AdminProducts({
                             />
                           </button>
                         ) : (
-                          <StatusBadge
-                            label={
-                              stockInfo.label === 'Low Stock'
-                                ? `Low (${product.stock})`
-                                : stockInfo.label === 'Out of Stock'
-                                ? 'Out of Stock'
-                                : `In Stock (${product.stock})`
+                          <div
+                            className="inline-flex flex-col items-start gap-0.5"
+                            title={
+                              product.variantStock && Object.keys(product.variantStock).length > 0
+                                ? 'Tracks per-variant stock — adjust in Edit or Inventory Control'
+                                : undefined
                             }
-                            tone={stockInfo.tone}
-                          />
+                          >
+                            <StatusBadge
+                              label={
+                                stockInfo.label === 'Low Stock'
+                                  ? `Low (${product.stock})`
+                                  : stockInfo.label === 'Out of Stock'
+                                  ? 'Out of Stock'
+                                  : `In Stock (${product.stock})`
+                              }
+                              tone={stockInfo.tone}
+                            />
+                            {product.variantStock && Object.keys(product.variantStock).length > 0 && (
+                              <span className="text-[10px] text-zinc-500">
+                                {Object.keys(product.variantStock).length} variants
+                              </span>
+                            )}
+                          </div>
                         )}
                       </td>
 

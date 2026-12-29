@@ -279,11 +279,15 @@ function sanitizeVariantStock(raw: unknown): Record<string, number> | undefined 
   return count > 0 ? out : undefined;
 }
 
-function sumVariantStock(map: Record<string, number>): number {
-  return Math.min(
-    100_000,
-    Object.values(map).reduce((sum, n) => sum + Math.max(0, Math.round(Number(n) || 0)), 0),
+function sumVariantStockRaw(map: Record<string, number>): number {
+  return Object.values(map).reduce(
+    (sum, n) => sum + Math.max(0, Math.round(Number(n) || 0)),
+    0,
   );
+}
+
+function sumVariantStock(map: Record<string, number>): number {
+  return Math.min(100_000, sumVariantStockRaw(map));
 }
 
 let lastSyncedPublicAt = 0;
@@ -1062,9 +1066,12 @@ export async function listAllProductsAdmin(
 
 function makeUniqueSlug(base: string, excludeId?: string): string {
   const root = slugifyTitle(base) || `product-${Date.now()}`;
-  const existing = new Set(
-    memoryProducts.filter((p) => p.id !== excludeId).map((p) => p.slug.toLowerCase()),
-  );
+  const existing = new Set<string>();
+  for (const p of memoryProducts) {
+    if (p.id === excludeId) continue;
+    existing.add(p.slug.toLowerCase());
+    existing.add(p.id.toLowerCase());
+  }
   if (!existing.has(root)) return root;
   let counter = 2;
   while (existing.has(`${root}-${counter}`)) {
@@ -1094,6 +1101,13 @@ export async function createProductAdmin(
   const shortDescription = (payload.shortDescription || '').trim() || description.slice(0, 140);
 
   const cleanVariantStock = sanitizeVariantStock(payload.variantStock);
+  if (cleanVariantStock && sumVariantStockRaw(cleanVariantStock) > 100_000) {
+    throw new RepositoryError(
+      'STOCK_LIMIT_EXCEEDED',
+      'Combined variant stock cannot exceed 100,000 units.',
+      400,
+    );
+  }
   const resolvedStock = cleanVariantStock
     ? sumVariantStock(cleanVariantStock)
     : Math.max(0, Math.round(payload.stock ?? 0));
@@ -1160,6 +1174,7 @@ export async function createProductAdmin(
           name: docName,
           fields: productToFsFields(product),
         },
+        currentDocument: { exists: false },
         updateTransforms: [
           { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
           { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
@@ -1174,6 +1189,13 @@ export async function createProductAdmin(
     }
     const writeRes = await firestoreCommitWrite(bearerToken, writes);
     if (!writeRes.ok) {
+      if (isConcurrencyConflict(writeRes)) {
+        throw new RepositoryError(
+          'CONFLICT',
+          'A product with this slug/ID already exists. Choose a different slug or title and try again.',
+          409,
+        );
+      }
       throw new RepositoryError(
         'FIRESTORE_WRITE_FAILED',
         writeRes.error || 'Could not save the new product to Firestore.',
@@ -1263,11 +1285,38 @@ export async function updateProductAdmin(
     patch.variantStock !== undefined
       ? sanitizeVariantStock(patch.variantStock)
       : existing.variantStock;
+  if (nextVariantStock && sumVariantStockRaw(nextVariantStock) > 100_000) {
+    throw new RepositoryError(
+      'STOCK_LIMIT_EXCEEDED',
+      'Combined variant stock cannot exceed 100,000 units.',
+      400,
+    );
+  }
+  if (
+    patch.stock !== undefined &&
+    patch.variantStock === undefined &&
+    existing.variantStock &&
+    Object.keys(existing.variantStock).length > 0 &&
+    Math.round(patch.stock) !== existing.stock
+  ) {
+    throw new RepositoryError(
+      'VARIANT_REQUIRED',
+      'This product tracks stock per variant. Update individual variant counts instead of overall stock.',
+      400,
+    );
+  }
   const nextStock = nextVariantStock
     ? sumVariantStock(nextVariantStock)
     : patch.stock !== undefined
     ? Math.min(100_000, Math.max(0, Math.round(patch.stock)))
     : existing.stock;
+  const nextStatus = patch.status !== undefined ? patch.status : existing.status;
+  const nextFeatured =
+    nextStatus === 'ARCHIVED'
+      ? false
+      : patch.featured !== undefined
+      ? Boolean(patch.featured)
+      : existing.featured;
   const nextCost =
     patch.costPriceKes !== undefined && Number.isFinite(patch.costPriceKes)
       ? Math.max(0, Math.round(patch.costPriceKes))
@@ -1296,8 +1345,8 @@ export async function updateProductAdmin(
       patch.lowStockThreshold !== undefined
         ? Math.min(10_000, Math.max(0, Math.round(patch.lowStockThreshold)))
         : existing.lowStockThreshold,
-    status: patch.status !== undefined ? patch.status : existing.status,
-    featured: patch.featured !== undefined ? Boolean(patch.featured) : existing.featured,
+    status: nextStatus,
+    featured: nextFeatured,
     shortDescription: nextShortDesc,
     description: nextDescription,
     details: patch.details !== undefined ? patch.details.trim() : existing.details,
@@ -1360,6 +1409,10 @@ export async function updateProductAdmin(
     if (existsInRemote) {
       const fields = productToFsFields(updated);
       delete fields.id; // immutable ID on update
+      if (patch.variantStock !== undefined && !nextVariantStock) {
+        // Explicitly clear stale per-variant stock map when tracking is turned off
+        fields.variantStock = { mapValue: { fields: {} } };
+      }
       const fieldPaths = Object.keys(fields);
       writes.push({
         update: {
@@ -1431,11 +1484,13 @@ export async function updateProductAdmin(
 export async function archiveProductAdmin(
   id: string,
   bearerToken: string,
+  adminUser = 'admin',
 ): Promise<{ product: Product; revalidatedAt: string }> {
   const { product, revalidatedAt } = await updateProductAdmin(
     id,
     { status: 'ARCHIVED', featured: false },
     bearerToken,
+    adminUser,
   );
   return { product, revalidatedAt };
 }
@@ -1517,8 +1572,24 @@ export async function adjustInventoryAdmin(
       throw new RepositoryError('NOT_FOUND', `Product "${payload.productId}" was not found.`, 404);
     }
 
+    const tracksVariants = Boolean(
+      existing.variantStock && Object.keys(existing.variantStock).length > 0,
+    );
     const variantSku = (payload.variantSku || '').trim().toUpperCase();
-    const hasVariantTarget = Boolean(variantSku && existing.variantStock && variantSku in existing.variantStock);
+    const hasVariantTarget = Boolean(
+      tracksVariants && variantSku && existing.variantStock && variantSku in existing.variantStock,
+    );
+
+    if (tracksVariants && !hasVariantTarget) {
+      throw new RepositoryError(
+        'VARIANT_REQUIRED',
+        variantSku
+          ? `Variant SKU "${variantSku}" was not found on ${existing.sku}. Pick an existing variant SKU.`
+          : `Product ${existing.sku} tracks stock per variant. Select a specific variant SKU to adjust.`,
+        400,
+      );
+    }
+
     let previousStock = existing.stock;
     let newStock = previousStock + signedDelta;
     let nextVariantStock = existing.variantStock ? { ...existing.variantStock } : undefined;
@@ -1542,6 +1613,14 @@ export async function adjustInventoryAdmin(
         );
       }
       nextVariantStock[variantSku] = nextVarQty;
+      const nextCombinedTotal = sumVariantStockRaw(nextVariantStock);
+      if (nextCombinedTotal > 100_000) {
+        throw new RepositoryError(
+          'STOCK_LIMIT_EXCEEDED',
+          `Adjustment would push combined variant stock above 100,000 units (${nextCombinedTotal}).`,
+          400,
+        );
+      }
       newStock = nextVarQty;
       logSku = variantSku.slice(0, 48);
     } else {
@@ -1969,3 +2048,142 @@ export async function seedProductsDatabaseAdmin(
     revalidatedAt,
   };
 }
+
+interface PendingHoldItem {
+  productId: string;
+  sku: string;
+  quantity: number;
+}
+
+interface PendingHoldEntry {
+  items: PendingHoldItem[];
+  expiresAtMs: number;
+}
+
+const IN_MEMORY_HOLD_TTL_MS = 2 * 60_000;
+const inMemoryPendingHolds = new Map<string, PendingHoldEntry>();
+
+function pruneExpiredInMemoryHolds(nowMs = Date.now()): void {
+  for (const [id, entry] of inMemoryPendingHolds.entries()) {
+    if (entry.expiresAtMs <= nowMs) {
+      inMemoryPendingHolds.delete(id);
+    }
+  }
+}
+
+export function recordPendingCheckoutHold(
+  merchantReference: string,
+  items: PendingHoldItem[],
+): void {
+  pruneExpiredInMemoryHolds();
+  const cleanId = merchantReference.trim().toUpperCase();
+  if (!cleanId || items.length === 0) return;
+  inMemoryPendingHolds.set(cleanId, {
+    items: items.map((item) => ({
+      productId: item.productId,
+      sku: item.sku.trim().toUpperCase(),
+      quantity: Math.max(1, Math.round(item.quantity)),
+    })),
+    expiresAtMs: Date.now() + IN_MEMORY_HOLD_TTL_MS,
+  });
+}
+
+export function clearPendingCheckoutHold(merchantReference: string): void {
+  inMemoryPendingHolds.delete(merchantReference.trim().toUpperCase());
+}
+
+export interface ActiveReservationTotals {
+  byProduct: Map<string, number>;
+  byVariant: Map<string, number>;
+}
+
+export async function getActiveStockReservationTotals(
+  excludeReservationId?: string,
+): Promise<ActiveReservationTotals> {
+  const nowMs = Date.now();
+  pruneExpiredInMemoryHolds(nowMs);
+  const excludeKey = excludeReservationId ? excludeReservationId.trim().toUpperCase() : '';
+  const byProduct = new Map<string, number>();
+  const byVariant = new Map<string, number>();
+  const seenIds = new Set<string>();
+
+  const addHoldItems = (id: string, items: PendingHoldItem[]) => {
+    const upperId = id.trim().toUpperCase();
+    if (!upperId || (excludeKey && upperId === excludeKey) || seenIds.has(upperId)) return;
+    seenIds.add(upperId);
+    for (const item of items) {
+      const qty = Math.max(0, Math.round(Number(item.quantity) || 0));
+      if (!item.productId || qty <= 0) continue;
+      byProduct.set(item.productId, (byProduct.get(item.productId) || 0) + qty);
+      const sku = (item.sku || '').trim().toUpperCase();
+      if (sku) {
+        const key = `${item.productId}::${sku}`;
+        byVariant.set(key, (byVariant.get(key) || 0) + qty);
+      }
+    }
+  };
+
+  if (FIRESTORE_BASE) {
+    try {
+      const resp = await fetch(`${FIRESTORE_BASE}:runQuery`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: 'stockReservations' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'status' },
+                op: 'EQUAL',
+                value: { stringValue: 'ACTIVE' },
+              },
+            },
+            limit: 100,
+          },
+        }),
+      });
+      if (resp.ok) {
+        const rows = (await resp.json()) as Array<{ document?: FsDoc }>;
+        for (const row of rows) {
+          const doc = row.document;
+          const fields = doc?.fields;
+          if (!doc || !fields) continue;
+          const rawId = fromFsValue(fields.id);
+          const id =
+            (typeof rawId === 'string' && rawId.trim()) ||
+            doc.name.split('/').pop()?.trim() ||
+            '';
+          const expiresRaw = fromFsValue(fields.expiresAt);
+          const expiresMs = typeof expiresRaw === 'string' && expiresRaw ? Date.parse(expiresRaw) : 0;
+          if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) continue;
+          const rawItems = fromFsValue(fields.items);
+          const parsedItems: PendingHoldItem[] = [];
+          if (Array.isArray(rawItems)) {
+            for (const item of rawItems) {
+              if (!item || typeof item !== 'object') continue;
+              const rec = item as Record<string, unknown>;
+              const productId = typeof rec.productId === 'string' ? rec.productId.trim() : '';
+              const sku = typeof rec.sku === 'string' ? rec.sku.trim().toUpperCase() : '';
+              const quantity = Math.max(0, Math.round(Number(rec.quantity) || 0));
+              if (productId && quantity > 0) {
+                parsedItems.push({ productId, sku, quantity });
+              }
+            }
+          }
+          addHoldItems(id, parsedItems);
+        }
+      }
+    } catch {
+      // Non-blocking: fall back to in-memory holds if Firestore query momentarily fails
+    }
+  }
+
+  for (const [id, entry] of inMemoryPendingHolds.entries()) {
+    if (entry.expiresAtMs > nowMs) {
+      addHoldItems(id, entry.items);
+    }
+  }
+
+  return { byProduct, byVariant };
+}
+

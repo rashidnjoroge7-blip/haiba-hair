@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Package,
   Settings,
+  ShieldCheck,
   ShoppingCart,
   Tag,
   Users,
@@ -39,6 +40,7 @@ const NAV_ITEMS = [
   { label: 'Promotions', path: '/admin/promotions', icon: Tag },
   { label: 'Reviews', path: '/admin/reviews', icon: MessageSquare },
   { label: 'Email', path: '/admin/gmail', icon: Mail },
+  { label: 'Data Protection', path: '/admin/privacy', icon: ShieldCheck },
   { label: 'Settings', path: '/admin/settings', icon: Settings },
 ];
 
@@ -92,6 +94,7 @@ export function AdminLayout({
     if (currentPath.startsWith('/admin/promotions')) return 'Promotions & Discounts';
     if (currentPath.startsWith('/admin/reviews')) return 'Review Moderation';
     if (currentPath.startsWith('/admin/gmail')) return 'Customer Email (Gmail)';
+    if (currentPath.startsWith('/admin/privacy')) return 'Data Protection (KDPA)';
     if (currentPath.startsWith('/admin/settings')) return 'Storefront & Settings';
     return 'Dashboard Overview';
   })();

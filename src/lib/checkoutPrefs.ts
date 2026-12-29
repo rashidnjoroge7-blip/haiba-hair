@@ -1,3 +1,5 @@
+import { canSaveCheckoutPrefs } from './privacy';
+
 export interface SavedCheckoutPrefs {
   fullName: string;
   email: string;
@@ -35,6 +37,10 @@ export function loadCheckoutPrefs(): Partial<SavedCheckoutPrefs> {
 }
 
 export function saveCheckoutPrefs(partial: Partial<SavedCheckoutPrefs>): void {
+  if (!canSaveCheckoutPrefs()) {
+    clearSavedCheckoutPrefs();
+    return;
+  }
   try {
     const existing = loadCheckoutPrefs();
     const next: SavedCheckoutPrefs = {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { MessageCircle, Phone, MapPin, Globe } from 'lucide-react';
 import { getWhatsAppHref } from '../lib/format';
+import { openPrivacyPreferences } from '../lib/privacy';
 import type { StorefrontSettings } from '../lib/types';
 import { LengthLaceGuideModal } from './LengthLaceGuideModal';
 import { PaymentBadges } from './PaymentBadges';
@@ -103,6 +104,13 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
                 className="text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
               >
                 Length &amp; Lace Guide
+              </button>
+              <button
+                type="button"
+                onClick={() => openPrivacyPreferences()}
+                className="text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
+              >
+                Privacy Preferences
               </button>
             </div>
           </div>

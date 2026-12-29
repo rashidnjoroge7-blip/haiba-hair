@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Bell,
   Check,
   ChevronLeft,
@@ -9,6 +10,7 @@ import {
   MessageCircle,
   Minus,
   Plus,
+  RefreshCw,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -21,7 +23,8 @@ import {
   fetchRestockAlertsAdmin,
   updateRestockAlertStatusAdmin,
 } from '../../lib/storeService';
-import type { RestockAlert } from '../../lib/types';
+import { computeReservedTotals } from '../../lib/reservations';
+import type { RestockAlert, StockReservation } from '../../lib/types';
 import type {
   InventoryAdjustmentType,
   InventoryLogEntry,
@@ -34,9 +37,11 @@ import { StatusBadge } from '../StatusText';
 interface AdminInventoryProps {
   products: CommerceProduct[];
   logs: InventoryLogEntry[];
+  activeReservations?: StockReservation[];
   loading: boolean;
   onAdjustStock: (payload: StockAdjustmentPayload) => Promise<void>;
   onUpdateThreshold: (productId: string, threshold: number) => Promise<void>;
+  onNotify?: (message: string, tone?: 'success' | 'error') => void;
 }
 
 type InventoryTab = 'ALL' | 'LOW' | 'OUT' | 'LOGS' | 'ALERTS';
@@ -77,10 +82,16 @@ function getDateCutoffMs(range: LogDateRange): number | null {
 export function AdminInventory({
   products,
   logs,
+  activeReservations = [],
   loading,
   onAdjustStock,
   onUpdateThreshold,
+  onNotify,
 }: AdminInventoryProps) {
+  const reservedTotals = useMemo(
+    () => computeReservedTotals(activeReservations),
+    [activeReservations],
+  );
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<InventoryTab>('ALL');
   const [statusScope, setStatusScope] = useState<StatusScope>('LIVE_AND_DRAFT');
@@ -105,14 +116,19 @@ export function AdminInventory({
   // Back-in-stock Notify List state
   const [alerts, setAlerts] = useState<RestockAlert[]>([]);
   const [loadingAlerts, setLoadingAlerts] = useState(false);
+  const [alertsError, setAlertsError] = useState('');
+  const [alertBusyId, setAlertBusyId] = useState<string | null>(null);
 
   const loadAlerts = async () => {
     setLoadingAlerts(true);
+    setAlertsError('');
     try {
       const items = await fetchRestockAlertsAdmin();
       setAlerts(items);
-    } catch {
-      // keep empty if rules not yet deployed
+    } catch (err) {
+      setAlertsError(
+        err instanceof Error ? err.message : 'Unable to load restock requests right now.',
+      );
     } finally {
       setLoadingAlerts(false);
     }
@@ -125,6 +141,7 @@ export function AdminInventory({
   // Quick WhatsApp Sale Modal state
   const [waModalOpen, setWaModalOpen] = useState(false);
   const [waProductId, setWaProductId] = useState('');
+  const [waVariantSku, setWaVariantSku] = useState('');
   const [waQuantity, setWaQuantity] = useState(1);
   const [waCustomerRef, setWaCustomerRef] = useState('');
   const [waNote, setWaNote] = useState('');
@@ -207,6 +224,20 @@ export function AdminInventory({
     });
   }, [activeLogSource, search, logTypeFilter, logDateFilter]);
 
+  const filteredAlerts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return alerts;
+    return alerts.filter(
+      (a) =>
+        a.productTitle.toLowerCase().includes(q) ||
+        a.sku.toLowerCase().includes(q) ||
+        (a.variantSku || '').toLowerCase().includes(q) ||
+        a.contact.toLowerCase().includes(q) ||
+        a.channel.toLowerCase().includes(q) ||
+        a.status.toLowerCase().includes(q),
+    );
+  }, [alerts, search]);
+
   const totalLogPages = Math.max(1, Math.ceil(filteredLogs.length / LOGS_PAGE_SIZE));
   const safeLogPage = Math.min(logPage, totalLogPages);
   const paginatedLogs = useMemo(() => {
@@ -236,7 +267,21 @@ export function AdminInventory({
     setLogPage(1);
   };
 
+  const hasVariantTracking = (product: CommerceProduct | null | undefined) =>
+    Boolean(product?.variantStock && Object.keys(product.variantStock).length > 0);
+
+  const pickFirstInStockVariant = (product: CommerceProduct | undefined): string => {
+    if (!product?.variantStock) return '';
+    const entries = Object.entries(product.variantStock);
+    const inStock = entries.find(([, qty]) => qty > 0);
+    return inStock ? inStock[0] : entries[0]?.[0] || '';
+  };
+
   const runQuickDelta = async (product: CommerceProduct, delta: number) => {
+    if (hasVariantTracking(product)) {
+      openModal(product);
+      return;
+    }
     const nextStock = product.stock + delta;
     if (nextStock < 0 || nextStock > 100_000) return;
     setBusyId(product.id);
@@ -247,6 +292,12 @@ export function AdminInventory({
         quantityDelta: delta,
         reason: delta > 0 ? 'Inline quick increment' : 'Inline quick decrement',
       });
+      if (scopedProduct && scopedProduct.id === product.id) {
+        const res = await fetchInventoryLogsApi(product.id, 200).catch(() => null);
+        if (res) setScopedLogs(res.logs);
+      }
+    } catch {
+      // Parent displays error toast
     } finally {
       setBusyId(null);
     }
@@ -277,6 +328,7 @@ export function AdminInventory({
   const openWaModal = () => {
     const defaultProduct = sellableProducts[0];
     setWaProductId(defaultProduct?.id || '');
+    setWaVariantSku(pickFirstInStockVariant(defaultProduct));
     setWaQuantity(1);
     setWaCustomerRef('');
     setWaNote('');
@@ -292,13 +344,23 @@ export function AdminInventory({
       setWaError('Select a product to deduct.');
       return;
     }
+    const tracksVariants = hasVariantTracking(target);
+    if (tracksVariants && (!waVariantSku || !(target.variantStock && waVariantSku in target.variantStock))) {
+      setWaError('Select a variant SKU for this product.');
+      return;
+    }
+    const availableStock =
+      tracksVariants && target.variantStock
+        ? Math.max(0, Math.round(target.variantStock[waVariantSku] ?? 0))
+        : target.stock;
+    const labelSku = tracksVariants ? waVariantSku : target.sku;
     const qty = Math.round(Number(waQuantity) || 0);
     if (qty <= 0) {
       setWaError('Enter a sold quantity of at least 1.');
       return;
     }
-    if (qty > target.stock) {
-      setWaError(`Only ${target.stock} unit${target.stock === 1 ? '' : 's'} available for ${target.sku}.`);
+    if (qty > availableStock) {
+      setWaError(`Only ${availableStock} unit${availableStock === 1 ? '' : 's'} available for ${labelSku}.`);
       return;
     }
 
@@ -311,6 +373,7 @@ export function AdminInventory({
     try {
       await onAdjustStock({
         productId: target.id,
+        ...(tracksVariants ? { variantSku: waVariantSku } : {}),
         adjustmentType: 'SALE',
         quantityDelta: -qty,
         reason: formattedReason,
@@ -332,6 +395,15 @@ export function AdminInventory({
     if (!modalProduct) return;
     setModalError('');
 
+    const tracksVariants = hasVariantTracking(modalProduct);
+    if (
+      tracksVariants &&
+      (!modalVariantSku || !(modalProduct.variantStock && modalVariantSku in modalProduct.variantStock))
+    ) {
+      setModalError('Select a specific variant SKU to adjust.');
+      return;
+    }
+
     const raw = Math.round(Number(quantityInput) || 0);
     if (adjustmentType !== 'CORRECTION' && raw < 0) {
       setModalError(`Enter a positive quantity for ${adjustmentType} adjustments.`);
@@ -347,15 +419,28 @@ export function AdminInventory({
       setModalError('Adjustment quantity cannot exceed 100,000 units.');
       return;
     }
-    if (modalProduct.stock + delta < 0) {
+
+    const currentBalance =
+      tracksVariants && modalProduct.variantStock
+        ? Math.max(0, Math.round(modalProduct.variantStock[modalVariantSku] ?? 0))
+        : modalProduct.stock;
+    const balanceLabel = tracksVariants ? `variant ${modalVariantSku}` : 'stock';
+
+    if (currentBalance + delta < 0) {
       setModalError(
-        `Stock cannot drop below 0 (current: ${modalProduct.stock}, adjustment: ${delta}).`,
+        `${balanceLabel} cannot drop below 0 (current: ${currentBalance}, adjustment: ${delta}).`,
       );
       return;
     }
-    if (modalProduct.stock + delta > 100_000) {
+    if (currentBalance + delta > 100_000) {
       setModalError(
-        `Stock cannot exceed 100,000 units (current: ${modalProduct.stock}, adjustment: ${delta}).`,
+        `${balanceLabel} cannot exceed 100,000 units (current: ${currentBalance}, adjustment: ${delta}).`,
+      );
+      return;
+    }
+    if (tracksVariants && modalProduct.stock + delta > 100_000) {
+      setModalError(
+        `Combined product stock cannot exceed 100,000 units (current total: ${modalProduct.stock}, adjustment: ${delta}).`,
       );
       return;
     }
@@ -364,7 +449,7 @@ export function AdminInventory({
     try {
       await onAdjustStock({
         productId: modalProduct.id,
-        ...(modalVariantSku ? { variantSku: modalVariantSku } : {}),
+        ...(tracksVariants ? { variantSku: modalVariantSku } : {}),
         adjustmentType,
         quantityDelta: delta,
         reason: reason.trim() || `${adjustmentType} adjustment`,
@@ -413,6 +498,21 @@ export function AdminInventory({
         .map((row) => row.map((cell) => escapeCsvCell(cell)).join(','))
         .join('\n');
       filename = `haibahair-inventory-logs-${stamp}.csv`;
+    } else if (tab === 'ALERTS') {
+      const headers = ['Requested', 'Product Title', 'SKU', 'Variant SKU', 'Channel', 'Contact', 'Status'];
+      const rows = filteredAlerts.map((a) => [
+        a.createdAt,
+        a.productTitle,
+        a.sku,
+        a.variantSku || '',
+        a.channel,
+        a.contact,
+        a.status,
+      ]);
+      csv = [headers, ...rows]
+        .map((row) => row.map((cell) => escapeCsvCell(cell)).join(','))
+        .join('\n');
+      filename = `haibahair-restock-alerts-${stamp}.csv`;
     } else {
       const headers = [
         'SKU',
@@ -462,7 +562,13 @@ export function AdminInventory({
   };
 
   const previewDelta = computeSignedDelta();
-  const previewNewStock = modalProduct ? modalProduct.stock + previewDelta : 0;
+  const modalTracksVariants = hasVariantTracking(modalProduct);
+  const modalCurrentBalance =
+    modalProduct && modalTracksVariants && modalProduct.variantStock
+      ? Math.max(0, Math.round(modalProduct.variantStock[modalVariantSku] ?? 0))
+      : modalProduct?.stock ?? 0;
+  const previewNewStock = modalCurrentBalance + previewDelta;
+  const previewTotalStock = modalProduct ? modalProduct.stock + previewDelta : 0;
 
   return (
     <div className="space-y-6">
@@ -490,11 +596,23 @@ export function AdminInventory({
           <button
             type="button"
             onClick={handleExportCsv}
-            disabled={tab === 'LOGS' ? filteredLogs.length === 0 : filteredProducts.length === 0}
+            disabled={
+              tab === 'LOGS'
+                ? filteredLogs.length === 0
+                : tab === 'ALERTS'
+                ? filteredAlerts.length === 0
+                : filteredProducts.length === 0
+            }
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-semibold text-white hover:border-gold-500 hover:text-gold-300 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            <span>{tab === 'LOGS' ? 'Export Logs CSV' : 'Export CSV'}</span>
+            <span>
+              {tab === 'LOGS'
+                ? 'Export Logs CSV'
+                : tab === 'ALERTS'
+                ? 'Export Alerts CSV'
+                : 'Export CSV'}
+            </span>
           </button>
         </div>
       </div>
@@ -546,12 +664,18 @@ export function AdminInventory({
                   setSearch(e.target.value);
                   setLogPage(1);
                 }}
-                placeholder={tab === 'LOGS' ? 'Search audit logs...' : 'Search SKU or title...'}
+                placeholder={
+                  tab === 'LOGS'
+                    ? 'Search audit logs...'
+                    : tab === 'ALERTS'
+                    ? 'Search product, SKU, or contact...'
+                    : 'Search SKU or title...'
+                }
                 className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-950 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
               />
             </div>
 
-            {tab !== 'LOGS' ? (
+            {tab !== 'LOGS' && tab !== 'ALERTS' ? (
               <select
                 value={statusScope}
                 onChange={(e) => setStatusScope(e.target.value as StatusScope)}
@@ -565,7 +689,7 @@ export function AdminInventory({
                 <option value="DRAFT">Draft Only ({draftCount})</option>
                 <option value="ARCHIVED">Archived Only ({archivedCount})</option>
               </select>
-            ) : (
+            ) : tab === 'ALERTS' ? null : (
               <>
                 <select
                   value={logTypeFilter}
@@ -664,10 +788,28 @@ export function AdminInventory({
         {tab === 'ALERTS' ? (
           loadingAlerts ? (
             <p className="p-8 text-sm text-zinc-400">Loading restock requests...</p>
-          ) : alerts.length === 0 ? (
+          ) : alertsError ? (
+            <div className="p-8 text-center space-y-3">
+              <AlertCircle className="w-7 h-7 text-rose-400 mx-auto" />
+              <p className="text-sm font-medium text-white">Could not load restock requests</p>
+              <p className="text-xs text-rose-300 max-w-md mx-auto">{alertsError}</p>
+              <button
+                type="button"
+                onClick={() => void loadAlerts()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-medium text-zinc-200 hover:border-gold-500 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retry</span>
+              </button>
+            </div>
+          ) : filteredAlerts.length === 0 ? (
             <div className="p-10 text-center space-y-2">
               <Bell className="w-7 h-7 text-gold-400/70 mx-auto" />
-              <p className="text-sm font-medium text-white">No restock requests yet</p>
+              <p className="text-sm font-medium text-white">
+                {alerts.length === 0
+                  ? 'No restock requests yet'
+                  : 'No restock requests match your search'}
+              </p>
               <p className="text-xs text-zinc-400">
                 Shoppers who sign up on sold-out product pages appear here.
               </p>
@@ -685,69 +827,100 @@ export function AdminInventory({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/80">
-                  {alerts.map((alert) => (
-                    <tr key={alert.id} className="hover:bg-zinc-800/30">
-                      <td className="py-3 px-4 text-zinc-400 whitespace-nowrap">
-                        {formatDateTime(alert.createdAt)}
-                      </td>
-                      <td className="py-3 px-4">
-                        <p className="font-medium text-white">{alert.productTitle}</p>
-                        <p className="text-[11px] font-mono text-zinc-500">
-                          {alert.variantSku || alert.sku}
-                        </p>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-zinc-200">
-                        {alert.channel}: {alert.contact}
-                      </td>
-                      <td className="py-3 px-4">
-                        <StatusBadge
-                          label={alert.status === 'NOTIFIED' ? 'Notified' : 'Pending'}
-                          tone={alert.status === 'NOTIFIED' ? 'success' : 'warning'}
-                        />
-                      </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-                        {alert.channel === 'WHATSAPP' && (
-                          <a
-                            href={getWhatsAppHref(
-                              alert.contact,
-                              `Hello from HaibaHair! Great news — ${alert.productTitle} (${alert.variantSku || alert.sku}) is back in stock.`,
-                            )}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                  {filteredAlerts.map((alert) => {
+                    const alertBusy = alertBusyId === alert.id;
+                    return (
+                      <tr key={alert.id} className="hover:bg-zinc-800/30">
+                        <td className="py-3 px-4 text-zinc-400 whitespace-nowrap">
+                          {formatDateTime(alert.createdAt)}
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="font-medium text-white">{alert.productTitle}</p>
+                          <p className="text-[11px] font-mono text-zinc-500">
+                            {alert.variantSku || alert.sku}
+                          </p>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-zinc-200">
+                          {alert.channel}: {alert.contact}
+                        </td>
+                        <td className="py-3 px-4">
+                          <StatusBadge
+                            label={alert.status === 'NOTIFIED' ? 'Notified' : 'Pending'}
+                            tone={alert.status === 'NOTIFIED' ? 'success' : 'warning'}
+                          />
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                          {alert.channel === 'WHATSAPP' && (
+                            <a
+                              href={getWhatsAppHref(
+                                alert.contact,
+                                `Hello from HaibaHair! Great news — ${alert.productTitle} (${alert.variantSku || alert.sku}) is back in stock.`,
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>WhatsApp</span>
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            disabled={alertBusy}
+                            onClick={async () => {
+                              setAlertBusyId(alert.id);
+                              try {
+                                await updateRestockAlertStatusAdmin(
+                                  alert.id,
+                                  alert.status === 'NOTIFIED' ? 'PENDING' : 'NOTIFIED',
+                                );
+                                await loadAlerts();
+                                onNotify?.(
+                                  alert.status === 'NOTIFIED'
+                                    ? 'Alert reopened.'
+                                    : 'Marked customer as notified.',
+                                );
+                              } catch (err) {
+                                onNotify?.(
+                                  err instanceof Error ? err.message : 'Unable to update alert status.',
+                                  'error',
+                                );
+                              } finally {
+                                setAlertBusyId(null);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-700 text-zinc-200 hover:border-gold-500 disabled:opacity-50 cursor-pointer"
                           >
-                            <MessageCircle className="w-3.5 h-3.5" />
-                            <span>WhatsApp</span>
-                          </a>
-                        )}
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await updateRestockAlertStatusAdmin(
-                              alert.id,
-                              alert.status === 'NOTIFIED' ? 'PENDING' : 'NOTIFIED',
-                            );
-                            await loadAlerts();
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-700 text-zinc-200 hover:border-gold-500 cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>{alert.status === 'NOTIFIED' ? 'Reopen' : 'Mark Notified'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await deleteRestockAlertAdmin(alert.id);
-                            await loadAlerts();
-                          }}
-                          aria-label="Delete alert"
-                          className="p-1.5 rounded border border-zinc-800 text-zinc-500 hover:text-rose-400 cursor-pointer align-middle"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{alert.status === 'NOTIFIED' ? 'Reopen' : 'Mark Notified'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={alertBusy}
+                            onClick={async () => {
+                              setAlertBusyId(alert.id);
+                              try {
+                                await deleteRestockAlertAdmin(alert.id);
+                                await loadAlerts();
+                                onNotify?.('Restock alert removed.');
+                              } catch (err) {
+                                onNotify?.(
+                                  err instanceof Error ? err.message : 'Unable to delete alert.',
+                                  'error',
+                                );
+                              } finally {
+                                setAlertBusyId(null);
+                              }
+                            }}
+                            aria-label="Delete alert"
+                            className="p-1.5 rounded border border-zinc-800 text-zinc-500 hover:text-rose-400 disabled:opacity-50 cursor-pointer align-middle"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -928,29 +1101,48 @@ export function AdminInventory({
                         </td>
 
                         <td className="py-3 px-4">
-                          <div className="inline-flex items-center border border-zinc-700 rounded-md bg-obsidian-950">
+                          {hasVariantTracking(product) ? (
                             <button
                               type="button"
-                              disabled={busy || product.stock <= 0}
-                              onClick={() => runQuickDelta(product, -1)}
-                              aria-label={`Decrease stock for ${product.title}`}
-                              className="p-1.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+                              onClick={() => openModal(product)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-zinc-700 bg-obsidian-950 text-[11px] font-mono tabular-nums text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                              title="Pick a variant SKU to adjust stock"
                             >
-                              <Minus className="w-3 h-3" />
+                              <span className="font-semibold text-white">{product.stock}</span>
+                              <span className="text-zinc-500">
+                                ({Object.keys(product.variantStock!).length} var)
+                              </span>
                             </button>
-                            <span className="w-10 text-center font-mono tabular-nums font-medium text-white">
-                              {product.stock}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={busy || product.stock >= 100_000}
-                              onClick={() => runQuickDelta(product, 1)}
-                              aria-label={`Increase stock for ${product.title}`}
-                              className="p-1.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                          </div>
+                          ) : (
+                            <div className="inline-flex items-center border border-zinc-700 rounded-md bg-obsidian-950">
+                              <button
+                                type="button"
+                                disabled={busy || product.stock <= 0}
+                                onClick={() => runQuickDelta(product, -1)}
+                                aria-label={`Decrease stock for ${product.title}`}
+                                className="p-1.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span className="w-10 text-center font-mono tabular-nums font-medium text-white">
+                                {product.stock}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={busy || product.stock >= 100_000}
+                                onClick={() => runQuickDelta(product, 1)}
+                                aria-label={`Increase stock for ${product.title}`}
+                                className="p-1.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+                          {(reservedTotals.byProduct.get(product.id) || 0) > 0 && (
+                            <p className="mt-1 text-[10px] font-mono text-gold-300 whitespace-nowrap">
+                              {reservedTotals.byProduct.get(product.id)} held in checkout
+                            </p>
+                          )}
                         </td>
 
                         <td className="py-3 px-4 text-center">
@@ -960,19 +1152,24 @@ export function AdminInventory({
                             max={10000}
                             defaultValue={product.lowStockThreshold}
                             key={`${product.id}-thr-${product.lowStockThreshold}`}
-                            onBlur={(e) => {
-                              const raw = e.target.value.trim();
+                            onBlur={async (e) => {
+                              const inputEl = e.currentTarget;
+                              const raw = inputEl.value.trim();
                               const parsed = Number(raw);
                               if (!raw || !Number.isFinite(parsed) || parsed < 0) {
-                                e.target.value = String(product.lowStockThreshold);
+                                inputEl.value = String(product.lowStockThreshold);
                                 return;
                               }
                               const next = Math.min(10_000, Math.max(0, Math.round(parsed)));
                               if (next !== parsed) {
-                                e.target.value = String(next);
+                                inputEl.value = String(next);
                               }
                               if (next !== product.lowStockThreshold) {
-                                void onUpdateThreshold(product.id, next);
+                                try {
+                                  await onUpdateThreshold(product.id, next);
+                                } catch {
+                                  inputEl.value = String(product.lowStockThreshold);
+                                }
                               }
                             }}
                             aria-label={`Low stock threshold for ${product.title}`}
@@ -1056,17 +1253,20 @@ export function AdminInventory({
             )}
 
             <div className="space-y-3">
-              {modalProduct.variantStock && Object.keys(modalProduct.variantStock).length > 0 && (
+              {modalTracksVariants && modalProduct.variantStock && (
                 <div>
                   <label className="block text-xs font-medium text-zinc-300 mb-1">
-                    Variant SKU (optional)
+                    Variant SKU (required)
                   </label>
                   <select
+                    required
                     value={modalVariantSku}
-                    onChange={(e) => setModalVariantSku(e.target.value)}
+                    onChange={(e) => {
+                      setModalVariantSku(e.target.value);
+                      setModalError('');
+                    }}
                     className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-mono text-white"
                   >
-                    <option value="">Overall Product Stock</option>
                     {Object.entries(modalProduct.variantStock).map(([skuKey, count]) => (
                       <option key={skuKey} value={skuKey}>
                         {skuKey} ({count} units)
@@ -1082,7 +1282,17 @@ export function AdminInventory({
                 </label>
                 <select
                   value={adjustmentType}
-                  onChange={(e) => setAdjustmentType(e.target.value as InventoryAdjustmentType)}
+                  onChange={(e) => {
+                    const nextType = e.target.value as InventoryAdjustmentType;
+                    setAdjustmentType(nextType);
+                    setModalError('');
+                    if (nextType !== 'CORRECTION') {
+                      setQuantityInput((prev) => {
+                        const abs = Math.abs(Math.round(Number(prev) || 0));
+                        return abs > 0 ? abs : 1;
+                      });
+                    }
+                  }}
                   className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white"
                 >
                   <option value="RESTOCK">RESTOCK (add units)</option>
@@ -1126,15 +1336,33 @@ export function AdminInventory({
               </div>
             </div>
 
-            <div className="p-3 rounded-lg bg-obsidian-950 border border-zinc-800 flex items-center justify-between text-xs">
-              <span className="text-zinc-400">Resulting stock balance</span>
-              <span
-                className={`font-mono tabular-nums font-semibold ${
-                  previewNewStock < 0 ? 'text-rose-400' : 'text-gold-300'
-                }`}
-              >
-                {modalProduct.stock} → {previewNewStock} units
-              </span>
+            <div className="p-3 rounded-lg bg-obsidian-950 border border-zinc-800 space-y-1 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-zinc-400">
+                  {modalTracksVariants ? `${modalVariantSku} balance` : 'Resulting stock balance'}
+                </span>
+                <span
+                  className={`font-mono tabular-nums font-semibold ${
+                    previewNewStock < 0 || previewNewStock > 100_000
+                      ? 'text-rose-400'
+                      : 'text-gold-300'
+                  }`}
+                >
+                  {modalCurrentBalance} → {previewNewStock} units
+                </span>
+              </div>
+              {modalTracksVariants && (
+                <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                  <span>Combined product total</span>
+                  <span
+                    className={`font-mono tabular-nums ${
+                      previewTotalStock > 100_000 ? 'text-rose-400' : 'text-zinc-300'
+                    }`}
+                  >
+                    {modalProduct.stock} → {previewTotalStock} units
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
@@ -1151,6 +1379,7 @@ export function AdminInventory({
                   busyId === modalProduct.id ||
                   previewNewStock < 0 ||
                   previewNewStock > 100_000 ||
+                  previewTotalStock > 100_000 ||
                   previewDelta === 0
                 }
                 className="px-4 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-50 cursor-pointer"
@@ -1164,9 +1393,12 @@ export function AdminInventory({
       {/* Quick Log WhatsApp Sale Modal */}
       {waModalOpen && (() => {
         const selectedWaProduct = products.find((p) => p.id === waProductId) || null;
-        const waNextStock = selectedWaProduct
-          ? selectedWaProduct.stock - Math.round(Number(waQuantity) || 0)
-          : 0;
+        const waTracksVariants = hasVariantTracking(selectedWaProduct);
+        const waCurrentStock =
+          selectedWaProduct && waTracksVariants && selectedWaProduct.variantStock
+            ? Math.max(0, Math.round(selectedWaProduct.variantStock[waVariantSku] ?? 0))
+            : selectedWaProduct?.stock ?? 0;
+        const waNextStock = waCurrentStock - Math.round(Number(waQuantity) || 0);
         return (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -1209,7 +1441,14 @@ export function AdminInventory({
                   </label>
                   <select
                     value={waProductId}
-                    onChange={(e) => setWaProductId(e.target.value)}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      const nextProd = products.find((p) => p.id === nextId);
+                      setWaProductId(nextId);
+                      setWaVariantSku(pickFirstInStockVariant(nextProd));
+                      setWaQuantity(1);
+                      setWaError('');
+                    }}
                     required
                     className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white"
                   >
@@ -1221,6 +1460,29 @@ export function AdminInventory({
                   </select>
                 </div>
 
+                {selectedWaProduct && waTracksVariants && selectedWaProduct.variantStock && (
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-300 mb-1">
+                      Variant SKU (required)
+                    </label>
+                    <select
+                      required
+                      value={waVariantSku}
+                      onChange={(e) => {
+                        setWaVariantSku(e.target.value);
+                        setWaError('');
+                      }}
+                      className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-mono text-white"
+                    >
+                      {Object.entries(selectedWaProduct.variantStock).map(([skuKey, count]) => (
+                        <option key={skuKey} value={skuKey} disabled={count <= 0}>
+                          {skuKey} ({count} left)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-medium text-zinc-300 mb-1">
                     Quantity Sold
@@ -1229,7 +1491,7 @@ export function AdminInventory({
                     type="number"
                     required
                     min={1}
-                    max={selectedWaProduct?.stock || 1}
+                    max={Math.max(1, waCurrentStock)}
                     value={waQuantity}
                     onChange={(e) => setWaQuantity(Number(e.target.value))}
                     className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono tabular-nums text-white"
@@ -1267,13 +1529,15 @@ export function AdminInventory({
 
               {selectedWaProduct && (
                 <div className="p-3 rounded-lg bg-obsidian-950 border border-zinc-800 flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">Resulting stock balance</span>
+                  <span className="text-zinc-400">
+                    {waTracksVariants ? `${waVariantSku} balance` : 'Resulting stock balance'}
+                  </span>
                   <span
                     className={`font-mono tabular-nums font-semibold ${
                       waNextStock < 0 ? 'text-rose-400' : 'text-emerald-300'
                     }`}
                   >
-                    {selectedWaProduct.stock} → {waNextStock} units
+                    {waCurrentStock} → {waNextStock} units
                   </span>
                 </div>
               )}

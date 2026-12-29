@@ -34,7 +34,7 @@ import {
   normalizeKenyanPhone,
 } from '../lib/format';
 import { extractRequestId, fetchWithTimeoutAndRetry } from '../lib/http';
-import { createOrder } from '../lib/storeService';
+import { createOrder, createStockReservation } from '../lib/storeService';
 import type {
   CartItem,
   CheckoutItemIssue,
@@ -583,6 +583,16 @@ export function CheckoutPage({
       };
 
       await createOrder(persistedOrder, selectedZone.eta);
+      await createStockReservation(
+        persistedOrder.merchantReference,
+        persistedOrder.items.map((item) => ({
+          productId: item.productId,
+          sku: item.sku,
+          quantity: item.quantity,
+        })),
+      ).catch(() => {
+        // Non-blocking: short-lived server hold still protects the redirect window
+      });
       saveCheckoutPrefs({
         fullName: trimmedName,
         email: trimmedEmail,

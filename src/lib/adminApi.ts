@@ -80,7 +80,7 @@ async function getAdminAuthHeaders(forceRefresh = false): Promise<Record<string,
  * Executes an authenticated admin fetch and retries once with a force-refreshed
  * Firebase ID token if the server responds 401 (e.g., clock skew or just-rotated token).
  */
-async function fetchAdminWithAuthRetry(
+export async function fetchAdminWithAuthRetry(
   url: string,
   init: Omit<RequestInit, 'headers'>,
   retryOptions: { timeoutMs: number; retries: number; fallbackMessage: string },

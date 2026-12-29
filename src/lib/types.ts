@@ -92,6 +92,23 @@ export interface OrderTrackingRecord {
   updatedAt?: Timestamp | string;
 }
 
+export type StockReservationStatus = 'ACTIVE' | 'CONSUMED' | 'RELEASED';
+
+export interface StockReservationItem {
+  productId: string;
+  sku: string;
+  quantity: number;
+}
+
+export interface StockReservation {
+  id: string;
+  items: StockReservationItem[];
+  status: StockReservationStatus;
+  expiresAt: Timestamp | string;
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
 export interface RestockAlert {
   id: string;
   productId: string;
@@ -101,6 +118,21 @@ export interface RestockAlert {
   contact: string;
   channel: 'WHATSAPP' | 'EMAIL';
   status: 'PENDING' | 'NOTIFIED';
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
+export type DataRequestType = 'ACCESS' | 'CORRECTION' | 'ERASURE' | 'OPT_OUT';
+export type DataRequestStatus = 'PENDING' | 'IN_REVIEW' | 'COMPLETED' | 'REJECTED';
+
+export interface DataRequest {
+  id: string;
+  requestType: DataRequestType;
+  contact: string;
+  orderReference: string;
+  details: string;
+  status: DataRequestStatus;
+  resolutionNote: string;
   createdAt?: Timestamp | string;
   updatedAt?: Timestamp | string;
 }

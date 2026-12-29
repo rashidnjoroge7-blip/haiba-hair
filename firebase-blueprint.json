@@ -260,6 +260,37 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["merchantReference", "phoneLast4", "deliveryZoneName", "deliveryEta", "fulfillmentStatus", "paymentStatus", "itemCount", "totalKes", "createdAt", "updatedAt"]
+    },
+    "StockReservation": {
+      "title": "StockReservation",
+      "description": "PII-free short-lived checkout stock hold preventing concurrent overselling of the last unit.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[A-Z0-9\\-_]+$" },
+        "items": { "type": "array", "description": "Up to 25 held line items containing productId, sku, and quantity only (zero PII)." },
+        "status": { "type": "string", "enum": ["ACTIVE", "CONSUMED", "RELEASED"] },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "items", "status", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "DataRequest": {
+      "title": "DataRequest",
+      "description": "KDPA 2019 customer data subject access, correction, erasure, or opt-out request. Contains contact PII; restricted to admin read/update/delete.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestType": { "type": "string", "enum": ["ACCESS", "CORRECTION", "ERASURE", "OPT_OUT"] },
+        "contact": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "orderReference": { "type": "string", "maxLength": 64 },
+        "details": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["PENDING", "IN_REVIEW", "COMPLETED", "REJECTED"] },
+        "resolutionNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "requestType", "contact", "orderReference", "details", "status", "resolutionNote", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -302,6 +333,14 @@
     "/inventoryLogs/{logId}": {
       "schema": { "$ref": "#/entities/InventoryLogEntry" },
       "description": "Immutable stock movement audit log. Read and append-only create limited strictly to admins."
+    },
+    "/stockReservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/StockReservation" },
+      "description": "PII-free temporary checkout stock holds (15 min TTL). Active holds are publicly readable so storefront & checkout reflect live availability; admins release or consume holds."
+    },
+    "/dataRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/DataRequest" },
+      "description": "KDPA 2019 customer data rights requests. Public create-only as PENDING; read, update, and delete strictly restricted to admins."
     }
   }
 }

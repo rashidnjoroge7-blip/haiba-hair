@@ -24,8 +24,10 @@ import {
   adjustInventoryAdmin,
   archiveProductAdmin,
   checkAdminDocExists,
+  clearPendingCheckoutHold,
   createProductAdmin,
   getActiveProductsByIds,
+  getActiveStockReservationTotals,
   getDatabaseStatus,
   getPromoCodeByExactCode,
   getPublicDeliveryZone,
@@ -34,6 +36,7 @@ import {
   listCategories,
   listInventoryLogsAdmin,
   listPublicProducts,
+  recordPendingCheckoutHold,
   seedProductsDatabaseAdmin,
   updateProductAdmin,
 } from './lib/db.ts';
@@ -202,6 +205,7 @@ function isSafeImageUrl(val: string): boolean {
   if (/\s/.test(val)) return false;
   try {
     const parsed = new URL(val);
+    if (parsed.username || parsed.password) return false;
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;
@@ -210,32 +214,54 @@ function isSafeImageUrl(val: string): boolean {
 
 const SAFE_HOST_RE = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*|\[[0-9a-fA-F:]+\])(?::[1-9]\d{0,4})?$/;
 
+function isTrustedRequestHost(rawHost: string): boolean {
+  if (!SAFE_HOST_RE.test(rawHost)) return false;
+  if (!IS_PROD) return true;
+  const hostname = rawHost.split(':')[0].toLowerCase();
+  if (hostname === 'haibahair.co.ke' || hostname === 'www.haibahair.co.ke') return true;
+  if (hostname.endsWith('.vercel.app') || hostname.endsWith('.run.app')) return true;
+  const vercelProd = (process.env.VERCEL_PROJECT_PRODUCTION_URL || '').trim().toLowerCase();
+  const vercelUrl = (process.env.VERCEL_URL || '').trim().toLowerCase();
+  if (vercelProd && hostname === vercelProd) return true;
+  if (vercelUrl && hostname === vercelUrl) return true;
+  return false;
+}
+
 function resolveAppBaseUrl(req: Request): string {
   const envUrl = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
   if (envUrl && !envUrl.includes('MY_APP_URL')) {
     try {
       const parsed = new URL(envUrl);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password) {
         return parsed.origin;
       }
     } catch {
-      // Fall through to validated request headers
+      // Fall through to validated platform/request host
     }
   }
+
   const rawProto = (
     (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() ||
     req.protocol ||
     'https'
   ).toLowerCase();
-  const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
+  const proto = IS_PROD ? 'https' : rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
 
   const rawHost = (
     (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() ||
     req.get('host') ||
     ''
   );
-  const host = SAFE_HOST_RE.test(rawHost) ? rawHost : `localhost:${PORT}`;
-  return `${proto}://${host}`;
+  if (rawHost && isTrustedRequestHost(rawHost)) {
+    return `${proto}://${rawHost}`;
+  }
+
+  const vercelHost = (process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || '').trim();
+  if (vercelHost && SAFE_HOST_RE.test(vercelHost)) {
+    return `https://${vercelHost}`;
+  }
+
+  return IS_PROD ? 'https://haibahair.co.ke' : `http://localhost:${PORT}`;
 }
 
 function createRateLimiter(options: { windowMs: number; maxRequests: number; message: string }) {
@@ -383,6 +409,24 @@ interface IpnEvent {
   confirmationCode?: string;
 }
 const recentIpnEvents: IpnEvent[] = [];
+const ipnStats: {
+  lastReceivedAt: string;
+  lastErrorAt: string;
+  lastErrorMessage: string;
+} = {
+  lastReceivedAt: '',
+  lastErrorAt: '',
+  lastErrorMessage: '',
+};
+
+function escapeXml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
 
 const registerIpnSchema = z.object({
   url: z.string().trim().min(1).max(500).optional(),
@@ -517,6 +561,10 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Content-Security-Policy', "object-src 'none'; base-uri 'self'");
+    if (IS_PROD) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
   });
   app.use('/api', (req, res, next) => {
@@ -546,12 +594,71 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
     message: 'Rate limit exceeded.',
   });
 
+  const catalogLimiter = createRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 120,
+    message: 'Too many catalog requests. Please slow down and try again.',
+  });
+
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'haibahair' });
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      service: 'haibahair',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get('/sitemap.xml', catalogLimiter, async (_req, res) => {
+    const origin = 'https://haibahair.co.ke';
+    const staticEntries = [
+      { loc: `${origin}/`, changefreq: 'daily', priority: '1.0' },
+      { loc: `${origin}/shipping`, changefreq: 'monthly', priority: '0.6' },
+      { loc: `${origin}/returns`, changefreq: 'monthly', priority: '0.6' },
+      { loc: `${origin}/track`, changefreq: 'monthly', priority: '0.5' },
+      { loc: `${origin}/privacy`, changefreq: 'yearly', priority: '0.4' },
+      { loc: `${origin}/terms`, changefreq: 'yearly', priority: '0.4' },
+    ];
+    let productEntries: Array<{ loc: string; lastmod?: string; changefreq: string; priority: string }> = [];
+    try {
+      const result = await listPublicProducts({ limit: 200 });
+      productEntries = result.products
+        .filter((p) => p.status === 'ACTIVE' && p.slug)
+        .map((p) => ({
+          loc: `${origin}/products/${encodeURIComponent(p.slug)}`,
+          ...(p.updatedAt ? { lastmod: p.updatedAt.slice(0, 10) } : {}),
+          changefreq: 'weekly',
+          priority: '0.8',
+        }));
+    } catch {
+      // Fall back to static routes if catalog cannot be reached
+    }
+    const allEntries: Array<{ loc: string; lastmod?: string; changefreq: string; priority: string }> = [
+      ...staticEntries,
+      ...productEntries,
+    ];
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...allEntries.map((entry) =>
+        [
+          '  <url>',
+          `    <loc>${escapeXml(entry.loc)}</loc>`,
+          ...(entry.lastmod ? [`    <lastmod>${escapeXml(entry.lastmod)}</lastmod>`] : []),
+          `    <changefreq>${entry.changefreq}</changefreq>`,
+          `    <priority>${entry.priority}</priority>`,
+          '  </url>',
+        ].join('\n'),
+      ),
+      '</urlset>',
+    ].join('\n');
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(xml);
   });
 
   // ---------- Public Storefront Catalog API ----------
-  app.get('/api/products', async (req, res) => {
+  app.get('/api/products', catalogLimiter, async (req, res) => {
     try {
       const category = typeof req.query.category === 'string' ? req.query.category : undefined;
       const search = typeof req.query.search === 'string' ? req.query.search : undefined;
@@ -575,7 +682,7 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
     }
   });
 
-  app.get('/api/products/:slug', async (req, res) => {
+  app.get('/api/products/:slug', catalogLimiter, async (req, res) => {
     try {
       const slug = String(req.params.slug || '').trim();
       if (!slug || slug.length > 140) {
@@ -594,7 +701,7 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
     }
   });
 
-  app.get('/api/categories', async (_req, res) => {
+  app.get('/api/categories', catalogLimiter, async (_req, res) => {
     try {
       const data = await listCategories();
       res.set('Cache-Control', 'no-store');
@@ -614,15 +721,19 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
       sendValidationError(res, parsed.error.issues, 'Enter a valid promo code.');
       return;
     }
-    const cleanCode = normalizePromoCode(parsed.data.code);
-    const promo = await getPromoCodeByExactCode(cleanCode);
-    const result = evaluatePromoCode(promo, parsed.data.subtotalKes);
-    res.set('Cache-Control', 'no-store');
-    if (!result.valid) {
-      res.status(404).json({ ...result, message: result.reason });
-      return;
+    try {
+      const cleanCode = normalizePromoCode(parsed.data.code);
+      const promo = await getPromoCodeByExactCode(cleanCode);
+      const result = evaluatePromoCode(promo, parsed.data.subtotalKes);
+      res.set('Cache-Control', 'no-store');
+      if (!result.valid) {
+        res.status(404).json({ ...result, message: result.reason });
+        return;
+      }
+      res.json(result);
+    } catch (error) {
+      handleRepositoryError(res, error, 'Unable to validate promo code right now.');
     }
-    res.json(result);
   });
 
   app.get('/sitemap.xml', async (req, res) => {
@@ -754,7 +865,8 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
 
     try {
       const bearerToken = String(res.locals.bearerToken || '');
-      const result = await archiveProductAdmin(id, bearerToken);
+      const adminEmail = String(res.locals.adminEmail || 'admin');
+      const result = await archiveProductAdmin(id, bearerToken, adminEmail);
       res.json(result);
     } catch (error) {
       handleRepositoryError(res, error, 'Unable to archive product.');
@@ -804,13 +916,20 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
     const isAdmin = authHeader.startsWith('Bearer ') ? (await verifyAdminToken(req)).ok : false;
     const diagnostics = isAdmin ? getProductionEnvDiagnostics(activeIpnId) : null;
     res.set('Cache-Control', 'no-store');
+    if (!isAdmin) {
+      res.json({
+        mode: getPesapalMode(),
+        ready: credentialsConfigured && ipnConfigured,
+      });
+      return;
+    }
     res.json({
       mode: getPesapalMode(),
       credentialsConfigured,
       ipnConfigured,
       ipnFormatValid: !ipnIssue,
       ready: credentialsConfigured && ipnConfigured,
-      ...(isAdmin && ipnIssue ? { ipnIssue } : {}),
+      ...(ipnIssue ? { ipnIssue } : {}),
       ...(diagnostics
         ? {
             missingSecrets: diagnostics.missingSecrets,
@@ -829,6 +948,7 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
   app.get('/api/pesapal/register-ipn', verifyAdminBearer, async (_req, res) => {
     try {
       const ipns = await getPesapalIpnList();
+      res.set('Cache-Control', 'no-store');
       res.json({
         ipns,
         count: ipns.length,
@@ -917,12 +1037,16 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
         return;
       }
 
-      const productMap = await getActiveProductsByIds(
-        parsed.data.items.map((i) => i.productId),
-        true,
-      );
+      const [productMap, heldTotals] = await Promise.all([
+        getActiveProductsByIds(
+          parsed.data.items.map((i) => i.productId),
+          true,
+        ),
+        getActiveStockReservationTotals(parsed.data.merchantReference),
+      ]);
       const qtyByProduct = new Map<string, number>();
       const qtyByVariantSku = new Map<string, number>();
+      const holdItems: Array<{ productId: string; sku: string; quantity: number }> = [];
       let subtotalKes = 0;
 
       interface CheckoutItemIssuePayload {
@@ -953,8 +1077,10 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
 
         const totalQtyForProduct = (qtyByProduct.get(record.id) || 0) + item.quantity;
         qtyByProduct.set(record.id, totalQtyForProduct);
+        const heldForProduct = heldTotals.byProduct.get(record.id) || 0;
+        const availableProductStock = Math.max(0, record.stock - heldForProduct);
 
-        if (record.stock <= 0) {
+        if (availableProductStock <= 0) {
           itemIssues.push({
             productId: record.id,
             sku: item.sku || record.sku,
@@ -967,13 +1093,13 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
           continue;
         }
 
-        if (totalQtyForProduct > record.stock) {
+        if (totalQtyForProduct > availableProductStock) {
           itemIssues.push({
             productId: record.id,
             sku: item.sku || record.sku,
             title: record.title,
             reason: 'INSUFFICIENT_STOCK',
-            availableStock: record.stock,
+            availableStock: availableProductStock,
             requestedQty: totalQtyForProduct,
           });
           if (primaryErrorCode === 'CART_ITEMS_CHANGED') primaryErrorCode = 'INSUFFICIENT_STOCK';
@@ -1025,8 +1151,12 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
         const variantSkuKey = `${record.id}::${resolved.matchedSku}`;
         const totalQtyForVariant = (qtyByVariantSku.get(variantSkuKey) || 0) + item.quantity;
         qtyByVariantSku.set(variantSkuKey, totalQtyForVariant);
-        const variantQtyCheck = record.variantStock && resolved.matchedSku in record.variantStock
+        const rawVariantStock = record.variantStock && resolved.matchedSku in record.variantStock
           ? record.variantStock[resolved.matchedSku]
+          : undefined;
+        const heldForVariant = heldTotals.byVariant.get(`${record.id}::${resolved.matchedSku.toUpperCase()}`) || 0;
+        const variantQtyCheck = rawVariantStock !== undefined
+          ? Math.max(0, rawVariantStock - heldForVariant)
           : undefined;
         if (variantQtyCheck !== undefined && totalQtyForVariant > variantQtyCheck) {
           itemIssues.push({
@@ -1039,6 +1169,12 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
           });
           if (primaryErrorCode === 'CART_ITEMS_CHANGED') primaryErrorCode = 'INSUFFICIENT_STOCK';
         }
+
+        holdItems.push({
+          productId: record.id,
+          sku: resolved.matchedSku,
+          quantity: item.quantity,
+        });
 
         if (
           item.expectedUnitPriceKes !== undefined &&
@@ -1113,14 +1249,21 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
       }
 
       const baseAppUrl = resolveAppBaseUrl(req);
-      const result = await submitPesapalOrder({
-        merchantReference: parsed.data.merchantReference,
-        amountKes: authoritativeTotalKes,
-        description: parsed.data.description,
-        callbackUrl: `${baseAppUrl}/checkout/callback`,
-        ipnId,
-        customer: parsed.data.customer,
-      });
+      recordPendingCheckoutHold(parsed.data.merchantReference, holdItems);
+      let result;
+      try {
+        result = await submitPesapalOrder({
+          merchantReference: parsed.data.merchantReference,
+          amountKes: authoritativeTotalKes,
+          description: parsed.data.description,
+          callbackUrl: `${baseAppUrl}/checkout/callback`,
+          ipnId,
+          customer: parsed.data.customer,
+        });
+      } catch (submitErr) {
+        clearPendingCheckoutHold(parsed.data.merchantReference);
+        throw submitErr;
+      }
 
       res.json({
         ...result,
@@ -1148,6 +1291,7 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
 
     try {
       const status = await getPesapalTransactionStatus(orderTrackingId);
+      res.set('Cache-Control', 'no-store');
       res.json(status);
     } catch (error) {
       handlePesapalError(res, error, 'Unable to reach Pesapal status service.');
@@ -1172,37 +1316,40 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
       .trim()
       .slice(0, 32);
 
-    if (orderTrackingId && /^[a-zA-Z0-9\-_]{4,128}$/.test(orderTrackingId)) {
-      const event: IpnEvent = {
-        orderTrackingId,
-        merchantReference,
-        notificationType,
-        receivedAt: new Date().toISOString(),
-      };
+    // Only persist IPN events verified directly against Pesapal so unauthenticated
+    // callers cannot poison or evict legitimate events from recentIpnEvents.
+    if (
+      orderTrackingId &&
+      /^[a-zA-Z0-9\-_]{4,128}$/.test(orderTrackingId) &&
+      arePesapalCredentialsConfigured()
+    ) {
+      try {
+        const verified = await getPesapalTransactionStatus(orderTrackingId);
+        const nowIso = new Date().toISOString();
+        const event: IpnEvent = {
+          orderTrackingId,
+          merchantReference: verified.merchantReference || merchantReference,
+          notificationType,
+          receivedAt: nowIso,
+          verifiedStatus: verified.paymentStatus,
+          paymentMethod: verified.paymentMethod,
+          verifiedAmount: verified.amount,
+          verifiedCurrency: verified.currency,
+          confirmationCode: verified.confirmationCode,
+        };
 
-      // Best-effort server-side status check when credentials are configured
-      if (arePesapalCredentialsConfigured()) {
-        try {
-          const verified = await getPesapalTransactionStatus(orderTrackingId);
-          event.verifiedStatus = verified.paymentStatus;
-          event.paymentMethod = verified.paymentMethod;
-          event.verifiedAmount = verified.amount;
-          event.verifiedCurrency = verified.currency;
-          event.confirmationCode = verified.confirmationCode;
-          if (!event.merchantReference && verified.merchantReference) {
-            event.merchantReference = verified.merchantReference;
-          }
-        } catch {
-          // Do not block Pesapal IPN acknowledgement if upstream lookup momentarily fails
+        const existingIdx = recentIpnEvents.findIndex((e) => e.orderTrackingId === orderTrackingId);
+        if (existingIdx >= 0) {
+          recentIpnEvents.splice(existingIdx, 1);
         }
+        recentIpnEvents.unshift(event);
+        if (recentIpnEvents.length > 200) recentIpnEvents.pop();
+        ipnStats.lastReceivedAt = nowIso;
+      } catch (err) {
+        ipnStats.lastErrorAt = new Date().toISOString();
+        ipnStats.lastErrorMessage = (err instanceof Error ? err.message : 'Verification error').slice(0, 160);
+        console.warn('[Pesapal IPN] Could not verify incoming IPN notification:', ipnStats.lastErrorMessage);
       }
-
-      const existingIdx = recentIpnEvents.findIndex((e) => e.orderTrackingId === orderTrackingId);
-      if (existingIdx >= 0) {
-        recentIpnEvents.splice(existingIdx, 1);
-      }
-      recentIpnEvents.unshift(event);
-      if (recentIpnEvents.length > 200) recentIpnEvents.pop();
     }
 
     res.status(200).json({
@@ -1217,7 +1364,8 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
   app.post('/api/pesapal/ipn', ipnLimiter, handleIpn);
 
   app.get('/api/pesapal/ipn-events', verifyAdminBearer, (_req, res) => {
-    res.json({ events: recentIpnEvents });
+    res.set('Cache-Control', 'no-store');
+    res.json({ events: recentIpnEvents, stats: ipnStats });
   });
 
   // Safe error handler for malformed JSON bodies or unexpected /api errors

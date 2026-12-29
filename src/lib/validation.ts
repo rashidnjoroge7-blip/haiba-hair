@@ -375,6 +375,41 @@ export const restockAlertCreateSchema = z.object({
   status: z.literal('PENDING'),
 });
 
+export const dataRequestTypeSchema = z.enum(['ACCESS', 'CORRECTION', 'ERASURE', 'OPT_OUT']);
+export const dataRequestStatusSchema = z.enum(['PENDING', 'IN_REVIEW', 'COMPLETED', 'REJECTED']);
+
+export const dataRequestCreateSchema = z.object({
+  id: docIdSchema,
+  requestType: dataRequestTypeSchema,
+  contact: z
+    .string()
+    .trim()
+    .min(5, 'Enter a valid email address or Kenyan phone number.')
+    .max(VALIDATION_LIMITS.emailMax, 'Contact cannot exceed 160 characters.')
+    .refine(
+      (val) => EMAIL_REGEX.test(val) || KENYAN_PHONE_REGEX.test(val),
+      'Enter a valid email address or Kenyan phone number (e.g. 0712345678).',
+    ),
+  orderReference: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .max(64, 'Order reference cannot exceed 64 characters.')
+    .regex(/^(?:|[A-Z0-9\-_]{4,64})$/, 'Order reference format is invalid.'),
+  details: z
+    .string()
+    .trim()
+    .max(500, 'Details cannot exceed 500 characters.'),
+  status: z.literal('PENDING'),
+  resolutionNote: z.literal(''),
+});
+
+export const dataRequestUpdateSchema = z.object({
+  id: docIdSchema,
+  status: dataRequestStatusSchema,
+  resolutionNote: z.string().trim().max(400, 'Resolution note cannot exceed 400 characters.'),
+});
+
 export const productReviewCreateSchema = z.object({
   id: docIdSchema,
   productId: docIdSchema,

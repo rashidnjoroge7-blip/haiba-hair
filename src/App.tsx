@@ -6,6 +6,7 @@ import { CartDrawer } from './components/CartDrawer';
 import { CartPage } from './components/CartPage';
 import { CheckoutCallbackPage } from './components/CheckoutCallbackPage';
 import { CheckoutPage } from './components/CheckoutPage';
+import { ConsentBanner } from './components/ConsentBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { InfoPages } from './components/InfoPages';
 import { ProductDetailPage } from './components/ProductDetailPage';
@@ -17,6 +18,9 @@ import { SystemNoticeBanner } from './components/SystemNoticeBanner';
 import { TrackOrderPage } from './components/TrackOrderPage';
 import { WishlistDrawer } from './components/WishlistDrawer';
 
+const AdminDataProtection = lazy(() =>
+  import('./components/admin/AdminDataProtection').then((m) => ({ default: m.AdminDataProtection })),
+);
 const AdminGmail = lazy(() =>
   import('./components/admin/AdminGmail').then((m) => ({ default: m.AdminGmail })),
 );
@@ -67,6 +71,7 @@ import {
 } from './lib/adminApi';
 import { auth, testConnection } from './lib/firebase';
 import { savePromoCodeSession } from './lib/checkoutPrefs';
+import { canSaveWishlist, PRIVACY_CONSENT_CHANGED_EVENT } from './lib/privacy';
 import { buildOrderEmailDraft } from './lib/gmailApi';
 import { clearGmailAccessToken } from './lib/gmailAuth';
 import { validatePromoCodeApi } from './lib/adminApi';
@@ -79,13 +84,24 @@ import {
 } from './lib/errors';
 import { installGlobalErrorHandlers } from './lib/errorReporting';
 import {
+  applyReservationsToProduct,
+  areStockMapsEqual,
+  computeReservedTotals,
+} from './lib/reservations';
+import {
   checkAdminAccess,
   fetchOrdersAdmin,
   fetchStorefrontSettingsWithStatus,
   incrementPromoUsageAdmin,
   saveStorefrontSettingsAdmin,
+  subscribeActiveReservations,
+  subscribeAdminProducts,
+  subscribeInventoryLogsAdmin,
+  subscribeOrdersAdmin,
+  subscribePublicProducts,
   updateOrderFulfillmentAdmin,
   updateOrderPaymentAdmin,
+  updateStockReservationStatusAdmin,
 } from './lib/storeService';
 import { resetDefaultSeo } from './lib/seo';
 import {
@@ -111,6 +127,7 @@ import type {
   Order,
   PaymentStatus,
   Product,
+  StockReservation,
   StorefrontSettings,
 } from './lib/types';
 
@@ -235,6 +252,7 @@ export default function App() {
   const [adminProducts, setAdminProducts] = useState<CommerceProduct[]>([]);
   const [inventoryLogs, setInventoryLogs] = useState<InventoryLogEntry[]>([]);
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
+  const [activeReservations, setActiveReservations] = useState<StockReservation[]>([]);
   const [databaseStatus, setDatabaseStatus] = useState<DatabaseStatus | null>(null);
   const [loadingAdminData, setLoadingAdminData] = useState(false);
   const [adminError, setAdminError] = useState('');
@@ -243,8 +261,13 @@ export default function App() {
   const [duplicateSource, setDuplicateSource] = useState<CommerceProduct | undefined>(undefined);
 
   const hasLoadedLiveProductsRef = useRef(false);
+  const hasLiveProductsListenerRef = useRef(false);
   const lastPublicLoadAtRef = useRef(0);
+  const rawPublicProductsRef = useRef<Product[]>(publicProducts);
   const publicProductsRef = useRef<Product[]>(publicProducts);
+  const adminProductsRef = useRef<CommerceProduct[]>(adminProducts);
+  const activeReservationsRef = useRef<StockReservation[]>(activeReservations);
+  const reservationExpiryTimerRef = useRef<number | null>(null);
   const cartEntriesRef = useRef<StoredCartEntry[]>(cartEntries);
   const toastTimerRef = useRef<number | null>(null);
   const authCheckSeqRef = useRef(0);
@@ -253,6 +276,14 @@ export default function App() {
   useEffect(() => {
     publicProductsRef.current = publicProducts;
   }, [publicProducts]);
+
+  useEffect(() => {
+    adminProductsRef.current = adminProducts;
+  }, [adminProducts]);
+
+  useEffect(() => {
+    activeReservationsRef.current = activeReservations;
+  }, [activeReservations]);
 
   useEffect(() => {
     cartEntriesRef.current = cartEntries;
@@ -308,6 +339,7 @@ export default function App() {
     setAdminProducts([]);
     setInventoryLogs([]);
     setAdminOrders([]);
+    setActiveReservations([]);
     setDatabaseStatus(null);
     setAdminError('');
     setEmailDraft(null);
@@ -503,6 +535,41 @@ export default function App() {
     [showToast],
   );
 
+  const applyReservationsAndPublish = useCallback(
+    (rawProducts: Product[], reservations: StockReservation[]) => {
+      rawPublicProductsRef.current = rawProducts;
+      activeReservationsRef.current = reservations;
+      const totals = computeReservedTotals(reservations);
+      const projected = rawProducts.map((p) => applyReservationsToProduct(p, totals));
+      publicProductsRef.current = projected;
+      setPublicProducts(projected);
+      reconcileCartWithLiveProducts(projected);
+
+      if (reservationExpiryTimerRef.current !== null) {
+        window.clearTimeout(reservationExpiryTimerRef.current);
+        reservationExpiryTimerRef.current = null;
+      }
+      if (totals.earliestExpiryMs !== null) {
+        const delayMs = Math.max(250, totals.earliestExpiryMs - Date.now() + 250);
+        reservationExpiryTimerRef.current = window.setTimeout(() => {
+          applyReservationsAndPublish(
+            rawPublicProductsRef.current,
+            activeReservationsRef.current,
+          );
+        }, delayMs);
+      }
+    },
+    [reconcileCartWithLiveProducts],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (reservationExpiryTimerRef.current !== null) {
+        window.clearTimeout(reservationExpiryTimerRef.current);
+      }
+    };
+  }, []);
+
   // Load public catalog dynamically from REST API (/api/products) & settings from Firestore
   const loadPublicData = useCallback(async () => {
     lastPublicLoadAtRef.current = Date.now();
@@ -524,10 +591,9 @@ export default function App() {
             : { ...storeItem, imageUrl: STARTER_IMAGE_BY_ID.get(storeItem.id) || '' };
         });
         hasLoadedLiveProductsRef.current = true;
-        publicProductsRef.current = mapped;
-        setPublicProducts(mapped);
-        reconcileCartWithLiveProducts(mapped);
+        applyReservationsAndPublish(mapped, activeReservationsRef.current);
       } else if (!hasLoadedLiveProductsRef.current) {
+        rawPublicProductsRef.current = INITIAL_PRODUCTS;
         publicProductsRef.current = INITIAL_PRODUCTS;
         setPublicProducts(INITIAL_PRODUCTS);
       }
@@ -539,17 +605,55 @@ export default function App() {
     } finally {
       setLoadingPublic(false);
     }
-  }, [reconcileCartWithLiveProducts]);
+  }, [applyReservationsAndPublish]);
 
   useEffect(() => {
     loadPublicData();
   }, [loadPublicData]);
 
-  // Refresh public storefront catalog when tab regains focus (throttled to 30s)
+  // Real-time Firestore listener for storefront catalog & active checkout reservations
+  useEffect(() => {
+    if (path.startsWith('/admin')) return;
+    const unsubProducts = subscribePublicProducts(
+      (liveProducts) => {
+        hasLiveProductsListenerRef.current = true;
+        if (liveProducts.length === 0 && !hasLoadedLiveProductsRef.current) return;
+        const withFallbackImages = liveProducts.map((item) =>
+          item.imageUrl
+            ? item
+            : { ...item, imageUrl: STARTER_IMAGE_BY_ID.get(item.id) || '' },
+        );
+        hasLoadedLiveProductsRef.current = true;
+        setFallbackNotice((prev) => (prev.products ? { ...prev, products: false } : prev));
+        applyReservationsAndPublish(withFallbackImages, activeReservationsRef.current);
+      },
+      (err) => {
+        hasLiveProductsListenerRef.current = false;
+        console.warn('Live storefront products listener unavailable:', err);
+      },
+    );
+    const unsubReservations = subscribeActiveReservations(
+      (reservations) => {
+        setActiveReservations(reservations);
+        applyReservationsAndPublish(rawPublicProductsRef.current, reservations);
+      },
+      (err) => {
+        console.warn('Live reservations listener unavailable:', err);
+      },
+    );
+    return () => {
+      hasLiveProductsListenerRef.current = false;
+      unsubProducts();
+      unsubReservations();
+    };
+  }, [path, applyReservationsAndPublish]);
+
+  // Refresh public storefront catalog when tab regains focus only if live listener isn't active
   useEffect(() => {
     const onVisibilityChange = () => {
       if (document.visibilityState !== 'visible') return;
       if (path.startsWith('/admin')) return;
+      if (hasLiveProductsListenerRef.current) return;
       if (Date.now() - lastPublicLoadAtRef.current < 30_000) return;
       void loadPublicData();
     };
@@ -559,13 +663,14 @@ export default function App() {
 
   const handleProductSynced = useCallback(
     (freshProduct: Product) => {
-      const prev = publicProductsRef.current;
-      const existingIdx = prev.findIndex((p) => p.id === freshProduct.id);
+      const prevRaw = rawPublicProductsRef.current;
+      const existingIdx = prevRaw.findIndex((p) => p.id === freshProduct.id);
       if (existingIdx < 0) return;
 
-      const current = prev[existingIdx];
+      const current = prevRaw[existingIdx];
       const hasChange =
         current.stock !== freshProduct.stock ||
+        !areStockMapsEqual(current.variantStock, freshProduct.variantStock) ||
         current.lowStockThreshold !== freshProduct.lowStockThreshold ||
         current.priceKes !== freshProduct.priceKes ||
         current.compareAtKes !== freshProduct.compareAtKes ||
@@ -576,12 +681,10 @@ export default function App() {
         current.updatedAt !== freshProduct.updatedAt;
       if (!hasChange) return;
 
-      const next = prev.map((p) => (p.id === freshProduct.id ? freshProduct : p));
-      publicProductsRef.current = next;
-      setPublicProducts(next);
-      reconcileCartWithLiveProducts(next);
+      const nextRaw = prevRaw.map((p) => (p.id === freshProduct.id ? freshProduct : p));
+      applyReservationsAndPublish(nextRaw, activeReservationsRef.current);
     },
-    [reconcileCartWithLiveProducts],
+    [applyReservationsAndPublish],
   );
 
   const verifyUserAdminStatus = useCallback(
@@ -686,6 +789,58 @@ export default function App() {
     }
   }, [path, isAdminAuthorized, loadAdminData]);
 
+  // Real-time Firestore listeners for Admin portal (cross-tab sync of products, logs, orders, holds)
+  useEffect(() => {
+    if (!path.startsWith('/admin') || path === '/admin/login' || !isAdminAuthorized) return;
+    const unsubProducts = subscribeAdminProducts(
+      (liveProducts) => {
+        setAdminProducts(liveProducts);
+      },
+      () => {
+        const costs = new Map<string, number>();
+        for (const p of adminProductsRef.current) {
+          if (typeof p.costPriceKes === 'number') {
+            costs.set(p.id, p.costPriceKes);
+          }
+        }
+        return costs;
+      },
+      (err) => {
+        console.warn('Live admin products listener unavailable:', err);
+      },
+    );
+    const unsubLogs = subscribeInventoryLogsAdmin(
+      (liveLogs) => {
+        setInventoryLogs(liveLogs);
+      },
+      (err) => {
+        console.warn('Live inventory logs listener unavailable:', err);
+      },
+    );
+    const unsubOrders = subscribeOrdersAdmin(
+      (liveOrders) => {
+        setAdminOrders(liveOrders);
+      },
+      (err) => {
+        console.warn('Live orders listener unavailable:', err);
+      },
+    );
+    const unsubReservations = subscribeActiveReservations(
+      (reservations) => {
+        setActiveReservations(reservations);
+      },
+      (err) => {
+        console.warn('Live admin reservations listener unavailable:', err);
+      },
+    );
+    return () => {
+      unsubProducts();
+      unsubLogs();
+      unsubOrders();
+      unsubReservations();
+    };
+  }, [path, isAdminAuthorized]);
+
   // Persist cart IDs/quantities
   useEffect(() => {
     try {
@@ -695,13 +850,37 @@ export default function App() {
     }
   }, [cartEntries]);
 
-  // Persist wishlist IDs
+  // Persist wishlist IDs when allowed by visitor privacy preferences
   useEffect(() => {
     try {
-      localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlistIds));
+      if (canSaveWishlist()) {
+        localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlistIds));
+      } else {
+        localStorage.removeItem(WISHLIST_STORAGE_KEY);
+      }
     } catch {
       // ignore storage errors
     }
+  }, [wishlistIds]);
+
+  useEffect(() => {
+    const handleConsentChange = () => {
+      if (!canSaveWishlist()) {
+        try {
+          localStorage.removeItem(WISHLIST_STORAGE_KEY);
+        } catch {
+          // ignore storage errors
+        }
+      } else {
+        try {
+          localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlistIds));
+        } catch {
+          // ignore storage errors
+        }
+      }
+    };
+    window.addEventListener(PRIVACY_CONSENT_CHANGED_EVENT, handleConsentChange);
+    return () => window.removeEventListener(PRIVACY_CONSENT_CHANGED_EVENT, handleConsentChange);
   }, [wishlistIds]);
 
   // Resolve cart items against live product catalog (per-variant or cross-variant stock cap & live pricing)
@@ -1137,6 +1316,7 @@ export default function App() {
     } catch (err) {
       emitSystemNoticeFromError(err);
       showToast(formatUserError(err, 'Update failed.'), 'error');
+      throw err;
     }
   };
 
@@ -1148,6 +1328,7 @@ export default function App() {
     } catch (err) {
       emitSystemNoticeFromError(err);
       showToast(formatUserError(err, 'Archive failed.'), 'error');
+      throw err;
     }
   };
 
@@ -1201,7 +1382,155 @@ export default function App() {
     notes: string,
   ) => {
     await updateOrderFulfillmentAdmin(merchantReference, status, notes);
+    if (status === 'Cancelled') {
+      await updateStockReservationStatusAdmin(merchantReference, 'RELEASED');
+    }
     await loadAdminData();
+  };
+
+  const deductOrderStockIfMissing = async (
+    order: Order,
+    paymentMethodLabel: string,
+  ): Promise<{ deductedUnits: number; stockWarnings: string[] }> => {
+    const merchantReference = order.merchantReference;
+    const idempotencyTag = `[ORDER:${merchantReference}]`;
+    let deductedUnits = 0;
+    const stockWarnings: string[] = [];
+
+    let latestProducts = adminProductsRef.current;
+    try {
+      const productsRes = await fetchAdminProductsApi();
+      latestProducts = productsRes.products;
+    } catch {
+      // Fall back to latest in-memory snapshots if refresh momentarily fails
+    }
+
+    const productMap = new Map(latestProducts.map((p) => [p.id, p]));
+    const qtyByTarget = new Map<
+      string,
+      { productId: string; variantSku?: string; quantity: number }
+    >();
+
+    for (const item of order.items) {
+      if (!item.productId || item.quantity <= 0) continue;
+      const product = productMap.get(item.productId);
+      const itemSku = (item.sku || '').trim().toUpperCase();
+      const isTrackedVariant = Boolean(
+        product?.variantStock && itemSku && itemSku in product.variantStock,
+      );
+      const variantSku = isTrackedVariant ? itemSku : undefined;
+      const key = `${item.productId}::${variantSku || ''}`;
+      const prev = qtyByTarget.get(key);
+      if (prev) {
+        prev.quantity += item.quantity;
+      } else {
+        qtyByTarget.set(key, {
+          productId: item.productId,
+          variantSku,
+          quantity: item.quantity,
+        });
+      }
+    }
+
+    const logsCache = new Map<string, InventoryLogEntry[]>();
+    for (const target of qtyByTarget.values()) {
+      const { productId, variantSku, quantity: orderedQty } = target;
+      let productLogs = logsCache.get(productId);
+      if (!productLogs) {
+        productLogs = inventoryLogs.filter((l) => l.productId === productId);
+        try {
+          const scopedLogs = await fetchInventoryLogsApi(productId);
+          productLogs = scopedLogs.logs;
+        } catch {
+          // Fall back to loaded snapshot if scoped query fails
+        }
+        logsCache.set(productId, productLogs);
+      }
+
+      const alreadyDeducted = productLogs.some(
+        (log) =>
+          log.productId === productId &&
+          log.adjustmentType === 'SALE' &&
+          log.reason.includes(idempotencyTag) &&
+          (!variantSku || log.sku.toUpperCase() === variantSku.slice(0, 48)),
+      );
+      if (alreadyDeducted) continue;
+
+      const product = productMap.get(productId);
+      if (!product) {
+        stockWarnings.push(`Product ${productId} was not found in catalog; stock not deducted.`);
+        continue;
+      }
+
+      const currentStock =
+        variantSku && product.variantStock
+          ? Math.max(0, Math.round(product.variantStock[variantSku] ?? 0))
+          : Math.max(0, Math.round(product.stock));
+      const labelSku = variantSku || product.sku;
+      const deductQty = Math.min(orderedQty, currentStock);
+      if (deductQty <= 0) {
+        stockWarnings.push(
+          `${labelSku} is already at 0 stock (${orderedQty} ordered) — review allocation.`,
+        );
+        continue;
+      }
+
+      const reason = `Verified Pesapal order ${idempotencyTag} (${paymentMethodLabel || 'Pesapal'})`.slice(
+        0,
+        300,
+      );
+      try {
+        await adjustInventoryApi({
+          productId,
+          ...(variantSku ? { variantSku } : {}),
+          adjustmentType: 'SALE',
+          quantityDelta: -deductQty,
+          reason,
+        });
+        deductedUnits += deductQty;
+        if (deductQty < orderedQty) {
+          stockWarnings.push(
+            `${labelSku}: deducted ${deductQty} of ${orderedQty} ordered (insufficient stock).`,
+          );
+        }
+      } catch (err) {
+        stockWarnings.push(
+          `${labelSku}: ${formatUserError(err, 'could not deduct stock automatically.')}`,
+        );
+      }
+    }
+
+    const appliedPromoCode = (order.promoCode || '').trim().toUpperCase();
+    const promoTag = `[PROMO_USED:${appliedPromoCode}]`;
+    if (
+      appliedPromoCode &&
+      (order.discountKes ?? 0) > 0 &&
+      !(order.notes || '').includes(promoTag)
+    ) {
+      try {
+        const incremented = await incrementPromoUsageAdmin(appliedPromoCode);
+        if (incremented) {
+          const nextNotes = `${order.notes ? `${order.notes} ` : ''}${promoTag}`.slice(0, 500);
+          await updateOrderFulfillmentAdmin(
+            merchantReference,
+            order.fulfillmentStatus,
+            nextNotes,
+          ).catch(() => {
+            // Non-blocking: promo already incremented
+          });
+        } else {
+          stockWarnings.push(
+            `Promo code ${appliedPromoCode} was not incremented (missing or at limit).`,
+          );
+        }
+      } catch (err) {
+        stockWarnings.push(
+          `Promo ${appliedPromoCode}: ${formatUserError(err, 'could not update usage count.')}`,
+        );
+      }
+    }
+
+    return { deductedUnits, stockWarnings };
   };
 
   const handleUpdatePayment = async (
@@ -1217,150 +1546,17 @@ export default function App() {
     await updateOrderPaymentAdmin(merchantReference, payment);
 
     let deductedUnits = 0;
-    const stockWarnings: string[] = [];
+    let stockWarnings: string[] = [];
 
-    // Automatically deduct inventory once (per variant SKU when tracked) when an order transitions into COMPLETED
-    if (
-      payment.paymentStatus === 'COMPLETED' &&
-      existingOrder &&
-      existingOrder.paymentStatus !== 'COMPLETED'
-    ) {
-      const idempotencyTag = `[ORDER:${merchantReference}]`;
-      let latestProducts = adminProducts;
-      try {
-        const productsRes = await fetchAdminProductsApi();
-        latestProducts = productsRes.products;
-      } catch {
-        // Fall back to in-memory snapshots if refresh momentarily fails
-      }
-
-      const productMap = new Map(latestProducts.map((p) => [p.id, p]));
-      const qtyByTarget = new Map<
-        string,
-        { productId: string; variantSku?: string; quantity: number }
-      >();
-
-      for (const item of existingOrder.items) {
-        if (!item.productId || item.quantity <= 0) continue;
-        const product = productMap.get(item.productId);
-        const itemSku = (item.sku || '').trim().toUpperCase();
-        const isTrackedVariant = Boolean(
-          product?.variantStock && itemSku && itemSku in product.variantStock,
-        );
-        const variantSku = isTrackedVariant ? itemSku : undefined;
-        const key = `${item.productId}::${variantSku || ''}`;
-        const prev = qtyByTarget.get(key);
-        if (prev) {
-          prev.quantity += item.quantity;
-        } else {
-          qtyByTarget.set(key, {
-            productId: item.productId,
-            variantSku,
-            quantity: item.quantity,
-          });
-        }
-      }
-
-      const logsCache = new Map<string, InventoryLogEntry[]>();
-      for (const target of qtyByTarget.values()) {
-        const { productId, variantSku, quantity: orderedQty } = target;
-        let productLogs = logsCache.get(productId);
-        if (!productLogs) {
-          productLogs = inventoryLogs.filter((l) => l.productId === productId);
-          try {
-            const scopedLogs = await fetchInventoryLogsApi(productId);
-            productLogs = scopedLogs.logs;
-          } catch {
-            // Fall back to loaded snapshot if scoped query fails
-          }
-          logsCache.set(productId, productLogs);
-        }
-
-        const alreadyDeducted = productLogs.some(
-          (log) =>
-            log.productId === productId &&
-            log.adjustmentType === 'SALE' &&
-            log.reason.includes(idempotencyTag) &&
-            (!variantSku || log.sku.toUpperCase() === variantSku.slice(0, 48)),
-        );
-        if (alreadyDeducted) continue;
-
-        const product = productMap.get(productId);
-        if (!product) {
-          stockWarnings.push(`Product ${productId} was not found in catalog; stock not deducted.`);
-          continue;
-        }
-
-        const currentStock =
-          variantSku && product.variantStock
-            ? Math.max(0, Math.round(product.variantStock[variantSku] ?? 0))
-            : Math.max(0, Math.round(product.stock));
-        const labelSku = variantSku || product.sku;
-        const deductQty = Math.min(orderedQty, currentStock);
-        if (deductQty <= 0) {
-          stockWarnings.push(
-            `${labelSku} is already at 0 stock (${orderedQty} ordered) — review allocation.`,
-          );
-          continue;
-        }
-
-        const reason = `Verified Pesapal order ${idempotencyTag} (${payment.paymentMethod || 'Pesapal'})`.slice(
-          0,
-          300,
-        );
-        try {
-          await adjustInventoryApi({
-            productId,
-            ...(variantSku ? { variantSku } : {}),
-            adjustmentType: 'SALE',
-            quantityDelta: -deductQty,
-            reason,
-          });
-          deductedUnits += deductQty;
-          if (deductQty < orderedQty) {
-            stockWarnings.push(
-              `${labelSku}: deducted ${deductQty} of ${orderedQty} ordered (insufficient stock).`,
-            );
-          }
-        } catch (err) {
-          stockWarnings.push(
-            `${labelSku}: ${formatUserError(err, 'could not deduct stock automatically.')}`,
-          );
-        }
-      }
-
-      const appliedPromoCode = (existingOrder.promoCode || '').trim().toUpperCase();
-      const promoTag = `[PROMO_USED:${appliedPromoCode}]`;
-      if (
-        appliedPromoCode &&
-        (existingOrder.discountKes ?? 0) > 0 &&
-        !(existingOrder.notes || '').includes(promoTag)
-      ) {
-        try {
-          const incremented = await incrementPromoUsageAdmin(appliedPromoCode);
-          if (incremented) {
-            const nextNotes = `${existingOrder.notes ? `${existingOrder.notes} ` : ''}${promoTag}`.slice(
-              0,
-              500,
-            );
-            await updateOrderFulfillmentAdmin(
-              merchantReference,
-              existingOrder.fulfillmentStatus,
-              nextNotes,
-            ).catch(() => {
-              // Non-blocking: promo already incremented
-            });
-          } else {
-            stockWarnings.push(
-              `Promo code ${appliedPromoCode} was not incremented (missing or at limit).`,
-            );
-          }
-        } catch (err) {
-          stockWarnings.push(
-            `Promo ${appliedPromoCode}: ${formatUserError(err, 'could not update usage count.')}`,
-          );
-        }
-      }
+    // Idempotently deduct any missing [ORDER:<ref>] stock items whenever payment is COMPLETED
+    // (recovers partial loops if an admin tab closed before every SKU finished deducting)
+    if (payment.paymentStatus === 'COMPLETED' && existingOrder) {
+      const res = await deductOrderStockIfMissing(existingOrder, payment.paymentMethod);
+      deductedUnits = res.deductedUnits;
+      stockWarnings = res.stockWarnings;
+      await updateStockReservationStatusAdmin(merchantReference, 'CONSUMED');
+    } else if (payment.paymentStatus === 'FAILED' || payment.paymentStatus === 'REVERSED') {
+      await updateStockReservationStatusAdmin(merchantReference, 'RELEASED');
     }
 
     if (deductedUnits > 0) {
@@ -1370,6 +1566,41 @@ export default function App() {
     }
 
     return { deductedUnits, stockWarnings };
+  };
+
+  const handleRecoverOrderDeduction = async (
+    merchantReference: string,
+  ): Promise<{ deductedUnits: number; message: string }> => {
+    const order = adminOrders.find((o) => o.merchantReference === merchantReference);
+    if (!order) {
+      return { deductedUnits: 0, message: 'Order not found.' };
+    }
+    const { deductedUnits, stockWarnings } = await deductOrderStockIfMissing(
+      order,
+      order.paymentMethod || 'Pesapal',
+    );
+    await updateStockReservationStatusAdmin(merchantReference, 'CONSUMED');
+    await Promise.all([loadAdminData(), loadPublicData()]);
+
+    if (deductedUnits > 0) {
+      const warnText = stockWarnings.length ? ` Warnings: ${stockWarnings.join(' · ')}` : '';
+      showToast(`Deducted ${deductedUnits} unit(s) for ${merchantReference}`);
+      return {
+        deductedUnits,
+        message: `Synced ${deductedUnits} missed unit${deductedUnits === 1 ? '' : 's'} into inventory.${warnText}`,
+      };
+    }
+    return {
+      deductedUnits: 0,
+      message: stockWarnings.length
+        ? `Stock check warnings: ${stockWarnings.join(' · ')}`
+        : 'All items in this order are already deducted in inventory logs.',
+    };
+  };
+
+  const handleReleaseOrderHold = async (merchantReference: string): Promise<void> => {
+    await updateStockReservationStatusAdmin(merchantReference, 'RELEASED');
+    showToast(`Released checkout stock hold for ${merchantReference}`);
   };
 
   const handleRestockOrderItems = async (
@@ -1385,7 +1616,15 @@ export default function App() {
     const productIds = Array.from(
       new Set(order.items.map((item) => item.productId).filter(Boolean)),
     );
-    const productMap = new Map(adminProducts.map((p) => [p.id, p]));
+
+    let latestProducts = adminProductsRef.current;
+    try {
+      const productsRes = await fetchAdminProductsApi();
+      latestProducts = productsRes.products;
+    } catch {
+      // Fall back to current snapshot if refresh momentarily fails
+    }
+    const productMap = new Map(latestProducts.map((p) => [p.id, p]));
 
     let restockedUnits = 0;
     const notes: string[] = [];
@@ -1642,6 +1881,10 @@ export default function App() {
                   onCancel={() => navigate('/admin/products')}
                 />
               </ErrorBoundary>
+            ) : loadingAdminData ? (
+              <div className="p-8 bg-obsidian-900 border border-zinc-800 rounded-xl text-sm text-zinc-400">
+                Loading product details...
+              </div>
             ) : (
               <div className="p-8 bg-obsidian-900 border border-zinc-800 rounded-xl text-sm text-zinc-300">
                 Product not found.{' '}
@@ -1697,19 +1940,24 @@ export default function App() {
               <AdminInventory
                 products={adminProducts}
                 logs={inventoryLogs}
+                activeReservations={activeReservations}
                 loading={loadingAdminData}
                 onAdjustStock={handleAdjustInventory}
                 onUpdateThreshold={(productId, lowStockThreshold) =>
                   handleQuickProductUpdate(productId, { lowStockThreshold })
                 }
+                onNotify={showToast}
               />
             </ErrorBoundary>
           ) : path.startsWith('/admin/orders') ? (
             <ErrorBoundary variant="section" sectionName="Orders" resetKey={path}>
               <AdminOrders
                 orders={adminOrders}
+                activeReservations={activeReservations}
                 onUpdateFulfillment={handleUpdateFulfillment}
                 onUpdatePayment={handleUpdatePayment}
+                onRecoverOrderDeduction={handleRecoverOrderDeduction}
+                onReleaseOrderHold={handleReleaseOrderHold}
                 onRestockOrderItems={handleRestockOrderItems}
                 onEmailOrder={(order) => {
                   setEmailDraft(buildOrderEmailDraft(order));
@@ -1747,6 +1995,14 @@ export default function App() {
                 orders={adminOrders}
                 initialDraft={emailDraft}
                 onConsumeDraft={() => setEmailDraft(null)}
+                onNotify={showToast}
+              />
+            </ErrorBoundary>
+          ) : path.startsWith('/admin/privacy') ? (
+            <ErrorBoundary variant="section" sectionName="Data Protection" resetKey={path}>
+              <AdminDataProtection
+                orders={adminOrders}
+                onOrdersChanged={loadAdminData}
                 onNotify={showToast}
               />
             </ErrorBoundary>
@@ -1898,7 +2154,10 @@ export default function App() {
               settings={settings}
               onContinueShopping={() => navigate('/')}
               onTrackOrder={() => navigate('/track')}
-              onPaymentCompleted={handleClearCart}
+              onPaymentCompleted={() => {
+                handleClearCart();
+                void loadPublicData();
+              }}
             />
           ) : path === '/checkout' ? (
             <CheckoutPage
@@ -1979,6 +2238,8 @@ export default function App() {
         />
 
         <OfflineIndicator />
+
+        <ConsentBanner onOpenPrivacyPolicy={() => navigate('/privacy')} />
 
         {toast && (
           <div

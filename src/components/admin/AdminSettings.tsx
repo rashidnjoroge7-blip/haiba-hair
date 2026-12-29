@@ -10,10 +10,9 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
+import { fetchAdminWithAuthRetry } from '../../lib/adminApi';
 import { formatUserError, getErrorFields } from '../../lib/errors';
-import { auth } from '../../lib/firebase';
 import { formatDateTime, slugify } from '../../lib/format';
-import { fetchWithTimeoutAndRetry } from '../../lib/http';
 import { storefrontSettingsSchema, validateSafe } from '../../lib/validation';
 import type {
   DeliveryZone,
@@ -76,14 +75,10 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
 
   const loadGatewayStatus = async () => {
     try {
-      const idToken = await auth.currentUser?.getIdToken().catch(() => undefined);
-      const resp = await fetchWithTimeoutAndRetry(
+      const resp = await fetchAdminWithAuthRetry(
         '/api/pesapal/config',
-        {
-          cache: 'no-store',
-          headers: idToken ? { Authorization: `Bearer ${idToken}` } : undefined,
-        },
-        { timeoutMs: 8_000, retries: 1 },
+        { cache: 'no-store' },
+        { timeoutMs: 8_000, retries: 1, fallbackMessage: 'Unable to load gateway status.' },
       );
       if (resp.ok) {
         const data = (await resp.json()) as PesapalConfigStatus;
@@ -115,18 +110,17 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
     setIpnWarning('');
     setLatestRegisteredIpn(null);
     try {
-      const idToken = await auth.currentUser?.getIdToken();
-      const resp = await fetch('/api/pesapal/register-ipn', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+      const resp = await fetchAdminWithAuthRetry(
+        '/api/pesapal/register-ipn',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            url: ipnUrlInput.trim() || undefined,
+            notificationType: ipnMethod,
+          }),
         },
-        body: JSON.stringify({
-          url: ipnUrlInput.trim() || undefined,
-          notificationType: ipnMethod,
-        }),
-      });
+        { timeoutMs: 15_000, retries: 0, fallbackMessage: 'IPN registration failed.' },
+      );
       const data = (await resp.json()) as PesapalIpnEntry & { message?: string };
       if (!resp.ok || !data.ipn_id) {
         setIpnError(data.message || 'IPN registration failed.');
@@ -142,8 +136,8 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
           });
         }
       }
-    } catch {
-      setIpnError('Unable to reach server to register IPN URL.');
+    } catch (err) {
+      setIpnError(formatUserError(err, 'Unable to reach server to register IPN URL.'));
     } finally {
       setRegisteringIpn(false);
     }
@@ -153,13 +147,11 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
     setLoadingIpnList(true);
     setIpnError('');
     try {
-      const idToken = await auth.currentUser?.getIdToken();
-      const resp = await fetch('/api/pesapal/register-ipn', {
-        method: 'GET',
-        headers: {
-          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-        },
-      });
+      const resp = await fetchAdminWithAuthRetry(
+        '/api/pesapal/register-ipn',
+        { method: 'GET', cache: 'no-store' },
+        { timeoutMs: 12_000, retries: 1, fallbackMessage: 'Unable to load registered IPN URLs.' },
+      );
       const data = (await resp.json()) as {
         ipns?: PesapalIpnEntry[];
         message?: string;
@@ -169,8 +161,8 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
       } else {
         setIpnList(data.ipns || []);
       }
-    } catch {
-      setIpnError('Unable to reach server to fetch IPN list.');
+    } catch (err) {
+      setIpnError(formatUserError(err, 'Unable to reach server to fetch IPN list.'));
     } finally {
       setLoadingIpnList(false);
     }
@@ -180,13 +172,11 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
     setLoadingEvents(true);
     setIpnError('');
     try {
-      const idToken = await auth.currentUser?.getIdToken();
-      const resp = await fetch('/api/pesapal/ipn-events', {
-        method: 'GET',
-        headers: {
-          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-        },
-      });
+      const resp = await fetchAdminWithAuthRetry(
+        '/api/pesapal/ipn-events',
+        { method: 'GET', cache: 'no-store' },
+        { timeoutMs: 10_000, retries: 1, fallbackMessage: 'Unable to load recent IPN events.' },
+      );
       const data = (await resp.json()) as {
         events?: PesapalIpnEvent[];
         message?: string;
@@ -196,8 +186,8 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
       } else {
         setIpnEvents(data.events || []);
       }
-    } catch {
-      setIpnError('Unable to reach server for recent IPN events.');
+    } catch (err) {
+      setIpnError(formatUserError(err, 'Unable to reach server for recent IPN events.'));
     } finally {
       setLoadingEvents(false);
     }

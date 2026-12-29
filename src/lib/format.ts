@@ -84,6 +84,7 @@ export function isSafeHttpOrAssetUrl(url: string): boolean {
   if (/\s/.test(url)) return false;
   try {
     const parsed = new URL(url);
+    if (parsed.username || parsed.password) return false;
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;

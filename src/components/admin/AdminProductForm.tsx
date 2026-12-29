@@ -89,7 +89,7 @@ export function AdminProductForm({
     Boolean(source?.variantStock && Object.keys(source.variantStock).length > 0),
   );
   const [variantStockMap, setVariantStockMap] = useState<Record<string, number>>(
-    source?.variantStock ? { ...source.variantStock } : {},
+    existingProduct?.variantStock ? { ...existingProduct.variantStock } : {},
   );
   const [lowStockThreshold, setLowStockThreshold] = useState(
     source?.lowStockThreshold ?? 5,
@@ -168,7 +168,7 @@ export function AdminProductForm({
     (p) => p.id !== existingProduct?.id && p.status !== 'ARCHIVED',
   );
 
-  const variantChoices = useMemo(() => {
+  const { variantChoices, totalVariantCount } = useMemo(() => {
     const previewProduct: StoreProduct = {
       id: existingProduct?.id || 'draft',
       title: title || 'Draft',
@@ -196,21 +196,35 @@ export function AdminProductForm({
       hairOrigin,
       capSize,
     };
-    return listAllProductVariants(previewProduct).slice(0, 40);
+    const all = listAllProductVariants(previewProduct);
+    return {
+      variantChoices: all.slice(0, 40),
+      totalVariantCount: all.length,
+    };
   }, [
     existingProduct?.id,
     title,
     slug,
     sku,
     category,
+    tags,
     price,
     compareAtPrice,
     stock,
     lowStockThreshold,
     status,
     featured,
+    description,
+    details,
+    primaryImageUrl,
+    relatedProductIds,
     lengths,
+    colors,
+    densities,
+    texture,
     laceType,
+    hairOrigin,
+    capSize,
   ]);
 
   const handleTitleChange = (val: string) => {
@@ -304,6 +318,7 @@ export function AdminProductForm({
             setUploadProgress(overall);
           });
           if (needsPrimary) {
+            setPrimaryPreviewFailed(false);
             setPrimaryImageUrl(url);
             needsPrimary = false;
           } else {
@@ -355,6 +370,7 @@ export function AdminProductForm({
     if (!primaryImageUrl.trim()) {
       setMediaError('');
       setErrorMsg('');
+      setPrimaryPreviewFailed(false);
       setPrimaryImageUrl(url);
       setNewGalleryUrl('');
       return;
@@ -391,6 +407,7 @@ export function AdminProductForm({
       const rest = prev.filter((_, i) => i !== idx);
       return oldPrimary ? [oldPrimary, ...rest] : rest;
     });
+    setPrimaryPreviewFailed(false);
     setPrimaryImageUrl(chosen);
   };
 
@@ -421,6 +438,16 @@ export function AdminProductForm({
       if (!finalTags.includes(extra) && finalTags.length < 10) finalTags.push(extra);
     }
 
+    const duplicateSkuOwner = allProducts.find(
+      (p) => p.id !== existingProduct?.id && p.sku.toUpperCase() === cleanSku,
+    );
+    if (duplicateSkuOwner) {
+      const msg = `SKU "${cleanSku}" is already used by "${duplicateSkuOwner.title}". Choose a unique SKU.`;
+      setErrorMsg(msg);
+      setFieldErrors({ sku: msg });
+      return;
+    }
+
     const cleanedVariantStock: Record<string, number> = {};
     if (trackVariantStock) {
       for (const variant of variantChoices) {
@@ -430,10 +457,27 @@ export function AdminProductForm({
         }
       }
     }
+    const rawVariantSum = Object.values(cleanedVariantStock).reduce((sum, n) => sum + n, 0);
+    if (trackVariantStock && rawVariantSum > 100_000) {
+      const msg = `Combined variant stock (${rawVariantSum.toLocaleString()}) exceeds the 100,000 unit limit.`;
+      setErrorMsg(msg);
+      setFieldErrors({ stock: msg });
+      return;
+    }
+
     const effectiveStock =
       trackVariantStock && Object.keys(cleanedVariantStock).length > 0
-        ? Object.values(cleanedVariantStock).reduce((sum, n) => sum + n, 0)
+        ? rawVariantSum
         : Math.round(Number(stock) || 0);
+    const hadVariantStock = Boolean(
+      existingProduct?.variantStock && Object.keys(existingProduct.variantStock).length > 0,
+    );
+    const variantStockField: { variantStock?: Record<string, number> } =
+      trackVariantStock && Object.keys(cleanedVariantStock).length > 0
+        ? { variantStock: cleanedVariantStock }
+        : hadVariantStock
+        ? { variantStock: {} }
+        : {};
 
     const candidate: ProductUpsertPayload = {
       title: title.trim(),
@@ -445,12 +489,10 @@ export function AdminProductForm({
       compareAtPrice: Math.round(Number(compareAtPrice) || 0),
       costPriceKes: Math.max(0, Math.round(Number(costPriceKes) || 0)),
       stock: effectiveStock,
-      ...(trackVariantStock && Object.keys(cleanedVariantStock).length > 0
-        ? { variantStock: cleanedVariantStock }
-        : {}),
+      ...variantStockField,
       lowStockThreshold: Math.round(Number(lowStockThreshold) || 0),
       status,
-      featured,
+      featured: status === 'ARCHIVED' ? false : featured,
       shortDescription: shortDescription.trim(),
       description: description.trim(),
       details: details.trim(),
@@ -1208,14 +1250,20 @@ export function AdminProductForm({
                 <input
                   type="text"
                   value={primaryImageUrl}
-                  onChange={(e) => setPrimaryImageUrl(e.target.value)}
+                  onChange={(e) => {
+                    setPrimaryPreviewFailed(false);
+                    setPrimaryImageUrl(e.target.value);
+                  }}
                   placeholder="https://... or /images/your-photo.jpg"
                   className="flex-1 min-w-0 px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
                 />
                 {primaryImageUrl.trim() && (
                   <button
                     type="button"
-                    onClick={() => setPrimaryImageUrl('')}
+                    onClick={() => {
+                      setPrimaryPreviewFailed(false);
+                      setPrimaryImageUrl('');
+                    }}
                     aria-label="Clear primary image URL"
                     className="px-3 py-2 rounded-lg border border-zinc-700 text-xs text-zinc-400 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer shrink-0"
                   >
@@ -1425,6 +1473,11 @@ export function AdminProductForm({
                 className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-white focus:outline-none focus:ring-2 ${fieldRing('compareAtPrice')}`}
               />
               {renderFieldError('compareAtPrice')}
+              {compareAtPrice > 0 && compareAtPrice < price && (
+                <p className="mt-1 text-[11px] text-amber-300 leading-snug">
+                  Compare-at price is lower than regular price, so no discount badge will appear.
+                </p>
+              )}
             </div>
             <div>
               <label className="block text-xs font-medium text-zinc-300 mb-1">
@@ -1496,31 +1549,38 @@ export function AdminProductForm({
               <span>Track stock separately per length / lace variant</span>
             </label>
             {trackVariantStock && (
-              <div className="max-h-56 overflow-y-auto space-y-2 pr-1 border-t border-zinc-800 pt-3">
-                {variantChoices.map((variant) => (
-                  <div
-                    key={variant.sku}
-                    className="flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-zinc-200 truncate">{variant.label}</p>
-                      <p className="text-[10px] font-mono text-zinc-500 truncate">{variant.sku}</p>
+              <div className="space-y-2 border-t border-zinc-800 pt-3">
+                {totalVariantCount > 40 && (
+                  <p className="text-[11px] text-amber-300 leading-snug">
+                    Showing first 40 of {totalVariantCount} combinations (max 40 tracked variant SKUs per product).
+                  </p>
+                )}
+                <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
+                  {variantChoices.map((variant) => (
+                    <div
+                      key={variant.sku}
+                      className="flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-zinc-200 truncate">{variant.label}</p>
+                        <p className="text-[10px] font-mono text-zinc-500 truncate">{variant.sku}</p>
+                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100000}
+                        value={variantStockMap[variant.sku] ?? 0}
+                        onChange={(e) =>
+                          setVariantStockMap((prev) => ({
+                            ...prev,
+                            [variant.sku]: Math.min(100_000, Math.max(0, Math.round(Number(e.target.value) || 0))),
+                          }))
+                        }
+                        className="w-16 px-2 py-1 text-right font-mono tabular-nums rounded border border-zinc-700 bg-obsidian-950 text-white shrink-0"
+                      />
                     </div>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100000}
-                      value={variantStockMap[variant.sku] ?? 0}
-                      onChange={(e) =>
-                        setVariantStockMap((prev) => ({
-                          ...prev,
-                          [variant.sku]: Math.max(0, Math.round(Number(e.target.value) || 0)),
-                        }))
-                      }
-                      className="w-16 px-2 py-1 text-right font-mono tabular-nums rounded border border-zinc-700 bg-obsidian-950 text-white shrink-0"
-                    />
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             )}
             {existingProduct && (
@@ -1537,7 +1597,11 @@ export function AdminProductForm({
               <label className="block text-xs font-medium text-zinc-300 mb-1">Status</label>
               <select
                 value={status}
-                onChange={(e) => setStatus(e.target.value as ProductStatus)}
+                onChange={(e) => {
+                  const next = e.target.value as ProductStatus;
+                  setStatus(next);
+                  if (next === 'ARCHIVED') setFeatured(false);
+                }}
                 className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white"
               >
                 <option value="ACTIVE">Active (Visible on Storefront)</option>
@@ -1545,10 +1609,15 @@ export function AdminProductForm({
                 <option value="ARCHIVED">Archived</option>
               </select>
             </div>
-            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+            <label
+              className={`flex items-center gap-2 text-xs ${
+                status === 'ARCHIVED' ? 'text-zinc-500 cursor-not-allowed' : 'text-zinc-300 cursor-pointer'
+              }`}
+            >
               <input
                 type="checkbox"
-                checked={featured}
+                checked={status === 'ARCHIVED' ? false : featured}
+                disabled={status === 'ARCHIVED'}
                 onChange={(e) => setFeatured(e.target.checked)}
                 className="accent-gold-500"
               />

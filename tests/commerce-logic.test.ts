@@ -9,7 +9,12 @@ import {
   listAllProductVariants,
   resolveSelectedVariant,
 } from '../src/lib/variants';
-import type { Product } from '../src/lib/types';
+import {
+  applyReservationsToProduct,
+  areStockMapsEqual,
+  computeReservedTotals,
+} from '../src/lib/reservations';
+import type { Product, StockReservation } from '../src/lib/types';
 
 function makeProduct(overrides: Partial<Product> = {}): Product {
   return {
@@ -127,4 +132,65 @@ test('stripPrivateProductFields logic never exposes costPriceKes publicly', () =
   const { costPriceKes: _secret, ...publicShape } = raw;
   assert.equal('costPriceKes' in publicShape, false);
   assert.equal(publicShape.price, 22500);
+});
+
+test('computeReservedTotals ignores expired/released holds and respects excludeId', () => {
+  const now = Date.parse('2026-12-29T12:00:00Z');
+  const holds: StockReservation[] = [
+    {
+      id: 'HBH-1',
+      status: 'ACTIVE',
+      expiresAt: '2026-12-29T12:10:00Z',
+      items: [{ productId: 'prod-1', sku: 'hh-wig-001', quantity: 2 }],
+    },
+    {
+      id: 'HBH-2',
+      status: 'ACTIVE',
+      expiresAt: '2026-12-29T11:55:00Z', // expired
+      items: [{ productId: 'prod-1', sku: 'HH-WIG-001', quantity: 3 }],
+    },
+    {
+      id: 'HBH-3',
+      status: 'RELEASED',
+      expiresAt: '2026-12-29T12:15:00Z',
+      items: [{ productId: 'prod-1', sku: 'HH-WIG-001', quantity: 1 }],
+    },
+  ];
+  const totals = computeReservedTotals(holds, now);
+  assert.equal(totals.byProduct.get('prod-1'), 2);
+  assert.equal(totals.byVariant.get('prod-1::HH-WIG-001'), 2);
+  assert.equal(totals.earliestExpiryMs, Date.parse('2026-12-29T12:10:00Z'));
+
+  const excluded = computeReservedTotals(holds, now, 'HBH-1');
+  assert.equal(excluded.byProduct.get('prod-1'), undefined);
+});
+
+test('applyReservationsToProduct deducts active holds per variant without going negative', () => {
+  const now = Date.parse('2026-12-29T12:00:00Z');
+  const product = makeProduct({
+    stock: 3,
+    variantStock: { 'HH-WIG-001': 1, 'HH-WIG-001-24': 2 },
+  });
+  const totals = computeReservedTotals(
+    [
+      {
+        id: 'HBH-LIVE',
+        status: 'ACTIVE',
+        expiresAt: '2026-12-29T12:15:00Z',
+        items: [{ productId: 'prod-1', sku: 'HH-WIG-001', quantity: 2 }],
+      },
+    ],
+    now,
+  );
+  const projected = applyReservationsToProduct(product, totals);
+  assert.equal(projected.variantStock?.['HH-WIG-001'], 0);
+  assert.equal(projected.variantStock?.['HH-WIG-001-24'], 2);
+  assert.equal(projected.stock, 1);
+});
+
+test('areStockMapsEqual detects variant stock map edits accurately', () => {
+  assert.equal(areStockMapsEqual(undefined, undefined), true);
+  assert.equal(areStockMapsEqual({ A: 1, B: 2 }, { B: 2, A: 1 }), true);
+  assert.equal(areStockMapsEqual({ A: 1, B: 2 }, { A: 1, B: 3 }), false);
+  assert.equal(areStockMapsEqual({ A: 1 }, { A: 1, B: 0 }), false);
 });

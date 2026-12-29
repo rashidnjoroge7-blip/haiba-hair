@@ -1,19 +1,23 @@
 import { useMemo, useState } from 'react';
 import { Mail, MessageCircle, Phone, RefreshCw, Search, X } from 'lucide-react';
-import { auth } from '../../lib/firebase';
+import { fetchAdminWithAuthRetry } from '../../lib/adminApi';
 import { formatDateTime, formatKes, getWhatsAppHref } from '../../lib/format';
+import { fetchWithTimeoutAndRetry } from '../../lib/http';
+import { isReservationActive } from '../../lib/reservations';
 import type {
   FulfillmentStatus,
   Order,
   PaymentStatus,
   PesapalIpnEvent,
   PesapalStatusResult,
+  StockReservation,
 } from '../../lib/types';
 import { formatUserError } from '../../lib/errors';
 import { StatusBadge, getFulfillmentTone, getPaymentTone } from '../StatusText';
 
 interface AdminOrdersProps {
   orders: Order[];
+  activeReservations?: StockReservation[];
   onUpdateFulfillment: (
     merchantReference: string,
     status: FulfillmentStatus,
@@ -28,6 +32,10 @@ interface AdminOrdersProps {
       pesapalDescription: string;
     },
   ) => Promise<{ deductedUnits?: number; stockWarnings?: string[] } | void>;
+  onRecoverOrderDeduction?: (
+    merchantReference: string,
+  ) => Promise<{ deductedUnits: number; message: string }>;
+  onReleaseOrderHold?: (merchantReference: string) => Promise<void>;
   onRestockOrderItems?: (
     merchantReference: string,
   ) => Promise<{ restockedUnits: number; message: string }>;
@@ -39,8 +47,11 @@ const FULFILLMENT_STATES: FulfillmentStatus[] = ['Processing', 'Packed', 'Dispat
 
 export function AdminOrders({
   orders,
+  activeReservations = [],
   onUpdateFulfillment,
   onUpdatePayment,
+  onRecoverOrderDeduction,
+  onReleaseOrderHold,
   onRestockOrderItems,
   onEmailOrder,
 }: AdminOrdersProps) {
@@ -56,8 +67,15 @@ export function AdminOrders({
   const [reconcileSummary, setReconcileSummary] = useState('');
   const [savingFulfillment, setSavingFulfillment] = useState(false);
   const [restockingOrder, setRestockingOrder] = useState(false);
+  const [recoveringStock, setRecoveringStock] = useState(false);
+  const [releasingHold, setReleasingHold] = useState(false);
 
   const activeOrder = orders.find((o) => o.merchantReference === activeOrderRef) || null;
+  const activeHold = useMemo(() => {
+    if (!activeOrder) return null;
+    const match = activeReservations.find((r) => r.id === activeOrder.merchantReference);
+    return match && isReservationActive(match) ? match : null;
+  }, [activeOrder, activeReservations]);
   const pendingOrders = useMemo(
     () => orders.filter((o) => o.paymentStatus === 'PENDING'),
     [orders],
@@ -133,10 +151,12 @@ export function AdminOrders({
     setVerifying(true);
     setVerifyFeedback('');
     try {
-      const resp = await fetch(
+      const resp = await fetchWithTimeoutAndRetry(
         `/api/pesapal/status?orderTrackingId=${encodeURIComponent(cleanTrackingId)}`,
+        { cache: 'no-store' },
+        { timeoutMs: 12_000, retries: 1, fallbackMessage: 'Pesapal status check timed out.' },
       );
-      const data = (await resp.json()) as PesapalStatusResult & { message?: string };
+      const data = (await resp.json().catch(() => ({}))) as PesapalStatusResult & { message?: string };
       if (!resp.ok) {
         setVerifyFeedback(data.message || 'Could not reach Pesapal status service.');
         return;
@@ -199,10 +219,11 @@ export function AdminOrders({
     setVerifying(true);
     setVerifyFeedback('');
     try {
-      const idToken = await auth.currentUser?.getIdToken();
-      const resp = await fetch('/api/pesapal/ipn-events', {
-        headers: { ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}) },
-      });
+      const resp = await fetchAdminWithAuthRetry(
+        '/api/pesapal/ipn-events',
+        { method: 'GET', cache: 'no-store' },
+        { timeoutMs: 10_000, retries: 1, fallbackMessage: 'Unable to check recent IPN events.' },
+      );
       const data = (await resp.json()) as { events?: PesapalIpnEvent[]; message?: string };
       if (!resp.ok) {
         setVerifyFeedback(data.message || 'Unable to check recent IPN events.');
@@ -234,10 +255,11 @@ export function AdminOrders({
     try {
       let ipnEvents: PesapalIpnEvent[] = [];
       try {
-        const idToken = await auth.currentUser?.getIdToken();
-        const ipnResp = await fetch('/api/pesapal/ipn-events', {
-          headers: { ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}) },
-        });
+        const ipnResp = await fetchAdminWithAuthRetry(
+          '/api/pesapal/ipn-events',
+          { method: 'GET', cache: 'no-store' },
+          { timeoutMs: 10_000, retries: 1, fallbackMessage: 'Unable to check recent IPN events.' },
+        );
         if (ipnResp.ok) {
           const ipnData = (await ipnResp.json()) as { events?: PesapalIpnEvent[] };
           ipnEvents = ipnData.events || [];
@@ -264,14 +286,16 @@ export function AdminOrders({
         }
 
         try {
-          const resp = await fetch(
+          const resp = await fetchWithTimeoutAndRetry(
             `/api/pesapal/status?orderTrackingId=${encodeURIComponent(trackingId)}`,
+            { cache: 'no-store' },
+            { timeoutMs: 12_000, retries: 1, fallbackMessage: 'Pesapal status check timed out.' },
           );
           if (!resp.ok) {
             stillPending += 1;
             continue;
           }
-          const data = (await resp.json()) as PesapalStatusResult;
+          const data = (await resp.json().catch(() => ({}))) as PesapalStatusResult;
           if (data.merchantReference && data.merchantReference !== order.merchantReference) {
             reviewFlags += 1;
             continue;
@@ -578,7 +602,62 @@ export function AdminOrders({
                   >
                     <span>Find in Recent IPNs</span>
                   </button>
+                  {onRecoverOrderDeduction && activeOrder.paymentStatus === 'COMPLETED' && (
+                    <button
+                      type="button"
+                      disabled={recoveringStock}
+                      onClick={async () => {
+                        setRecoveringStock(true);
+                        setVerifyFeedback('');
+                        try {
+                          const res = await onRecoverOrderDeduction(activeOrder.merchantReference);
+                          setVerifyFeedback(res.message);
+                        } catch (err) {
+                          setVerifyFeedback(
+                            formatUserError(err, 'Could not sync stock deduction.'),
+                          );
+                        } finally {
+                          setRecoveringStock(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${recoveringStock ? 'animate-spin' : ''}`}
+                      />
+                      <span>{recoveringStock ? 'Syncing Stock...' : 'Sync / Recover Stock'}</span>
+                    </button>
+                  )}
+                  {onReleaseOrderHold && activeHold && (
+                    <button
+                      type="button"
+                      disabled={releasingHold}
+                      onClick={async () => {
+                        setReleasingHold(true);
+                        setVerifyFeedback('');
+                        try {
+                          await onReleaseOrderHold(activeOrder.merchantReference);
+                          setVerifyFeedback('Released active checkout stock hold.');
+                        } catch (err) {
+                          setVerifyFeedback(
+                            formatUserError(err, 'Could not release checkout hold.'),
+                          );
+                        } finally {
+                          setReleasingHold(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-50 cursor-pointer"
+                    >
+                      <span>{releasingHold ? 'Releasing...' : 'Release Checkout Hold'}</span>
+                    </button>
+                  )}
                 </div>
+                {activeHold && (
+                  <p className="text-[11px] text-gold-300">
+                    Active checkout stock hold until{' '}
+                    {formatDateTime(activeHold.expiresAt)}.
+                  </p>
+                )}
                 {verifyFeedback && (
                   <p className="text-xs text-gold-200 bg-gold-500/10 border border-gold-500/30 rounded-md p-2.5">
                     {verifyFeedback}
@@ -606,6 +685,16 @@ export function AdminOrders({
                     <span>Subtotal</span>
                     <span className="font-mono tabular-nums text-white">{formatKes(activeOrder.subtotalKes)}</span>
                   </div>
+                  {(activeOrder.discountKes ?? 0) > 0 && (
+                    <div className="flex justify-between text-emerald-300">
+                      <span>
+                        Discount{activeOrder.promoCode ? ` (${activeOrder.promoCode})` : ''}
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        -{formatKes(activeOrder.discountKes)}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-zinc-400">
                     <span>Delivery Fee</span>
                     <span className="font-mono tabular-nums text-white">{formatKes(activeOrder.deliveryFeeKes)}</span>
@@ -639,7 +728,8 @@ export function AdminOrders({
                 {onRestockOrderItems &&
                   (activeOrder.paymentStatus === 'REVERSED' ||
                     activeOrder.paymentStatus === 'FAILED' ||
-                    activeOrder.fulfillmentStatus === 'Cancelled') && (
+                    activeOrder.fulfillmentStatus === 'Cancelled' ||
+                    activeOrder.fulfillmentStatus === 'Delivered') && (
                     <div className="pt-1">
                       <button
                         type="button"
