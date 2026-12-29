@@ -1,10 +1,21 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, RefreshCw, XCircle } from 'lucide-react';
-import { formatKes } from '../lib/format';
-import type { PesapalStatusResult } from '../lib/types';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  MessageCircle,
+  RefreshCw,
+  XCircle,
+} from 'lucide-react';
+import { formatKes, getWhatsAppHref } from '../lib/format';
+import type { PesapalStatusResult, StorefrontSettings } from '../lib/types';
 
 interface CheckoutCallbackPageProps {
+  settings: StorefrontSettings;
   onContinueShopping: () => void;
+  onTrackOrder?: () => void;
+  onPaymentCompleted?: () => void;
 }
 
 interface StoredReceipt {
@@ -14,7 +25,12 @@ interface StoredReceipt {
   deliveryZoneName: string;
 }
 
-export function CheckoutCallbackPage({ onContinueShopping }: CheckoutCallbackPageProps) {
+export function CheckoutCallbackPage({
+  settings,
+  onContinueShopping,
+  onTrackOrder,
+  onPaymentCompleted,
+}: CheckoutCallbackPageProps) {
   const params = new URLSearchParams(window.location.search);
   const trackingId = params.get('OrderTrackingId') || '';
   const merchantRef = params.get('OrderMerchantReference') || '';
@@ -23,6 +39,8 @@ export function CheckoutCallbackPage({ onContinueShopping }: CheckoutCallbackPag
   const [statusResult, setStatusResult] = useState<PesapalStatusResult | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [receipt, setReceipt] = useState<StoredReceipt | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
+  const clearedCartRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -70,6 +88,34 @@ export function CheckoutCallbackPage({ onContinueShopping }: CheckoutCallbackPag
         (receipt?.totalKes && Math.abs(statusResult.amount - receipt.totalKes) > 1)),
   );
   const paymentState = hasReceiptMismatch ? 'PENDING' : rawPaymentState;
+
+  useEffect(() => {
+    if (paymentState === 'COMPLETED' && !clearedCartRef.current) {
+      clearedCartRef.current = true;
+      onPaymentCompleted?.();
+    }
+  }, [paymentState, onPaymentCompleted]);
+
+  const supportPhone = settings.whatsappPhone || settings.supportPhone;
+  const whatsappHref = getWhatsAppHref(
+    supportPhone,
+    `Hello HaibaHair, I am checking on order ${displayRef}${
+      statusResult?.amount || receipt?.totalKes
+        ? ` (${formatKes(statusResult?.amount || receipt?.totalKes || 0)})`
+        : ''
+    }. Status: ${paymentState}.`,
+  );
+
+  const handleCopyRef = async () => {
+    if (!displayRef || displayRef === '—') return;
+    try {
+      await navigator.clipboard.writeText(displayRef);
+      setCopiedRef(true);
+      setTimeout(() => setCopiedRef(false), 2000);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
 
   return (
     <main className="max-w-xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
@@ -123,9 +169,31 @@ export function CheckoutCallbackPage({ onContinueShopping }: CheckoutCallbackPag
             )}
 
             <dl className="divide-y divide-zinc-800 border-t border-b border-zinc-800 text-sm">
-              <div className="py-3 flex justify-between gap-4">
+              <div className="py-3 flex items-center justify-between gap-4">
                 <dt className="text-zinc-400">Order Reference</dt>
-                <dd className="font-mono text-white">{displayRef}</dd>
+                <dd className="flex items-center gap-2">
+                  <span className="font-mono text-white">{displayRef}</span>
+                  {displayRef && displayRef !== '—' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyRef()}
+                      aria-label="Copy order reference"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-zinc-700 text-[11px] text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                    >
+                      {copiedRef ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-400" />
+                          <span className="text-emerald-300">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </dd>
               </div>
               {trackingId && (
                 <div className="py-3 flex justify-between gap-4">
@@ -161,21 +229,42 @@ export function CheckoutCallbackPage({ onContinueShopping }: CheckoutCallbackPag
               )}
             </dl>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-500 transition-colors"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>Message Concierge</span>
+              </a>
+              {onTrackOrder && (
+                <button
+                  type="button"
+                  onClick={onTrackOrder}
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-sm font-semibold hover:bg-gold-400 transition-colors cursor-pointer"
+                >
+                  <span>Track This Order</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-zinc-800">
               {trackingId && paymentState === 'PENDING' && (
                 <button
                   type="button"
                   onClick={verifyPayment}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-zinc-700 text-sm font-medium text-white hover:border-gold-500 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-white hover:border-gold-500 cursor-pointer"
                 >
-                  <RefreshCw className="w-4 h-4" />
+                  <RefreshCw className="w-3.5 h-3.5" />
                   <span>Check Status Again</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={onContinueShopping}
-                className="px-5 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-sm font-semibold hover:bg-gold-400 cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-zinc-800 text-zinc-300 text-xs font-medium hover:border-zinc-600 hover:text-white cursor-pointer"
               >
                 Continue Shopping
               </button>

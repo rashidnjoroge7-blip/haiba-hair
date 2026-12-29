@@ -1,9 +1,38 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, AlertCircle, Lock, RefreshCw, ShieldCheck, Tag, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  AlertCircle,
+  Check,
+  Clock,
+  Copy,
+  Lock,
+  MessageCircle,
+  PackageCheck,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Tag,
+  X,
+} from 'lucide-react';
 import { validatePromoCodeApi } from '../lib/adminApi';
+import {
+  clearSavedCheckoutPrefs,
+  getMombasaDispatchEta,
+  getSavedPromoCode,
+  loadCheckoutPrefs,
+  saveCheckoutPrefs,
+  savePromoCodeSession,
+  saveTrackingHint,
+} from '../lib/checkoutPrefs';
 import { formatUserError } from '../lib/errors';
 import { auth } from '../lib/firebase';
-import { formatKes, isValidKenyanPhone, normalizeKenyanPhone } from '../lib/format';
+import {
+  buildWhatsAppOrderMessage,
+  formatKes,
+  getWhatsAppHref,
+  isValidKenyanPhone,
+  normalizeKenyanPhone,
+} from '../lib/format';
 import { extractRequestId, fetchWithTimeoutAndRetry } from '../lib/http';
 import { createOrder } from '../lib/storeService';
 import type {
@@ -35,6 +64,7 @@ interface CheckoutPageProps {
   onOrderCreated: (order: Order) => void;
   onClearCart: () => void;
   onApplyCartRecovery?: (issues: CheckoutItemIssue[]) => void;
+  onTrackOrder?: () => void;
 }
 
 export function CheckoutPage({
@@ -44,34 +74,50 @@ export function CheckoutPage({
   onOrderCreated,
   onClearCart,
   onApplyCartRecovery,
+  onTrackOrder,
 }: CheckoutPageProps) {
   const enabledZones = useMemo(
     () => settings.deliveryZones.filter((z) => z.enabled),
     [settings.deliveryZones],
   );
 
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState(auth.currentUser?.email || '');
-  const [phone, setPhone] = useState('');
-  const [zoneId, setZoneId] = useState(enabledZones[0]?.id || 'nyali');
-  const [address, setAddress] = useState('');
+  const initialPrefs = useMemo(() => loadCheckoutPrefs(), []);
+  const hasAnyInitialPref = Boolean(
+    initialPrefs.fullName ||
+      initialPrefs.email ||
+      initialPrefs.phone ||
+      initialPrefs.deliveryAddress,
+  );
+  const defaultZoneId =
+    initialPrefs.deliveryZoneId &&
+    enabledZones.some((z) => z.id === initialPrefs.deliveryZoneId)
+      ? initialPrefs.deliveryZoneId
+      : enabledZones[0]?.id || 'nyali';
+
+  const [fullName, setFullName] = useState(initialPrefs.fullName || '');
+  const [email, setEmail] = useState(initialPrefs.email || auth.currentUser?.email || '');
+  const [phone, setPhone] = useState(initialPrefs.phone || '');
+  const [zoneId, setZoneId] = useState(defaultZoneId);
+  const [address, setAddress] = useState(initialPrefs.deliveryAddress || '');
   const [notes, setNotes] = useState('');
+  const [hasSavedDetails, setHasSavedDetails] = useState(hasAnyInitialPref);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [cartIssues, setCartIssues] = useState<CheckoutItemIssue[]>([]);
-  const [savedPendingOrder, setSavedPendingOrder] = useState<{ reference: string; message: string } | null>(null);
+  const [savedPendingOrder, setSavedPendingOrder] = useState<{
+    reference: string;
+    message: string;
+    totalKes: number;
+    whatsappHref: string;
+  } | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
   const [gatewayStatus, setGatewayStatus] = useState<PesapalConfigStatus | null>(null);
-  const [promoInput, setPromoInput] = useState(() => {
-    try {
-      return sessionStorage.getItem('haibahair_promo_code') || '';
-    } catch {
-      return '';
-    }
-  });
+  const [promoInput, setPromoInput] = useState(() => getSavedPromoCode());
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountKes: number } | null>(null);
   const [promoMsg, setPromoMsg] = useState('');
   const [checkingPromo, setCheckingPromo] = useState(false);
+  const dispatchEta = useMemo(() => getMombasaDispatchEta(), []);
 
   const clearFieldError = (key: string) => {
     setFieldErrors((prev) => {
@@ -128,18 +174,23 @@ export function CheckoutPage({
   const totalKes = Math.max(0, subtotal - discountKes) + deliveryFee;
 
   useEffect(() => {
-    const savedCode = promoInput.trim().toUpperCase();
+    const savedCode = getSavedPromoCode();
     if (!savedCode || subtotal <= 0) return;
     if (appliedPromo && appliedPromo.code !== savedCode) return;
     let active = true;
     validatePromoCodeApi(savedCode, subtotal)
       .then((res) => {
         if (!active) return;
-        if (res.valid) {
+        if (res.valid && res.discountKes > 0) {
           setAppliedPromo({ code: res.code, discountKes: res.discountKes });
           setPromoMsg(`Code ${res.code} applied (-${formatKes(res.discountKes)}).`);
         } else {
+          const msg = res.message || res.reason || 'Promo code is no longer valid.';
           setAppliedPromo(null);
+          setPromoMsg(msg);
+          if (/not found|expired|inactive|usage limit/i.test(msg)) {
+            savePromoCodeSession('');
+          }
         }
       })
       .catch(() => {
@@ -160,11 +211,7 @@ export function CheckoutPage({
       if (res.valid) {
         setAppliedPromo({ code: res.code, discountKes: res.discountKes });
         setPromoMsg(`Code ${res.code} applied (-${formatKes(res.discountKes)}).`);
-        try {
-          sessionStorage.setItem('haibahair_promo_code', res.code);
-        } catch {
-          // ignore
-        }
+        savePromoCodeSession(res.code);
       } else {
         setAppliedPromo(null);
         setPromoMsg(res.message || 'Promo code could not be applied.');
@@ -178,12 +225,53 @@ export function CheckoutPage({
     setAppliedPromo(null);
     setPromoInput('');
     setPromoMsg('');
-    try {
-      sessionStorage.removeItem('haibahair_promo_code');
-    } catch {
-      // ignore
-    }
+    savePromoCodeSession('');
   };
+
+  const handleClearSavedDetails = () => {
+    clearSavedCheckoutPrefs();
+    setFullName('');
+    setEmail(auth.currentUser?.email || '');
+    setPhone('');
+    setAddress('');
+    setZoneId(enabledZones[0]?.id || 'nyali');
+    setHasSavedDetails(false);
+  };
+
+  const phoneDigitsLen = phone.replace(/\D/g, '').length;
+  const phoneLooksValid = phoneDigitsLen >= 9 && isValidKenyanPhone(phone);
+  const whatsappDraftHref = useMemo(
+    () =>
+      getWhatsAppHref(
+        settings.whatsappPhone,
+        buildWhatsAppOrderMessage({
+          items: items.map(({ product, quantity, variantLabel, unitPriceKes, sku }) => ({
+            title: variantLabel ? `${product.title} (${variantLabel})` : product.title,
+            sku: sku ?? product.sku,
+            quantity,
+            unitPriceKes: unitPriceKes ?? product.priceKes,
+          })),
+          deliveryZoneName: selectedZone?.name,
+          deliveryFeeKes: deliveryFee,
+          deliveryAddress: address,
+          customerName: fullName,
+          customerPhone: phone,
+          discountKes,
+          promoCode: appliedPromo?.code,
+        }),
+      ),
+    [
+      settings.whatsappPhone,
+      items,
+      selectedZone?.name,
+      deliveryFee,
+      address,
+      fullName,
+      phone,
+      discountKes,
+      appliedPromo?.code,
+    ],
+  );
 
   if (items.length === 0 && !savedPendingOrder) {
     return (
@@ -366,26 +454,80 @@ export function CheckoutPage({
           setSubmitting(false);
           return;
         }
-        await createOrder(order, selectedZone.eta);
-        onOrderCreated(order);
+        // Re-validate promo code before saving a Pending order so stale/expired discounts are never persisted
+        let validatedOrder: Order = order;
+        if (order.promoCode) {
+          try {
+            const promoCheck = await validatePromoCodeApi(order.promoCode, order.subtotalKes);
+            if (promoCheck.valid && promoCheck.discountKes > 0) {
+              const safeDisc = Math.min(order.subtotalKes, Math.round(promoCheck.discountKes));
+              validatedOrder = {
+                ...order,
+                promoCode: promoCheck.code,
+                discountKes: safeDisc,
+                totalKes: Math.max(0, order.subtotalKes - safeDisc) + order.deliveryFeeKes,
+              };
+            } else {
+              validatedOrder = {
+                ...order,
+                promoCode: '',
+                discountKes: 0,
+                totalKes: order.subtotalKes + order.deliveryFeeKes,
+              };
+            }
+          } catch {
+            validatedOrder = {
+              ...order,
+              promoCode: '',
+              discountKes: 0,
+              totalKes: order.subtotalKes + order.deliveryFeeKes,
+            };
+          }
+        }
+        await createOrder(validatedOrder, selectedZone.eta);
+        saveCheckoutPrefs({
+          fullName: trimmedName,
+          email: trimmedEmail,
+          phone: normalizedPhone,
+          deliveryZoneId: selectedZone.id,
+          deliveryAddress: trimmedAddress,
+        });
+        saveTrackingHint(merchantReference, normalizedPhone);
+        savePromoCodeSession('');
+        onOrderCreated(validatedOrder);
         try {
           sessionStorage.setItem(
             'haibahair_last_order',
             JSON.stringify({
-              merchantReference: order.merchantReference,
-              customerName: order.customerName,
-              totalKes: order.totalKes,
-              deliveryZoneName: order.deliveryZoneName,
-              items: order.items,
+              merchantReference: validatedOrder.merchantReference,
+              customerName: validatedOrder.customerName,
+              totalKes: validatedOrder.totalKes,
+              deliveryZoneName: validatedOrder.deliveryZoneName,
+              items: validatedOrder.items,
             }),
           );
         } catch {
           // Non-blocking
         }
+        const confirmationWaMsg = [
+          `Hello HaibaHair, I just placed order *${merchantReference}* (${formatKes(validatedOrder.totalKes)}).`,
+          `Name: ${trimmedName}`,
+          `Phone: ${normalizedPhone}`,
+          `Area: ${selectedZone.name} — ${trimmedAddress}`,
+          '',
+          '*Items*',
+          ...validatedOrder.items.map(
+            (item) => `• ${item.quantity}x ${item.title} — ${formatKes(item.lineTotalKes)}`,
+          ),
+          '',
+          'Please confirm payment instructions and dispatch ETA.',
+        ].join('\n');
         onClearCart();
         const refSuffix = requestId && resp.status >= 500 ? ` (Ref: ${requestId})` : '';
         setSavedPendingOrder({
           reference: merchantReference,
+          totalKes: validatedOrder.totalKes,
+          whatsappHref: getWhatsAppHref(settings.whatsappPhone, confirmationWaMsg),
           message:
             (data.message ||
               'Your HaibaHair order is saved as Pending, waiting for Pesapal API credentials to be configured.') +
@@ -441,6 +583,15 @@ export function CheckoutPage({
       };
 
       await createOrder(persistedOrder, selectedZone.eta);
+      saveCheckoutPrefs({
+        fullName: trimmedName,
+        email: trimmedEmail,
+        phone: normalizedPhone,
+        deliveryZoneId: selectedZone.id,
+        deliveryAddress: trimmedAddress,
+      });
+      saveTrackingHint(persistedOrder.merchantReference, normalizedPhone);
+      savePromoCodeSession('');
       onOrderCreated(persistedOrder);
 
       try {
@@ -459,7 +610,7 @@ export function CheckoutPage({
         // Non-blocking
       }
 
-      onClearCart();
+      // Preserve the bag until CheckoutCallbackPage confirms paymentState === 'COMPLETED'
       window.location.href = data.redirectUrl;
     } catch (err) {
       setErrorMsg(
@@ -470,27 +621,95 @@ export function CheckoutPage({
   };
 
   if (savedPendingOrder) {
+    const handleCopyRef = async () => {
+      try {
+        await navigator.clipboard.writeText(savedPendingOrder.reference);
+        setCopiedRef(true);
+        setTimeout(() => setCopiedRef(false), 2000);
+      } catch {
+        // Ignore clipboard errors
+      }
+    };
     return (
       <main className="max-w-xl mx-auto px-4 sm:px-6 py-16">
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-8 space-y-5">
-          <p className="text-xs font-mono text-gold-300 bg-gold-500/15 border border-gold-500/35 px-2.5 py-1 rounded inline-block">
-            Order Saved · Payment Pending
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl text-white">
-            Reference {savedPendingOrder.reference}
-          </h1>
+        <div className="bg-obsidian-900 border border-gold-500/35 rounded-2xl p-7 sm:p-8 space-y-5">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono text-gold-300 bg-gold-500/15 border border-gold-500/35 px-2.5 py-1 rounded">
+              <PackageCheck className="w-3.5 h-3.5" />
+              Order Saved · Payment Pending
+            </span>
+            <span className="text-sm font-mono tabular-nums font-semibold text-white">
+              {formatKes(savedPendingOrder.totalKes)}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-obsidian-950 px-4 py-3">
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-zinc-500">Order Reference</p>
+              <p className="font-mono text-xl sm:text-2xl font-semibold text-gold-300 mt-0.5">
+                {savedPendingOrder.reference}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopyRef()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer shrink-0"
+            >
+              {copiedRef ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="text-emerald-300">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy Ref</span>
+                </>
+              )}
+            </button>
+          </div>
+
           <p className="text-sm text-zinc-300 leading-relaxed">{savedPendingOrder.message}</p>
+
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <a
+              href={savedPendingOrder.whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-500 transition-colors"
+            >
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              <span>Send Receipt on WhatsApp</span>
+            </a>
+            {onTrackOrder ? (
+              <button
+                type="button"
+                onClick={onTrackOrder}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-gold-500 text-obsidian-950 text-sm font-semibold hover:bg-gold-400 transition-colors cursor-pointer"
+              >
+                <span>Track This Order</span>
+              </button>
+            ) : (
+              <a
+                href="/track"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-gold-500 text-obsidian-950 text-sm font-semibold hover:bg-gold-400 transition-colors"
+              >
+                <span>Track This Order</span>
+              </a>
+            )}
+          </div>
+
           <div className="pt-4 border-t border-zinc-800 flex flex-wrap gap-3">
             <a
               href={`/checkout/callback?OrderMerchantReference=${encodeURIComponent(savedPendingOrder.reference)}`}
-              className="px-4 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-sm font-semibold hover:bg-gold-400"
+              className="px-4 py-2 rounded-lg border border-zinc-700 text-zinc-200 text-xs font-medium hover:border-gold-500 hover:text-gold-300"
             >
               View Order Status Page
             </a>
             <button
               type="button"
               onClick={onBackToCart}
-              className="px-4 py-2.5 rounded-lg border border-zinc-700 text-white text-sm font-medium hover:border-gold-500 cursor-pointer"
+              className="px-4 py-2 rounded-lg border border-zinc-800 text-zinc-400 text-xs font-medium hover:border-zinc-600 hover:text-white cursor-pointer"
             >
               Back to Storefront
             </button>
@@ -551,9 +770,19 @@ export function CheckoutPage({
           )}
 
           <div className="space-y-4">
-            <h2 className="text-base font-semibold text-white pb-2 border-b border-zinc-800">
-              Contact Details
-            </h2>
+            <div className="flex items-center justify-between gap-3 pb-2 border-b border-zinc-800">
+              <h2 className="text-base font-semibold text-white">Contact Details</h2>
+              {hasSavedDetails && (
+                <button
+                  type="button"
+                  onClick={handleClearSavedDetails}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-400 hover:text-gold-300 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Clear saved details</span>
+                </button>
+              )}
+            </div>
             <div>
               <label htmlFor="fullName" className="block text-xs font-medium text-zinc-300 mb-1.5">
                 Full Name
@@ -562,6 +791,7 @@ export function CheckoutPage({
                 id="fullName"
                 type="text"
                 required
+                autoComplete="name"
                 aria-invalid={Boolean(fieldErrors.customerName)}
                 value={fullName}
                 onChange={(e) => {
@@ -582,6 +812,8 @@ export function CheckoutPage({
                 <input
                   id="email"
                   type="email"
+                  inputMode="email"
+                  autoComplete="email"
                   required
                   aria-invalid={Boolean(fieldErrors.customerEmail)}
                   value={email}
@@ -601,6 +833,8 @@ export function CheckoutPage({
                 <input
                   id="phone"
                   type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   required
                   aria-invalid={Boolean(fieldErrors.customerPhone)}
                   value={phone}
@@ -612,6 +846,17 @@ export function CheckoutPage({
                   className={`w-full px-3.5 py-2.5 rounded-lg border bg-obsidian-900 text-sm font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 ${fieldRing('customerPhone')}`}
                 />
                 {renderFieldError('customerPhone')}
+                {!fieldErrors.customerPhone && phoneDigitsLen >= 9 && (
+                  <p
+                    className={`mt-1 text-[11px] ${
+                      phoneLooksValid ? 'text-emerald-300' : 'text-amber-300'
+                    }`}
+                  >
+                    {phoneLooksValid
+                      ? 'Valid Kenyan M-Pesa / mobile number.'
+                      : 'Use 07XX, 01XX, or +2547XX format.'}
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -651,6 +896,7 @@ export function CheckoutPage({
                 id="address"
                 required
                 rows={3}
+                autoComplete="street-address"
                 aria-invalid={Boolean(fieldErrors.deliveryAddress)}
                 value={address}
                 onChange={(e) => {
@@ -682,6 +928,10 @@ export function CheckoutPage({
         {/* Order Summary */}
         <div className="lg:col-span-5 bg-obsidian-900 border border-zinc-800 rounded-xl p-6 space-y-5 lg:sticky lg:top-28">
           <h2 className="text-base font-semibold text-white">Order Summary</h2>
+          <div className="flex items-start gap-2 rounded-lg border border-gold-500/25 bg-gold-500/10 px-3 py-2 text-[11px] text-gold-100 leading-snug">
+            <Clock className="w-3.5 h-3.5 text-gold-400 shrink-0 mt-0.5" />
+            <span>{dispatchEta.label}</span>
+          </div>
 
           <ul className="divide-y divide-zinc-800 text-sm max-h-64 overflow-y-auto pr-1">
             {items.map(({ cartKey, product, quantity, variantLabel, unitPriceKes, sku }) => {
@@ -829,9 +1079,20 @@ export function CheckoutPage({
               </span>
             </p>
           ) : (
-            <p className="text-[11px] text-gold-200 bg-gold-500/10 border border-gold-500/30 rounded-md px-3 py-2 leading-relaxed">
-              <span className="font-semibold text-gold-300">Pesapal setup pending:</span> Online M-Pesa/card processing activates automatically once credentials and IPN ID are set in Secrets. Submitting saves your order as Pending, or use <span className="font-medium text-white">Checkout via WhatsApp</span> from your bag.
-            </p>
+            <div className="space-y-2.5">
+              <a
+                href={whatsappDraftHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-3 px-4 rounded-lg border border-emerald-500/45 bg-emerald-500/15 text-emerald-200 text-xs font-semibold hover:bg-emerald-500/25 transition-colors inline-flex items-center justify-center gap-2"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>Fastest Option: Confirm &amp; Pay via WhatsApp</span>
+              </a>
+              <p className="text-[11px] text-gold-200 bg-gold-500/10 border border-gold-500/30 rounded-md px-3 py-2 leading-relaxed">
+                <span className="font-semibold text-gold-300">Pesapal setup pending:</span> Online M-Pesa/card processing activates once credentials are configured. Submitting saves your order as Pending, or use WhatsApp above for instant confirmation.
+              </p>
+            </div>
           )}
           <p className="text-[11px] text-zinc-500 leading-relaxed">
             We never store card numbers or M-Pesa PINs. All payments are processed directly by Pesapal.

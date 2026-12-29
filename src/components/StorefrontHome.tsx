@@ -1,8 +1,16 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, Heart, Plus, Search } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Heart, Plus, Search, X } from 'lucide-react';
 import { formatKes, getStockLabel } from '../lib/format';
 import { HERO_IMAGE_URL, PRODUCT_CATEGORIES } from '../lib/seedData';
 import type { Product, StorefrontSettings } from '../lib/types';
+import {
+  appendAttributesToVariant,
+  getDefaultVariantSelection,
+  getProductVariantConfig,
+  getVariantStock,
+  resolveSelectedVariant,
+  type SelectedVariant,
+} from '../lib/variants';
 import { PaymentBadges } from './PaymentBadges';
 import { ProductMedia } from './ProductMedia';
 
@@ -15,8 +23,10 @@ interface StorefrontHomeProps {
   wishlistIds: string[];
   onSelectCategory: (cat: string) => void;
   onViewProduct: (slug: string) => void;
-  onAddToCart: (product: Product, qty?: number) => void;
+  onAddToCart: (product: Product, qty?: number, variant?: SelectedVariant) => void;
   onToggleWishlist: (product: Product) => void;
+  getProductQtyInCart?: (productId: string) => number;
+  getSkuQtyInCart?: (productId: string, sku: string) => number;
   loading: boolean;
 }
 
@@ -33,6 +43,8 @@ export function StorefrontHome({
   onViewProduct,
   onAddToCart,
   onToggleWishlist,
+  getProductQtyInCart,
+  getSkuQtyInCart,
   loading,
 }: StorefrontHomeProps) {
   const [internalSearch, setInternalSearch] = useState('');
@@ -41,6 +53,85 @@ export function StorefrontHome({
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [selectedTexture, setSelectedTexture] = useState('All');
+  const [quickPickProduct, setQuickPickProduct] = useState<Product | null>(null);
+  const [qpPrimaryId, setQpPrimaryId] = useState('');
+  const [qpSecondaryId, setQpSecondaryId] = useState('');
+  const [qpColor, setQpColor] = useState('');
+  const [qpDensity, setQpDensity] = useState('');
+
+  useEffect(() => {
+    if (!quickPickProduct) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setQuickPickProduct(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [quickPickProduct]);
+
+  const handleCardAddClick = (product: Product) => {
+    const config = getProductVariantConfig(product);
+    const hasMultiOptions =
+      Boolean(config && config.primaryOptions.length > 1) ||
+      Boolean(config?.secondaryOptions && config.secondaryOptions.length > 1) ||
+      (product.colors?.length ?? 0) > 1 ||
+      (product.densities?.length ?? 0) > 1;
+    if (!hasMultiOptions) {
+      onAddToCart(product, 1);
+      return;
+    }
+    const defaults = getDefaultVariantSelection(config);
+    setQpPrimaryId(defaults.primaryId);
+    setQpSecondaryId(defaults.secondaryId);
+    setQpColor(product.colors?.[0] || '');
+    setQpDensity(product.densities?.[0] || '');
+    setQuickPickProduct(product);
+  };
+
+  const quickPickConfig = useMemo(
+    () => (quickPickProduct ? getProductVariantConfig(quickPickProduct) : null),
+    [quickPickProduct],
+  );
+  const quickPickResolved = useMemo(() => {
+    if (!quickPickProduct) return null;
+    const base = resolveSelectedVariant(
+      quickPickProduct,
+      quickPickConfig,
+      qpPrimaryId,
+      qpSecondaryId,
+    );
+    const selected = appendAttributesToVariant(
+      quickPickProduct,
+      base,
+      qpColor,
+      qpDensity,
+      quickPickProduct.colors,
+      quickPickProduct.densities,
+    );
+    const upperSku = selected.sku.toUpperCase();
+    const hasMap =
+      Boolean(quickPickProduct.variantStock) &&
+      Object.prototype.hasOwnProperty.call(quickPickProduct.variantStock, upperSku);
+    const stock = hasMap
+      ? getVariantStock(quickPickProduct, upperSku)
+      : quickPickProduct.stock;
+    const inCartQty =
+      hasMap && getSkuQtyInCart
+        ? getSkuQtyInCart(quickPickProduct.id, upperSku)
+        : getProductQtyInCart
+        ? getProductQtyInCart(quickPickProduct.id)
+        : 0;
+    const remaining = Math.max(0, stock - inCartQty);
+    return { selected, stock, remaining, inCartQty };
+  }, [
+    quickPickProduct,
+    quickPickConfig,
+    qpPrimaryId,
+    qpSecondaryId,
+    qpColor,
+    qpDensity,
+    getProductQtyInCart,
+    getSkuQtyInCart,
+  ]);
 
   const publishedProducts = useMemo(
     () => products.filter((p) => p.published && !p.archived),
@@ -376,7 +467,7 @@ export function StorefrontHome({
                     <button
                       type="button"
                       disabled={outOfStock}
-                      onClick={() => onAddToCart(product, 1)}
+                      onClick={() => handleCardAddClick(product)}
                       className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                         outOfStock
                           ? 'bg-zinc-900 text-zinc-600 border border-zinc-800 cursor-not-allowed'
@@ -422,6 +513,196 @@ export function StorefrontHome({
           </div>
         </div>
       </section>
+
+      {/* Quick-Add Variant Picker Modal */}
+      {quickPickProduct && quickPickResolved && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          onClick={() => setQuickPickProduct(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Select options for ${quickPickProduct.title}`}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-zinc-800 bg-obsidian-900 p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-16 h-16 rounded-lg overflow-hidden border border-zinc-800 bg-obsidian-950 shrink-0">
+                <ProductMedia
+                  src={quickPickProduct.imageUrl}
+                  alt={quickPickProduct.title}
+                  visualKey={quickPickProduct.visualKey}
+                  category={quickPickProduct.category}
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] text-zinc-400">{quickPickProduct.category}</p>
+                <h3 className="text-base font-semibold text-white leading-snug">
+                  {quickPickProduct.title}
+                </h3>
+                <div className="flex items-baseline gap-2 mt-1">
+                  <span className="text-sm font-mono tabular-nums font-semibold text-gold-300">
+                    {formatKes(quickPickResolved.selected.unitPriceKes)}
+                  </span>
+                  <span
+                    className={`text-[11px] ${
+                      quickPickResolved.stock <= 0
+                        ? 'text-rose-300'
+                        : quickPickResolved.remaining <= 0
+                        ? 'text-gold-300'
+                        : 'text-emerald-300'
+                    }`}
+                  >
+                    {quickPickResolved.stock <= 0
+                      ? 'Out of stock'
+                      : quickPickResolved.remaining <= 0
+                      ? `All ${quickPickResolved.stock} in bag`
+                      : `${quickPickResolved.stock} in stock`}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close quick add"
+                onClick={() => setQuickPickProduct(null)}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {quickPickConfig && (
+              <div className="space-y-4">
+                <div>
+                  <p className="text-xs font-medium text-zinc-300 mb-2">
+                    {quickPickConfig.primaryLabel}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {quickPickConfig.primaryOptions.map((opt) => {
+                      const active = opt.id === qpPrimaryId;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setQpPrimaryId(opt.id)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
+                              : 'bg-obsidian-950 border-zinc-700 text-zinc-200 hover:border-gold-500/60'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {quickPickConfig.secondaryOptions && quickPickConfig.secondaryLabel && (
+                  <div>
+                    <p className="text-xs font-medium text-zinc-300 mb-2">
+                      {quickPickConfig.secondaryLabel}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {quickPickConfig.secondaryOptions.map((opt) => {
+                        const active = opt.id === qpSecondaryId;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setQpSecondaryId(opt.id)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
+                                : 'bg-obsidian-950 border-zinc-700 text-zinc-200 hover:border-gold-500/60'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {(quickPickProduct.colors?.length ?? 0) > 1 && (
+              <div>
+                <p className="text-xs font-medium text-zinc-300 mb-2">Color / Shade</p>
+                <div className="flex flex-wrap gap-2">
+                  {quickPickProduct.colors!.map((shade) => (
+                    <button
+                      key={shade}
+                      type="button"
+                      onClick={() => setQpColor(shade)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+                        qpColor === shade
+                          ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
+                          : 'bg-obsidian-950 border-zinc-700 text-zinc-200 hover:border-gold-500/60'
+                      }`}
+                    >
+                      {shade}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(quickPickProduct.densities?.length ?? 0) > 1 && (
+              <div>
+                <p className="text-xs font-medium text-zinc-300 mb-2">Density</p>
+                <div className="flex flex-wrap gap-2">
+                  {quickPickProduct.densities!.map((density) => (
+                    <button
+                      key={density}
+                      type="button"
+                      onClick={() => setQpDensity(density)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-mono font-medium border cursor-pointer ${
+                        qpDensity === density
+                          ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
+                          : 'bg-obsidian-950 border-zinc-700 text-zinc-200 hover:border-gold-500/60'
+                      }`}
+                    >
+                      {density}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2.5 pt-2 border-t border-zinc-800">
+              <button
+                type="button"
+                disabled={quickPickResolved.remaining <= 0}
+                onClick={() => {
+                  onAddToCart(quickPickProduct, 1, quickPickResolved.selected);
+                  setQuickPickProduct(null);
+                }}
+                className="flex-1 py-2.5 px-4 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:bg-zinc-800 disabled:text-zinc-500 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {quickPickResolved.stock <= 0
+                  ? 'Sold Out'
+                  : quickPickResolved.remaining <= 0
+                  ? 'Max Available in Bag'
+                  : `Add to Bag — ${formatKes(quickPickResolved.selected.unitPriceKes)}`}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const slug = quickPickProduct.slug;
+                  setQuickPickProduct(null);
+                  onViewProduct(slug);
+                }}
+                className="px-3.5 py-2.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer shrink-0"
+              >
+                Full details
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

@@ -1,5 +1,15 @@
-import { Minus, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Clock, Minus, Plus, Tag, Trash2, X } from 'lucide-react';
+import { validatePromoCodeApi } from '../lib/adminApi';
+import {
+  getMombasaDispatchEta,
+  getSavedPromoCode,
+  loadCheckoutPrefs,
+  saveCheckoutPrefs,
+  savePromoCodeSession,
+} from '../lib/checkoutPrefs';
 import { formatKes } from '../lib/format';
+import { getVariantStock } from '../lib/variants';
 import type { CartItem, StorefrontSettings } from '../lib/types';
 import { ProductMedia } from './ProductMedia';
 import { PaymentBadges } from './PaymentBadges';
@@ -26,16 +36,110 @@ export function CartDrawer({
   onViewCartPage,
   onCheckout,
 }: CartDrawerProps) {
-  if (!open) return null;
+  const enabledZones = useMemo(
+    () => settings.deliveryZones.filter((z) => z.enabled),
+    [settings.deliveryZones],
+  );
+  const etaInfo = useMemo(() => getMombasaDispatchEta(), []);
+
+  const [zoneId, setZoneId] = useState(() => {
+    const saved = loadCheckoutPrefs().deliveryZoneId;
+    if (saved && enabledZones.some((z) => z.id === saved)) return saved;
+    return enabledZones[0]?.id || '';
+  });
+  const [promoInput, setPromoInput] = useState(() => getSavedPromoCode());
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountKes: number } | null>(null);
+  const [promoMsg, setPromoMsg] = useState('');
+  const [checkingPromo, setCheckingPromo] = useState(false);
+
+  useEffect(() => {
+    if (!enabledZones.some((z) => z.id === zoneId) && enabledZones[0]?.id) {
+      setZoneId(enabledZones[0].id);
+    }
+  }, [enabledZones, zoneId]);
 
   const subtotal = items.reduce(
     (sum, item) => sum + (item.unitPriceKes ?? item.product.priceKes) * item.quantity,
     0,
   );
 
+  // Sync promo code automatically when drawer opens with a saved code (e.g. from /?promo=CODE link)
+  useEffect(() => {
+    if (!open || items.length === 0) return;
+    const savedCode = getSavedPromoCode();
+    if (!savedCode) {
+      setAppliedPromo(null);
+      setPromoInput('');
+      setPromoMsg('');
+      return;
+    }
+    setPromoInput(savedCode);
+    let active = true;
+    validatePromoCodeApi(savedCode, subtotal)
+      .then((res) => {
+        if (!active) return;
+        if (res.valid && res.discountKes > 0) {
+          setAppliedPromo({ code: res.code, discountKes: res.discountKes });
+          setPromoMsg(`Applied ${res.code} (-${formatKes(res.discountKes)})`);
+        } else {
+          const msg = res.message || res.reason || '';
+          setAppliedPromo(null);
+          setPromoMsg(msg);
+          if (/not found|expired|inactive|usage limit/i.test(msg)) {
+            savePromoCodeSession('');
+          }
+        }
+      })
+      .catch(() => {
+        // Keep silent if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, subtotal, items.length]);
+
+  if (!open) return null;
+
+  const selectedZone = enabledZones.find((z) => z.id === zoneId) || enabledZones[0];
+  const deliveryFeeKes = selectedZone?.feeKes ?? 0;
+  const discountKes = appliedPromo ? Math.min(subtotal, appliedPromo.discountKes) : 0;
+  const estimatedTotal = Math.max(0, subtotal - discountKes) + deliveryFeeKes;
+
+  const handleApplyPromo = async () => {
+    const clean = promoInput.trim().toUpperCase();
+    if (!clean) return;
+    setCheckingPromo(true);
+    setPromoMsg('');
+    try {
+      const res = await validatePromoCodeApi(clean, subtotal);
+      if (res.valid && res.discountKes > 0) {
+        setAppliedPromo({ code: res.code, discountKes: res.discountKes });
+        savePromoCodeSession(res.code);
+        setPromoMsg(`Applied ${res.code} (-${formatKes(res.discountKes)})`);
+      } else {
+        setAppliedPromo(null);
+        setPromoMsg(res.message || 'Promo code is not valid for this bag.');
+      }
+    } catch {
+      setPromoMsg('Could not verify promo code right now.');
+    } finally {
+      setCheckingPromo(false);
+    }
+  };
+
+  const handleClearPromo = () => {
+    setAppliedPromo(null);
+    setPromoInput('');
+    setPromoMsg('');
+    savePromoCodeSession('');
+  };
+
   const qtyByProduct = new Map<string, number>();
+  const qtyBySku = new Map<string, number>();
   for (const item of items) {
     qtyByProduct.set(item.product.id, (qtyByProduct.get(item.product.id) || 0) + item.quantity);
+    const skuKey = `${item.product.id}::${(item.sku ?? item.product.sku).toUpperCase()}`;
+    qtyBySku.set(skuKey, (qtyBySku.get(skuKey) || 0) + item.quantity);
   }
 
   return (
@@ -62,6 +166,11 @@ export function CartDrawer({
           </button>
         </div>
 
+        <div className="px-6 py-2 bg-gold-500/10 border-b border-gold-500/20 flex items-center gap-2 text-[11px] text-gold-200">
+          <Clock className="w-3.5 h-3.5 text-gold-400 shrink-0" />
+          <span>{etaInfo.label}</span>
+        </div>
+
         <div className="flex-1 overflow-y-auto px-6 py-4 divide-y divide-zinc-800/80">
           {items.length === 0 ? (
             <div className="py-20 text-center">
@@ -80,9 +189,17 @@ export function CartDrawer({
           ) : (
             items.map(({ cartKey, product, quantity, variantLabel, unitPriceKes, sku }) => {
               const unitPrice = unitPriceKes ?? product.priceKes;
-              const displaySku = sku ?? product.sku;
-              const totalForProduct = qtyByProduct.get(product.id) || quantity;
-              const canIncrement = totalForProduct < product.stock;
+              const displaySku = (sku ?? product.sku).toUpperCase();
+              const hasVariantMap =
+                Boolean(product.variantStock) &&
+                Object.prototype.hasOwnProperty.call(product.variantStock, displaySku);
+              const maxAllowed = hasVariantMap
+                ? getVariantStock(product, displaySku)
+                : product.stock;
+              const currentUsed = hasVariantMap
+                ? qtyBySku.get(`${product.id}::${displaySku}`) || quantity
+                : qtyByProduct.get(product.id) || quantity;
+              const canIncrement = currentUsed < maxAllowed;
 
               return (
                 <div key={cartKey} className="py-4 flex gap-4">
@@ -137,11 +254,11 @@ export function CartDrawer({
                         {formatKes(unitPrice * quantity)}
                       </span>
                     </div>
-                    {(!canIncrement || product.stock <= product.lowStockThreshold) && (
+                    {(!canIncrement || maxAllowed <= product.lowStockThreshold) && (
                       <p className="mt-1.5 text-[11px] text-gold-300">
                         {!canIncrement
-                          ? `Max available in bag (${product.stock} in stock)`
-                          : `Only ${product.stock} left in stock`}
+                          ? `Max available in bag (${maxAllowed} in stock)`
+                          : `Only ${maxAllowed} left in stock`}
                       </p>
                     )}
                   </div>
@@ -152,16 +269,98 @@ export function CartDrawer({
         </div>
 
         {items.length > 0 && (
-          <div className="px-6 py-5 border-t border-zinc-800 bg-obsidian-900 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-zinc-400">Subtotal</span>
-              <span className="text-base font-mono tabular-nums font-semibold text-gold-300">
-                {formatKes(subtotal)}
-              </span>
+          <div className="px-6 py-4 border-t border-zinc-800 bg-obsidian-900 space-y-3">
+            {enabledZones.length > 0 && (
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="drawer-zone" className="text-[11px] text-zinc-400 shrink-0">
+                  Delivery zone
+                </label>
+                <select
+                  id="drawer-zone"
+                  value={selectedZone?.id || ''}
+                  onChange={(e) => {
+                    setZoneId(e.target.value);
+                    saveCheckoutPrefs({ deliveryZoneId: e.target.value });
+                  }}
+                  className="max-w-[68%] px-2.5 py-1.5 rounded-md border border-zinc-700 bg-obsidian-950 text-[11px] text-white focus:outline-none focus:border-gold-500"
+                >
+                  {enabledZones.map((zone) => (
+                    <option key={zone.id} value={zone.id}>
+                      {zone.name} ({formatKes(zone.feeKes)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <div className="flex gap-1.5">
+                <div className="relative flex-1 min-w-0">
+                  <Tag className="w-3 h-3 text-gold-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={promoInput}
+                    onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleApplyPromo();
+                      }
+                    }}
+                    placeholder="Promo code"
+                    className="w-full pl-7 pr-2 py-1.5 rounded-md border border-zinc-700 bg-obsidian-950 text-[11px] font-mono uppercase text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+                  />
+                </div>
+                {appliedPromo ? (
+                  <button
+                    type="button"
+                    onClick={handleClearPromo}
+                    aria-label="Remove promo code"
+                    className="px-2.5 py-1.5 rounded-md border border-zinc-700 text-[11px] text-zinc-300 hover:border-rose-500/60 hover:text-rose-300 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={checkingPromo || !promoInput.trim()}
+                    onClick={() => void handleApplyPromo()}
+                    className="px-3 py-1.5 rounded-md border border-gold-500/50 bg-gold-500/10 text-[11px] font-semibold text-gold-300 hover:bg-gold-500/20 disabled:opacity-40 cursor-pointer shrink-0"
+                  >
+                    {checkingPromo ? '...' : 'Apply'}
+                  </button>
+                )}
+              </div>
+              {promoMsg && (
+                <p className={`text-[10px] ${appliedPromo ? 'text-emerald-300' : 'text-rose-300'}`}>
+                  {promoMsg}
+                </p>
+              )}
             </div>
-            <p className="text-xs text-zinc-500">
-              Delivery fee calculated at checkout (Mombasa same-day &amp; Nairobi/Kenya courier).
-            </p>
+
+            <div className="pt-2 border-t border-zinc-800 space-y-1 text-xs">
+              <div className="flex items-center justify-between text-zinc-400">
+                <span>Subtotal</span>
+                <span className="font-mono tabular-nums text-white">{formatKes(subtotal)}</span>
+              </div>
+              {discountKes > 0 && (
+                <div className="flex items-center justify-between text-emerald-300">
+                  <span>Promo ({appliedPromo?.code})</span>
+                  <span className="font-mono tabular-nums">-{formatKes(discountKes)}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between text-zinc-400">
+                <span>Est. Delivery</span>
+                <span className="font-mono tabular-nums text-white">{formatKes(deliveryFeeKes)}</span>
+              </div>
+              <div className="flex items-center justify-between pt-1 text-sm font-semibold text-white">
+                <span>Est. Total</span>
+                <span className="font-mono tabular-nums text-gold-300">
+                  {formatKes(estimatedTotal)}
+                </span>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 gap-2">
               <button
                 type="button"
@@ -170,16 +369,12 @@ export function CartDrawer({
               >
                 Proceed to Checkout
               </button>
-              <button
-                type="button"
-                onClick={onViewCartPage}
-                className="w-full py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-white text-xs font-medium hover:border-gold-500/60 transition-colors cursor-pointer"
-              >
-                Open Full Cart Page
-              </button>
               <WhatsAppCheckoutPanel
                 compact
                 settings={settings}
+                preferredZoneId={selectedZone?.id}
+                promoCode={appliedPromo?.code}
+                discountKes={discountKes}
                 items={items.map(({ product, quantity, variantLabel, unitPriceKes, sku }) => ({
                   title: variantLabel ? `${product.title} (${variantLabel})` : product.title,
                   sku: sku ?? product.sku,
@@ -187,6 +382,13 @@ export function CartDrawer({
                   unitPriceKes: unitPriceKes ?? product.priceKes,
                 }))}
               />
+              <button
+                type="button"
+                onClick={onViewCartPage}
+                className="w-full py-1.5 text-[11px] font-medium text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
+              >
+                Open Full Cart Page
+              </button>
             </div>
             <PaymentBadges compact />
           </div>

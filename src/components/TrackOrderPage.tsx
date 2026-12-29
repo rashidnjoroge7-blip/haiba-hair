@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -9,6 +9,7 @@ import {
   Truck,
   XCircle,
 } from 'lucide-react';
+import { loadTrackingHint } from '../lib/checkoutPrefs';
 import { formatDateTime, formatKes, getWhatsAppHref } from '../lib/format';
 import { fetchOrderTrackingPublic } from '../lib/storeService';
 import type { FulfillmentStatus, OrderTrackingRecord, StorefrontSettings } from '../lib/types';
@@ -21,19 +22,19 @@ interface TrackOrderPageProps {
 const STEPS: FulfillmentStatus[] = ['Processing', 'Packed', 'Dispatched', 'Delivered'];
 
 export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
-  const [reference, setReference] = useState('');
-  const [phoneLast4, setPhoneLast4] = useState('');
+  const [initialHint] = useState(() => loadTrackingHint());
+  const [reference, setReference] = useState(initialHint?.reference || '');
+  const [phoneLast4, setPhoneLast4] = useState(initialHint?.phoneLast4 || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [record, setRecord] = useState<OrderTrackingRecord | null>(null);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const performLookup = async (rawRef: string, rawDigits: string) => {
     setError('');
     setRecord(null);
 
-    const cleanRef = reference.trim().toUpperCase();
-    const cleanDigits = phoneLast4.replace(/\D/g, '').slice(-4);
+    const cleanRef = rawRef.trim().toUpperCase();
+    const cleanDigits = rawDigits.replace(/\D/g, '').slice(-4);
     if (cleanRef.length < 4) {
       setError('Enter your HaibaHair order reference (e.g. HBH-...).');
       return;
@@ -60,6 +61,17 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
     } finally {
       setLoading(false);
     }
+  };
+
+  useEffect(() => {
+    if (initialHint) {
+      void performLookup(initialHint.reference, initialHint.phoneLast4);
+    }
+  }, [initialHint]);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    await performLookup(reference, phoneLast4);
   };
 
   const activeStepIdx = record ? STEPS.indexOf(record.fulfillmentStatus) : -1;
@@ -95,6 +107,8 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
             <span className="text-xs font-medium text-zinc-300 mb-1.5 block">Order Reference</span>
             <input
               type="text"
+              autoComplete="off"
+              autoCapitalize="characters"
               value={reference}
               onChange={(e) => setReference(e.target.value.toUpperCase())}
               placeholder="e.g. HBH-123456-ABCD"
@@ -106,7 +120,9 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
             <span className="text-xs font-medium text-zinc-300 mb-1.5 block">Phone Last 4 Digits</span>
             <input
               type="text"
+              autoComplete="off"
               inputMode="numeric"
+              pattern="[0-9]*"
               value={phoneLast4}
               onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
               placeholder="5678"

@@ -1,6 +1,13 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, Minus, Plus, Tag, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Clock, Minus, Plus, Tag, Trash2, X } from 'lucide-react';
 import { validatePromoCodeApi } from '../lib/adminApi';
+import {
+  getMombasaDispatchEta,
+  getSavedPromoCode,
+  loadCheckoutPrefs,
+  saveCheckoutPrefs,
+  savePromoCodeSession,
+} from '../lib/checkoutPrefs';
 import { formatKes } from '../lib/format';
 import type { CartItem, StorefrontSettings } from '../lib/types';
 import { getVariantStock } from '../lib/variants';
@@ -25,36 +32,63 @@ export function CartPage({
   onContinueShopping,
   onCheckout,
 }: CartPageProps) {
-  const [promoInput, setPromoInput] = useState('');
+  const enabledZones = useMemo(
+    () => settings.deliveryZones.filter((z) => z.enabled),
+    [settings.deliveryZones],
+  );
+  const etaInfo = useMemo(() => getMombasaDispatchEta(), []);
+
+  const [zoneId, setZoneId] = useState(() => {
+    const saved = loadCheckoutPrefs().deliveryZoneId;
+    if (saved && enabledZones.some((z) => z.id === saved)) return saved;
+    return enabledZones[0]?.id || '';
+  });
+  const [promoInput, setPromoInput] = useState(() => getSavedPromoCode());
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountKes: number } | null>(null);
   const [promoMsg, setPromoMsg] = useState('');
   const [checkingPromo, setCheckingPromo] = useState(false);
+
+  useEffect(() => {
+    if (!enabledZones.some((z) => z.id === zoneId) && enabledZones[0]?.id) {
+      setZoneId(enabledZones[0].id);
+    }
+  }, [enabledZones, zoneId]);
 
   const subtotal = items.reduce(
     (sum, i) => sum + (i.unitPriceKes ?? i.product.priceKes) * i.quantity,
     0,
   );
-  const lowestFee = Math.min(...settings.deliveryZones.filter((z) => z.enabled).map((z) => z.feeKes), 200);
+  const selectedZone = enabledZones.find((z) => z.id === zoneId) || enabledZones[0];
+  const deliveryFeeKes = selectedZone?.feeKes ?? 0;
+
   const qtyByProduct = new Map<string, number>();
+  const qtyBySku = new Map<string, number>();
   for (const item of items) {
     qtyByProduct.set(item.product.id, (qtyByProduct.get(item.product.id) || 0) + item.quantity);
+    const skuKey = `${item.product.id}::${(item.sku ?? item.product.sku).toUpperCase()}`;
+    qtyBySku.set(skuKey, (qtyBySku.get(skuKey) || 0) + item.quantity);
   }
 
   useEffect(() => {
-    if (!appliedPromo) return;
-    if (subtotal <= 0) {
-      setAppliedPromo(null);
+    const savedCode = getSavedPromoCode();
+    if (!savedCode || subtotal <= 0) {
+      if (subtotal <= 0) setAppliedPromo(null);
       return;
     }
     let active = true;
-    validatePromoCodeApi(appliedPromo.code, subtotal)
+    validatePromoCodeApi(savedCode, subtotal)
       .then((res) => {
         if (!active) return;
-        if (res.valid) {
+        if (res.valid && res.discountKes > 0) {
           setAppliedPromo({ code: res.code, discountKes: res.discountKes });
+          setPromoMsg(`Code ${res.code} applied (-${formatKes(res.discountKes)}).`);
         } else {
+          const msg = res.message || res.reason || 'Promo code is no longer valid for this subtotal.';
           setAppliedPromo(null);
-          setPromoMsg(res.message || 'Promo code is no longer valid for this subtotal.');
+          setPromoMsg(msg);
+          if (/not found|expired|inactive|usage limit/i.test(msg)) {
+            savePromoCodeSession('');
+          }
         }
       })
       .catch(() => {
@@ -72,17 +106,13 @@ export function CartPage({
     setPromoMsg('');
     try {
       const res = await validatePromoCodeApi(clean, subtotal);
-      if (res.valid) {
+      if (res.valid && res.discountKes > 0) {
         setAppliedPromo({ code: res.code, discountKes: res.discountKes });
         setPromoMsg(`Code ${res.code} applied (-${formatKes(res.discountKes)}).`);
-        try {
-          sessionStorage.setItem('haibahair_promo_code', res.code);
-        } catch {
-          // ignore
-        }
+        savePromoCodeSession(res.code);
       } else {
         setAppliedPromo(null);
-        setPromoMsg(res.message || 'Invalid promo code.');
+        setPromoMsg(res.message || res.reason || 'Invalid promo code.');
       }
     } finally {
       setCheckingPromo(false);
@@ -93,11 +123,7 @@ export function CartPage({
     setAppliedPromo(null);
     setPromoInput('');
     setPromoMsg('');
-    try {
-      sessionStorage.removeItem('haibahair_promo_code');
-    } catch {
-      // ignore
-    }
+    savePromoCodeSession('');
   };
 
   const discountKes = appliedPromo ? Math.min(subtotal, appliedPromo.discountKes) : 0;
@@ -132,14 +158,15 @@ export function CartPage({
           <div className="lg:col-span-8 divide-y divide-zinc-800 border-t border-b border-zinc-800">
             {items.map(({ cartKey, product, quantity, variantLabel, unitPriceKes, sku }) => {
               const unitPrice = unitPriceKes ?? product.priceKes;
-              const displaySku = sku ?? product.sku;
+              const displaySku = (sku ?? product.sku).toUpperCase();
               const variantCap = getVariantStock(product, displaySku);
               const totalForProduct = qtyByProduct.get(product.id) || quantity;
+              const totalForSku = qtyBySku.get(`${product.id}::${displaySku}`) || quantity;
               const hasVariantMap =
                 Boolean(product.variantStock) &&
-                Object.prototype.hasOwnProperty.call(product.variantStock, displaySku.toUpperCase());
+                Object.prototype.hasOwnProperty.call(product.variantStock, displaySku);
               const canIncrement = hasVariantMap
-                ? quantity < variantCap
+                ? totalForSku < variantCap
                 : totalForProduct < product.stock;
               const effectiveStock = hasVariantMap ? variantCap : product.stock;
 
@@ -212,6 +239,32 @@ export function CartPage({
 
           <div className="lg:col-span-4 bg-obsidian-900 border border-zinc-800 rounded-xl p-6 space-y-5">
             <h2 className="text-base font-semibold text-white">Order Summary</h2>
+            <div className="flex items-start gap-2 rounded-lg border border-gold-500/25 bg-gold-500/10 px-3 py-2 text-[11px] text-gold-100 leading-snug">
+              <Clock className="w-3.5 h-3.5 text-gold-400 shrink-0 mt-0.5" />
+              <span>{etaInfo.label}</span>
+            </div>
+            {enabledZones.length > 0 && (
+              <div className="space-y-1.5">
+                <label htmlFor="cart-page-zone" className="text-xs font-medium text-zinc-300">
+                  Delivery Area
+                </label>
+                <select
+                  id="cart-page-zone"
+                  value={selectedZone?.id || ''}
+                  onChange={(e) => {
+                    setZoneId(e.target.value);
+                    saveCheckoutPrefs({ deliveryZoneId: e.target.value });
+                  }}
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white focus:outline-none focus:border-gold-500"
+                >
+                  {enabledZones.map((zone) => (
+                    <option key={zone.id} value={zone.id}>
+                      {zone.name} — {formatKes(zone.feeKes)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="space-y-2">
               <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
                 <Tag className="w-3.5 h-3.5 text-gold-400" />
@@ -270,13 +323,15 @@ export function CartPage({
                 </div>
               )}
               <div className="flex justify-between text-zinc-400">
-                <span>Delivery</span>
-                <span className="font-mono tabular-nums text-zinc-300">From {formatKes(lowestFee)}</span>
+                <span>Delivery ({selectedZone?.name || 'Standard'})</span>
+                <span className="font-mono tabular-nums text-zinc-300">
+                  {formatKes(deliveryFeeKes)}
+                </span>
               </div>
               <div className="pt-3 border-t border-zinc-800 flex justify-between font-semibold text-white">
                 <span>Estimated Total</span>
                 <span className="font-mono tabular-nums text-gold-300">
-                  {formatKes(Math.max(0, subtotal - discountKes) + lowestFee)}
+                  {formatKes(Math.max(0, subtotal - discountKes) + deliveryFeeKes)}
                 </span>
               </div>
             </div>
@@ -291,6 +346,7 @@ export function CartPage({
 
             <WhatsAppCheckoutPanel
               settings={settings}
+              preferredZoneId={selectedZone?.id}
               promoCode={appliedPromo?.code}
               discountKes={discountKes}
               items={items.map(({ product, quantity, variantLabel, unitPriceKes, sku }) => ({

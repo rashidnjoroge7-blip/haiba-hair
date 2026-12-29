@@ -66,8 +66,10 @@ import {
   updateAdminProductApi,
 } from './lib/adminApi';
 import { auth, testConnection } from './lib/firebase';
+import { savePromoCodeSession } from './lib/checkoutPrefs';
 import { buildOrderEmailDraft } from './lib/gmailApi';
 import { clearGmailAccessToken } from './lib/gmailAuth';
+import { validatePromoCodeApi } from './lib/adminApi';
 import { DEFAULT_SETTINGS, INITIAL_PRODUCTS } from './lib/seedData';
 import {
   emitSystemNoticeFromError,
@@ -217,7 +219,12 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistIds, setWishlistIds] = useState<string[]>(readInitialWishlist);
   const [wishlistOpen, setWishlistOpen] = useState(false);
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    tone: 'success' | 'error';
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null>(null);
 
   // Auth & Admin state
   const [authReady, setAuthReady] = useState(false);
@@ -303,16 +310,67 @@ export default function App() {
     navigate('/admin/login');
   }, [navigate]);
 
-  const showToast = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message, tone });
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
+  const showToast = useCallback(
+    (
+      message: string,
+      tone: 'success' | 'error' = 'success',
+      action?: { label: string; onClick: () => void },
+    ) => {
+      setToast({
+        message,
+        tone,
+        actionLabel: action?.label,
+        onAction: action?.onClick,
+      });
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+        toastTimerRef.current = null;
+      }, action ? 4500 : 3000);
+    },
+    [],
+  );
+
+  // Auto-capture shareable ?promo=CODE links from Instagram / WhatsApp campaigns
+  useEffect(() => {
+    let active = true;
+    try {
+      const url = new URL(window.location.href);
+      const promoParam = (url.searchParams.get('promo') || '').trim().toUpperCase();
+      if (!promoParam || !/^[A-Z0-9_-]{3,24}$/.test(promoParam)) return;
+      url.searchParams.delete('promo');
+      const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+      validatePromoCodeApi(promoParam, 1_000_000)
+        .then((res) => {
+          if (!active) return;
+          if (res.valid) {
+            savePromoCodeSession(res.code);
+            showToast(
+              `Promo code ${res.code} saved — applies in your bag & checkout!`,
+              'success',
+              { label: 'View Bag', onClick: () => setCartOpen(true) },
+            );
+          } else {
+            savePromoCodeSession('');
+            showToast(res.message || `Promo code ${promoParam} is not valid.`, 'error');
+          }
+        })
+        .catch(() => {
+          if (!active) return;
+          // If temporarily offline, save so checkout/bag can verify when back online
+          savePromoCodeSession(promoParam);
+          showToast(`Promo code ${promoParam} saved for checkout.`);
+        });
+    } catch {
+      // Non-blocking
     }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      toastTimerRef.current = null;
-    }, 3000);
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   const reconcileCartWithLiveProducts = useCallback(
     (freshProducts: Product[]) => {
@@ -321,6 +379,7 @@ export default function App() {
 
       const productById = new Map(freshProducts.map((p) => [p.id, p]));
       const remainingByProduct = new Map<string, number>();
+      const remainingBySku = new Map<string, number>();
       for (const product of freshProducts) {
         if (product.published && !product.archived) {
           remainingByProduct.set(product.id, Math.max(0, Math.floor(product.stock)));
@@ -340,30 +399,66 @@ export default function App() {
           removedCount += 1;
           continue;
         }
-        const remaining = remainingByProduct.get(entry.productId) ?? 0;
-        if (remaining <= 0) {
-          changed = true;
-          removedCount += 1;
-          continue;
-        }
-        const nextQty = Math.min(entry.quantity, remaining);
-        remainingByProduct.set(entry.productId, remaining - nextQty);
-        if (nextQty < entry.quantity) {
-          changed = true;
-          reducedCount += 1;
-        }
-        const livePrice = resolveLiveCartUnitPrice(product, entry);
-        if (entry.unitPriceKes !== livePrice) {
-          changed = true;
-          if (typeof entry.unitPriceKes === 'number') {
-            repricedCount += 1;
+        const entrySku = (entry.sku ?? product.sku).toUpperCase();
+        const hasVariantMap =
+          Boolean(product.variantStock) &&
+          Object.prototype.hasOwnProperty.call(product.variantStock, entrySku);
+
+        let remaining = 0;
+        if (hasVariantMap) {
+          const skuKey = `${product.id}::${entrySku}`;
+          remaining = remainingBySku.has(skuKey)
+            ? remainingBySku.get(skuKey)!
+            : getVariantStock(product, entrySku);
+          if (remaining <= 0) {
+            changed = true;
+            removedCount += 1;
+            continue;
           }
+          const nextQty = Math.min(entry.quantity, remaining);
+          remainingBySku.set(skuKey, remaining - nextQty);
+          if (nextQty < entry.quantity) {
+            changed = true;
+            reducedCount += 1;
+          }
+          const livePrice = resolveLiveCartUnitPrice(product, entry);
+          if (entry.unitPriceKes !== livePrice) {
+            changed = true;
+            if (typeof entry.unitPriceKes === 'number') {
+              repricedCount += 1;
+            }
+          }
+          next.push({
+            ...entry,
+            quantity: nextQty,
+            unitPriceKes: livePrice,
+          });
+        } else {
+          remaining = remainingByProduct.get(entry.productId) ?? 0;
+          if (remaining <= 0) {
+            changed = true;
+            removedCount += 1;
+            continue;
+          }
+          const nextQty = Math.min(entry.quantity, remaining);
+          remainingByProduct.set(entry.productId, remaining - nextQty);
+          if (nextQty < entry.quantity) {
+            changed = true;
+            reducedCount += 1;
+          }
+          const livePrice = resolveLiveCartUnitPrice(product, entry);
+          if (entry.unitPriceKes !== livePrice) {
+            changed = true;
+            if (typeof entry.unitPriceKes === 'number') {
+              repricedCount += 1;
+            }
+          }
+          next.push({
+            ...entry,
+            quantity: nextQty,
+            unitPriceKes: livePrice,
+          });
         }
-        next.push({
-          ...entry,
-          quantity: nextQty,
-          unitPriceKes: livePrice,
-        });
       }
 
       if (!changed) return;
@@ -598,37 +693,68 @@ export default function App() {
       .filter((e) => e.productId === productId)
       .reduce((sum, e) => sum + e.quantity, 0);
 
+  const getSkuQtyInCart = useCallback(
+    (productId: string, sku: string) => {
+      const upper = sku.trim().toUpperCase();
+      return cartEntries
+        .filter(
+          (e) =>
+            e.productId === productId &&
+            (e.sku || '').trim().toUpperCase() === upper,
+        )
+        .reduce((sum, e) => sum + e.quantity, 0);
+    },
+    [cartEntries],
+  );
+
   const handleAddToCart = (product: Product, qty = 1, variant?: SelectedVariant) => {
-    if (product.stock <= 0) return;
+    if (product.stock <= 0) {
+      showToast(`${product.title} is currently out of stock.`, 'error');
+      return;
+    }
     const config = variant ? null : getProductVariantConfig(product);
     const defaults = getDefaultVariantSelection(config);
     const baseResolved =
       variant || resolveSelectedVariant(product, config, defaults.primaryId, defaults.secondaryId);
     const resolved = variant ? variant : appendAttributesToVariant(product, baseResolved);
 
-    setCartEntries((prev) => {
-      const resolvedSku = resolved.sku.toUpperCase();
-      const hasVariantMap =
-        Boolean(product.variantStock) &&
-        Object.prototype.hasOwnProperty.call(product.variantStock, resolvedSku);
-      const remaining = hasVariantMap
-        ? Math.max(
-            0,
-            getVariantStock(product, resolvedSku) -
-              prev
-                .filter((e) => e.productId === product.id && (e.sku ?? product.sku).toUpperCase() === resolvedSku)
-                .reduce((sum, e) => sum + e.quantity, 0),
-          )
-        : Math.max(
-            0,
-            product.stock -
-              prev
-                .filter((e) => e.productId === product.id)
-                .reduce((sum, e) => sum + e.quantity, 0),
-          );
-      if (remaining <= 0) return prev;
-      const toAdd = Math.min(qty, remaining);
+    const prev = cartEntriesRef.current;
+    const resolvedSku = resolved.sku.toUpperCase();
+    const hasVariantMap =
+      Boolean(product.variantStock) &&
+      Object.prototype.hasOwnProperty.call(product.variantStock, resolvedSku);
+    const remaining = hasVariantMap
+      ? Math.max(
+          0,
+          getVariantStock(product, resolvedSku) -
+            prev
+              .filter(
+                (e) =>
+                  e.productId === product.id &&
+                  (e.sku ?? product.sku).toUpperCase() === resolvedSku,
+              )
+              .reduce((sum, e) => sum + e.quantity, 0),
+        )
+      : Math.max(
+          0,
+          product.stock -
+            prev
+              .filter((e) => e.productId === product.id)
+              .reduce((sum, e) => sum + e.quantity, 0),
+        );
 
+    const labelSuffix = resolved.variantLabel ? ` (${resolved.variantLabel})` : '';
+    if (remaining <= 0) {
+      showToast(
+        `All available units of ${product.title}${labelSuffix} are already in your bag.`,
+        'error',
+        { label: 'View Bag', onClick: () => setCartOpen(true) },
+      );
+      return;
+    }
+
+    const toAdd = Math.min(qty, remaining);
+    const next = (() => {
       const existing = prev.find((e) => e.cartKey === resolved.cartKey);
       if (existing) {
         return prev.map((e) =>
@@ -646,9 +772,20 @@ export default function App() {
           sku: resolved.sku,
         },
       ];
-    });
-    const labelSuffix = resolved.variantLabel ? ` (${resolved.variantLabel})` : '';
-    showToast(`Added ${product.title}${labelSuffix} to bag`);
+    })();
+    cartEntriesRef.current = next;
+    setCartEntries(next);
+
+    showToast(
+      toAdd < qty
+        ? `Added ${toAdd} (max available) of ${product.title}${labelSuffix} to bag`
+        : `Added ${product.title}${labelSuffix} to bag`,
+      'success',
+      {
+        label: 'View Bag',
+        onClick: () => setCartOpen(true),
+      },
+    );
   };
 
   const handleUpdateCartQty = (cartKey: string, nextQty: number) => {
@@ -693,39 +830,64 @@ export default function App() {
     setCartEntries((prev) => prev.filter((e) => e.cartKey !== cartKey));
   };
 
-  const handleClearCart = () => setCartEntries([]);
+  const handleClearCart = useCallback(() => {
+    cartEntriesRef.current = [];
+    setCartEntries([]);
+  }, []);
 
   const handleApplyCartRecovery = (issues: CheckoutItemIssue[]) => {
     if (issues.length === 0) return;
 
     setCartEntries((prev) => {
       const remainingByProduct = new Map<string, number>();
+      const remainingBySku = new Map<string, number>();
       for (const issue of issues) {
+        const issueSku = (issue.sku || '').trim().toUpperCase();
         if (issue.reason === 'INSUFFICIENT_STOCK' && typeof issue.availableStock === 'number') {
           const cap = Math.max(0, Math.floor(issue.availableStock));
-          const existingCap = remainingByProduct.get(issue.productId);
-          remainingByProduct.set(
-            issue.productId,
-            existingCap === undefined ? cap : Math.min(existingCap, cap),
-          );
+          if (issueSku) {
+            const skuKey = `${issue.productId}::${issueSku}`;
+            const existingCap = remainingBySku.get(skuKey);
+            remainingBySku.set(skuKey, existingCap === undefined ? cap : Math.min(existingCap, cap));
+          } else {
+            const existingCap = remainingByProduct.get(issue.productId);
+            remainingByProduct.set(
+              issue.productId,
+              existingCap === undefined ? cap : Math.min(existingCap, cap),
+            );
+          }
         } else if (issue.reason === 'OUT_OF_STOCK') {
-          remainingByProduct.set(issue.productId, 0);
+          if (issueSku) {
+            remainingBySku.set(`${issue.productId}::${issueSku}`, 0);
+          } else {
+            remainingByProduct.set(issue.productId, 0);
+          }
         }
       }
 
       const next: StoredCartEntry[] = [];
       for (const entry of prev) {
-        const entrySku = entry.sku;
+        const entrySku = (entry.sku || '').trim().toUpperCase();
+        const skuKey = `${entry.productId}::${entrySku}`;
         const matched = issues.filter(
-          (i) => i.productId === entry.productId && (!i.sku || !entrySku || i.sku === entrySku),
-        );
-        const productIssues = issues.filter((i) => i.productId === entry.productId);
-        const remove = matched.some(
           (i) =>
-            i.reason === 'UNAVAILABLE' ||
-            i.reason === 'OUT_OF_STOCK' ||
-            i.reason === 'INVALID_VARIANT',
-        ) || productIssues.some((i) => i.reason === 'UNAVAILABLE' || i.reason === 'OUT_OF_STOCK');
+            i.productId === entry.productId &&
+            (!i.sku || !entrySku || i.sku.trim().toUpperCase() === entrySku),
+        );
+        const productWideUnavailable = issues.some(
+          (i) =>
+            i.productId === entry.productId &&
+            !i.sku &&
+            (i.reason === 'UNAVAILABLE' || i.reason === 'OUT_OF_STOCK'),
+        );
+        const remove =
+          productWideUnavailable ||
+          matched.some(
+            (i) =>
+              i.reason === 'UNAVAILABLE' ||
+              i.reason === 'OUT_OF_STOCK' ||
+              i.reason === 'INVALID_VARIANT',
+          );
         if (remove) continue;
 
         let updatedQty = entry.quantity;
@@ -737,7 +899,11 @@ export default function App() {
           }
         }
 
-        if (remainingByProduct.has(entry.productId)) {
+        if (entrySku && remainingBySku.has(skuKey)) {
+          const remaining = remainingBySku.get(skuKey) ?? 0;
+          updatedQty = Math.min(updatedQty, remaining);
+          remainingBySku.set(skuKey, Math.max(0, remaining - updatedQty));
+        } else if (remainingByProduct.has(entry.productId)) {
           const remaining = remainingByProduct.get(entry.productId) ?? 0;
           updatedQty = Math.min(updatedQty, remaining);
           remainingByProduct.set(entry.productId, Math.max(0, remaining - updatedQty));
@@ -750,6 +916,7 @@ export default function App() {
           unitPriceKes: updatedPrice,
         });
       }
+      cartEntriesRef.current = next;
       return next;
     });
 
@@ -760,21 +927,40 @@ export default function App() {
         if (relevant.length === 0) return product;
         let nextStock = product.stock;
         let nextPrice = product.priceKes;
+        const nextVariantStock = product.variantStock ? { ...product.variantStock } : undefined;
         for (const issue of relevant) {
+          const issueSku = (issue.sku || '').trim().toUpperCase();
+          const hasVariantKey = Boolean(
+            nextVariantStock && issueSku && Object.prototype.hasOwnProperty.call(nextVariantStock, issueSku),
+          );
           if (typeof issue.availableStock === 'number') {
-            nextStock = Math.max(0, issue.availableStock);
+            const safeAvail = Math.max(0, issue.availableStock);
+            if (hasVariantKey && nextVariantStock) {
+              nextVariantStock[issueSku] = safeAvail;
+            } else {
+              nextStock = safeAvail;
+            }
           } else if (issue.reason === 'OUT_OF_STOCK') {
-            nextStock = 0;
+            if (hasVariantKey && nextVariantStock) {
+              nextVariantStock[issueSku] = 0;
+            } else {
+              nextStock = 0;
+            }
           }
           if (
             issue.reason === 'PRICE_CHANGED' &&
             typeof issue.currentPriceKes === 'number' &&
-            (!issue.sku || issue.sku === product.sku)
+            (!issueSku || issueSku === product.sku.toUpperCase())
           ) {
             nextPrice = issue.currentPriceKes;
           }
         }
-        return { ...product, stock: nextStock, priceKes: nextPrice };
+        return {
+          ...product,
+          stock: nextStock,
+          priceKes: nextPrice,
+          ...(nextVariantStock ? { variantStock: nextVariantStock } : {}),
+        };
       }),
     );
 
@@ -1074,10 +1260,27 @@ export default function App() {
       }
 
       const appliedPromoCode = (existingOrder.promoCode || '').trim().toUpperCase();
-      if (appliedPromoCode && (existingOrder.discountKes ?? 0) > 0) {
+      const promoTag = `[PROMO_USED:${appliedPromoCode}]`;
+      if (
+        appliedPromoCode &&
+        (existingOrder.discountKes ?? 0) > 0 &&
+        !(existingOrder.notes || '').includes(promoTag)
+      ) {
         try {
           const incremented = await incrementPromoUsageAdmin(appliedPromoCode);
-          if (!incremented) {
+          if (incremented) {
+            const nextNotes = `${existingOrder.notes ? `${existingOrder.notes} ` : ''}${promoTag}`.slice(
+              0,
+              500,
+            );
+            await updateOrderFulfillmentAdmin(
+              merchantReference,
+              existingOrder.fulfillmentStatus,
+              nextNotes,
+            ).catch(() => {
+              // Non-blocking: promo already incremented
+            });
+          } else {
             stockWarnings.push(
               `Promo code ${appliedPromoCode} was not incremented (missing or at limit).`,
             );
@@ -1560,6 +1763,7 @@ export default function App() {
               allProducts={publicProducts}
               settings={settings}
               cartQtyForProduct={activeProduct ? getProductQtyInCart(activeProduct.id) : 0}
+              getSkuQtyInCart={getSkuQtyInCart}
               wishlistIds={wishlistIds}
               isPreview={isDraftPreview}
               onBack={() => navigate('/')}
@@ -1584,7 +1788,12 @@ export default function App() {
               onCheckout={() => navigate('/checkout')}
             />
           ) : path === '/checkout/callback' ? (
-            <CheckoutCallbackPage onContinueShopping={() => navigate('/')} />
+            <CheckoutCallbackPage
+              settings={settings}
+              onContinueShopping={() => navigate('/')}
+              onTrackOrder={() => navigate('/track')}
+              onPaymentCompleted={handleClearCart}
+            />
           ) : path === '/checkout' ? (
             <CheckoutPage
               items={cartItems}
@@ -1595,6 +1804,7 @@ export default function App() {
               }}
               onClearCart={handleClearCart}
               onApplyCartRecovery={handleApplyCartRecovery}
+              onTrackOrder={() => navigate('/track')}
             />
           ) : path === '/track' ? (
             <TrackOrderPage settings={settings} onBack={() => navigate('/')} />
@@ -1619,6 +1829,8 @@ export default function App() {
               onViewProduct={(slug) => navigate(`/products/${slug}`)}
               onAddToCart={handleAddToCart}
               onToggleWishlist={handleToggleWishlist}
+              getProductQtyInCart={getProductQtyInCart}
+              getSkuQtyInCart={getSkuQtyInCart}
               loading={loadingPublic}
             />
           ) : (
@@ -1664,7 +1876,7 @@ export default function App() {
 
         {toast && (
           <div
-            className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 px-4 py-2.5 rounded-lg border text-xs font-medium shadow-xl ${
+            className={`fixed bottom-20 lg:bottom-5 right-4 sm:right-5 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-lg border text-xs font-medium shadow-xl max-w-[calc(100vw-2rem)] ${
               toast.tone === 'error'
                 ? 'bg-rose-950 border-rose-500/45 text-rose-100'
                 : 'bg-obsidian-900 border-gold-500/40 text-white'
@@ -1675,7 +1887,20 @@ export default function App() {
             ) : (
               <Check className="w-4 h-4 text-gold-400 shrink-0" />
             )}
-            <span>{toast.message}</span>
+            <span className="truncate">{toast.message}</span>
+            {toast.actionLabel && toast.onAction && (
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = toast.onAction;
+                  setToast(null);
+                  fn?.();
+                }}
+                className="ml-1 px-2.5 py-1 rounded bg-gold-500 text-obsidian-950 text-[11px] font-semibold hover:bg-gold-400 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {toast.actionLabel}
+              </button>
+            )}
           </div>
         )}
       </div>

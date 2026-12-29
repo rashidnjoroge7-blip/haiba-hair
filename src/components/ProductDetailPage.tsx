@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Bell, Check, ChevronDown, Heart, Minus, Plus, Ruler, Star, Truck } from 'lucide-react';
+import { ArrowLeft, Bell, Check, ChevronDown, Clock, Heart, Minus, Plus, Ruler, Star, Truck } from 'lucide-react';
 import { commerceToStoreProduct, fetchProductBySlugApi } from '../lib/adminApi';
+import { getMombasaDispatchEta } from '../lib/checkoutPrefs';
 import { formatDateTime, formatKes, getStockLabel } from '../lib/format';
 import { applyProductSeo, resetDefaultSeo } from '../lib/seo';
 import {
@@ -30,6 +31,7 @@ interface ProductDetailPageProps {
   allProducts: Product[];
   settings: StorefrontSettings;
   cartQtyForProduct: number;
+  getSkuQtyInCart?: (productId: string, sku: string) => number;
   wishlistIds: string[];
   isPreview?: boolean;
   onBack: () => void;
@@ -64,6 +66,7 @@ export function ProductDetailPage({
   allProducts,
   settings,
   cartQtyForProduct,
+  getSkuQtyInCart,
   wishlistIds,
   isPreview = false,
   onBack,
@@ -292,9 +295,60 @@ export function ProductDetailPage({
   const availableStock = hasVariantStockMap
     ? getVariantStock(effectiveProduct, activeSku)
     : effectiveProduct.stock;
-  const maxAddable = Math.max(0, availableStock - cartQtyForProduct);
+  const usedInCartForSelection =
+    hasVariantStockMap && getSkuQtyInCart
+      ? getSkuQtyInCart(effectiveProduct.id, activeSku)
+      : cartQtyForProduct;
+  const maxAddable = Math.max(0, availableStock - usedInCartForSelection);
   const stockInfo = getStockLabel(availableStock, effectiveProduct.lowStockThreshold);
   const isSaved = wishlistIds.includes(effectiveProduct.id);
+  const dispatchEta = getMombasaDispatchEta();
+
+  const alternativeInStockVariants = (() => {
+    if (availableStock > 0 || !variantConfig) return [];
+    const secondaries = variantConfig.secondaryOptions?.length
+      ? variantConfig.secondaryOptions
+      : [undefined];
+    const seen = new Set<string>();
+    const options: Array<{
+      primaryId: string;
+      secondaryId: string;
+      label: string;
+      sku: string;
+      stock: number;
+      unitPriceKes: number;
+    }> = [];
+    for (const primary of variantConfig.primaryOptions) {
+      for (const secondary of secondaries) {
+        const candidate = resolveSelectedVariant(
+          effectiveProduct,
+          variantConfig,
+          primary.id,
+          secondary?.id || '',
+        );
+        const upperSku = candidate.sku.toUpperCase();
+        if (upperSku === activeSku.toUpperCase() || seen.has(upperSku)) continue;
+        seen.add(upperSku);
+        const hasMap =
+          Boolean(effectiveProduct.variantStock) &&
+          Object.prototype.hasOwnProperty.call(effectiveProduct.variantStock, upperSku);
+        const st = hasMap
+          ? getVariantStock(effectiveProduct, upperSku)
+          : effectiveProduct.stock;
+        if (st > 0) {
+          options.push({
+            primaryId: primary.id,
+            secondaryId: secondary?.id || '',
+            label: candidate.variantLabel || primary.label,
+            sku: upperSku,
+            stock: st,
+            unitPriceKes: candidate.unitPriceKes,
+          });
+        }
+      }
+    }
+    return options.slice(0, 6);
+  })();
 
   const handleRestockSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -374,7 +428,7 @@ export function ProductDetailPage({
   const isUnpublishedPreview = isPreview || !effectiveProduct.published || effectiveProduct.archived;
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-12 pb-28 lg:pb-12">
       {isUnpublishedPreview && (
         <div
           role="status"
@@ -766,17 +820,41 @@ export function ProductDetailPage({
               </button>
             </div>
 
-            {cartQtyForProduct > 0 && (
+            {usedInCartForSelection > 0 && (
               <p className="text-xs text-zinc-400">
-                You already have {cartQtyForProduct} unit{cartQtyForProduct === 1 ? '' : 's'} of this piece in your bag.
+                You already have {usedInCartForSelection} unit{usedInCartForSelection === 1 ? '' : 's'} of{' '}
+                {hasVariantStockMap ? 'this option' : 'this piece'} in your bag.
               </p>
             )}
 
             {availableStock <= 0 && !isUnpublishedPreview && (
               <form
+                id="restock-alert-box"
                 onSubmit={handleRestockSubmit}
-                className="rounded-xl border border-gold-500/35 bg-obsidian-900 p-4 space-y-3"
+                className="rounded-xl border border-gold-500/35 bg-obsidian-900 p-4 space-y-3 scroll-mt-24"
               >
+                {alternativeInStockVariants.length > 0 && (
+                  <div className="pb-3 border-b border-zinc-800 space-y-2">
+                    <p className="text-[11px] font-medium text-emerald-300">
+                      In stock in other options — tap to switch:
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {alternativeInStockVariants.map((alt) => (
+                        <button
+                          key={alt.sku}
+                          type="button"
+                          onClick={() => {
+                            setPrimaryId(alt.primaryId);
+                            if (alt.secondaryId) setSecondaryId(alt.secondaryId);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20 cursor-pointer"
+                        >
+                          {alt.label} · {formatKes(alt.unitPriceKes)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="flex items-center gap-2 text-xs font-semibold text-gold-200">
                   <Bell className="w-4 h-4 text-gold-400 shrink-0" />
                   <span>Notify me when back in stock</span>
@@ -851,6 +929,10 @@ export function ProductDetailPage({
           </div>
 
           <div className="pt-5 border-t border-zinc-800 space-y-3">
+            <div className="flex items-center gap-2 rounded-lg border border-gold-500/25 bg-gold-500/10 px-3 py-2 text-[11px] text-gold-100">
+              <Clock className="w-3.5 h-3.5 text-gold-400 shrink-0" />
+              <span>{dispatchEta.label}</span>
+            </div>
             <div className="flex items-start gap-2.5 text-xs text-zinc-400">
               <Truck className="w-4 h-4 text-gold-400 shrink-0 mt-0.5" />
               <div>
@@ -1095,6 +1177,58 @@ export function ProductDetailPage({
       </section>
 
       <LengthLaceGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+
+      {/* Sticky Mobile Bottom Purchase Bar */}
+      {!isUnpublishedPreview && (
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-800 bg-obsidian-950/95 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] text-zinc-400 truncate">
+              {selectedVariant.variantLabel || effectiveProduct.title}
+            </p>
+            <p className="text-sm font-mono tabular-nums font-semibold text-gold-300">
+              {formatKes(activePriceKes)}
+            </p>
+          </div>
+          {availableStock <= 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                document
+                  .getElementById('restock-alert-box')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }}
+              className="px-4 py-2.5 rounded-lg border border-gold-500/55 bg-gold-500/15 text-gold-200 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              <span>Notify Me</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={maxAddable <= 0}
+              onClick={handleAdd}
+              className={`px-5 py-2.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors ${
+                maxAddable <= 0
+                  ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                  : addedFlash
+                  ? 'bg-emerald-600 text-white cursor-pointer'
+                  : 'bg-gold-500 text-obsidian-950 hover:bg-gold-400 cursor-pointer'
+              }`}
+            >
+              {addedFlash ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Added</span>
+                </>
+              ) : maxAddable <= 0 ? (
+                <span>Max in Bag</span>
+              ) : (
+                <span>Add to Bag</span>
+              )}
+            </button>
+          )}
+        </div>
+      )}
     </main>
   );
 }

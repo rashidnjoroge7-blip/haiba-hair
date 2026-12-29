@@ -150,6 +150,8 @@ export interface PromoValidationResponse {
   discountKes: number;
   discountType?: 'PERCENT' | 'FIXED';
   value?: number;
+  label?: string;
+  reason?: string;
   message?: string;
 }
 
@@ -168,11 +170,14 @@ export async function validatePromoCodeApi(
   );
   const body = (await resp.json().catch(() => ({}))) as PromoValidationResponse;
   if (!resp.ok) {
+    const resolvedMessage =
+      body.message || body.reason || 'Promo code could not be applied.';
     return {
       valid: false,
       code: code.trim().toUpperCase(),
       discountKes: 0,
-      message: body.message || 'Promo code could not be applied.',
+      reason: body.reason || resolvedMessage,
+      message: resolvedMessage,
     };
   }
   return body;

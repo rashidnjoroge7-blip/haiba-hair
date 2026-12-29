@@ -588,7 +588,7 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
     const result = evaluatePromoCode(promo, parsed.data.subtotalKes);
     res.set('Cache-Control', 'no-store');
     if (!result.valid) {
-      res.status(404).json(result);
+      res.status(404).json({ ...result, message: result.reason });
       return;
     }
     res.json(result);
@@ -891,6 +891,7 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
         true,
       );
       const qtyByProduct = new Map<string, number>();
+      const qtyByVariantSku = new Map<string, number>();
       let subtotalKes = 0;
 
       interface CheckoutItemIssuePayload {
@@ -990,17 +991,20 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
           continue;
         }
 
+        const variantSkuKey = `${record.id}::${resolved.matchedSku}`;
+        const totalQtyForVariant = (qtyByVariantSku.get(variantSkuKey) || 0) + item.quantity;
+        qtyByVariantSku.set(variantSkuKey, totalQtyForVariant);
         const variantQtyCheck = record.variantStock && resolved.matchedSku in record.variantStock
           ? record.variantStock[resolved.matchedSku]
           : undefined;
-        if (variantQtyCheck !== undefined && item.quantity > variantQtyCheck) {
+        if (variantQtyCheck !== undefined && totalQtyForVariant > variantQtyCheck) {
           itemIssues.push({
             productId: record.id,
             sku: resolved.matchedSku,
             title: record.title,
             reason: variantQtyCheck <= 0 ? 'OUT_OF_STOCK' : 'INSUFFICIENT_STOCK',
             availableStock: Math.max(0, variantQtyCheck),
-            requestedQty: item.quantity,
+            requestedQty: totalQtyForVariant,
           });
           if (primaryErrorCode === 'CART_ITEMS_CHANGED') primaryErrorCode = 'INSUFFICIENT_STOCK';
         }

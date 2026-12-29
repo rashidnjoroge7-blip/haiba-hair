@@ -1,5 +1,10 @@
-import { useMemo, useState } from 'react';
-import { Check, Copy, ExternalLink, MessageCircle, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, Clock, Copy, ExternalLink, MessageCircle, X } from 'lucide-react';
+import {
+  getMombasaDispatchEta,
+  loadCheckoutPrefs,
+  saveCheckoutPrefs,
+} from '../lib/checkoutPrefs';
 import {
   buildWhatsAppOrderMessage,
   formatKes,
@@ -16,6 +21,7 @@ interface WhatsAppCheckoutPanelProps {
   buttonLabel?: string;
   promoCode?: string;
   discountKes?: number;
+  preferredZoneId?: string;
 }
 
 export function WhatsAppCheckoutPanel({
@@ -26,17 +32,49 @@ export function WhatsAppCheckoutPanel({
   buttonLabel = 'Checkout via WhatsApp',
   promoCode = '',
   discountKes = 0,
+  preferredZoneId,
 }: WhatsAppCheckoutPanelProps) {
   const enabledZones = useMemo(
     () => settings.deliveryZones.filter((z) => z.enabled),
     [settings.deliveryZones],
   );
+  const etaInfo = useMemo(() => getMombasaDispatchEta(), []);
 
   const [open, setOpen] = useState(false);
-  const [customerName, setCustomerName] = useState('');
-  const [zoneId, setZoneId] = useState(enabledZones[0]?.id || '');
-  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [customerName, setCustomerName] = useState(() => loadCheckoutPrefs().fullName || '');
+  const [zoneId, setZoneId] = useState(() => {
+    const savedZone = loadCheckoutPrefs().deliveryZoneId;
+    if (savedZone && enabledZones.some((z) => z.id === savedZone)) return savedZone;
+    return enabledZones[0]?.id || '';
+  });
+  const [deliveryAddress, setDeliveryAddress] = useState(
+    () => loadCheckoutPrefs().deliveryAddress || '',
+  );
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (preferredZoneId && enabledZones.some((z) => z.id === preferredZoneId)) {
+      setZoneId(preferredZoneId);
+    }
+  }, [preferredZoneId, enabledZones]);
+
+  useEffect(() => {
+    if (!open) return;
+    const prefs = loadCheckoutPrefs();
+    if (prefs.fullName !== undefined) setCustomerName((curr) => curr || prefs.fullName || '');
+    if (prefs.deliveryAddress !== undefined) {
+      setDeliveryAddress((curr) => curr || prefs.deliveryAddress || '');
+    }
+    if (!preferredZoneId && prefs.deliveryZoneId && enabledZones.some((z) => z.id === prefs.deliveryZoneId)) {
+      setZoneId(prefs.deliveryZoneId);
+    }
+  }, [open, preferredZoneId, enabledZones]);
+
+  useEffect(() => {
+    if (!enabledZones.some((z) => z.id === zoneId) && enabledZones[0]?.id) {
+      setZoneId(enabledZones[0].id);
+    }
+  }, [enabledZones, zoneId]);
 
   const selectedZone = enabledZones.find((z) => z.id === zoneId) || enabledZones[0];
   const subtotalKes = items.reduce((sum, item) => sum + item.unitPriceKes * item.quantity, 0);
@@ -112,6 +150,11 @@ export function WhatsAppCheckoutPanel({
         </button>
       </div>
 
+      <p className="flex items-center gap-1.5 text-[11px] text-gold-200/90 bg-gold-500/10 border border-gold-500/25 rounded-md px-2.5 py-1.5">
+        <Clock className="w-3.5 h-3.5 text-gold-400 shrink-0" />
+        <span>{etaInfo.label}</span>
+      </p>
+
       <div className="space-y-2.5">
         <div>
           <label className="block text-[11px] font-medium text-zinc-300 mb-1">
@@ -119,8 +162,12 @@ export function WhatsAppCheckoutPanel({
           </label>
           <input
             type="text"
+            autoComplete="name"
             value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
+            onChange={(e) => {
+              setCustomerName(e.target.value);
+              saveCheckoutPrefs({ fullName: e.target.value });
+            }}
             placeholder="e.g. Amina Hassan"
             className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
           />
@@ -133,7 +180,10 @@ export function WhatsAppCheckoutPanel({
             </label>
             <select
               value={selectedZone?.id || ''}
-              onChange={(e) => setZoneId(e.target.value)}
+              onChange={(e) => {
+                setZoneId(e.target.value);
+                saveCheckoutPrefs({ deliveryZoneId: e.target.value });
+              }}
               className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
             >
               {enabledZones.map((zone) => (
@@ -151,8 +201,12 @@ export function WhatsAppCheckoutPanel({
           </label>
           <textarea
             rows={2}
+            autoComplete="street-address"
             value={deliveryAddress}
-            onChange={(e) => setDeliveryAddress(e.target.value)}
+            onChange={(e) => {
+              setDeliveryAddress(e.target.value);
+              saveCheckoutPrefs({ deliveryAddress: e.target.value });
+            }}
             placeholder="Building, estate, street, or courier pickup branch"
             className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
           />
