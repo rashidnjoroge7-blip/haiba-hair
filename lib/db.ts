@@ -58,6 +58,53 @@ const FIRESTORE_BASE = FB_PROJECT_ID
   ? `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FB_PROJECT_ID)}/databases/${encodeURIComponent(FB_DATABASE_ID)}/documents`
   : '';
 
+const ADMIN_DOC_CACHE_TTL_MS = 60_000;
+const adminDocCache = new Map<string, { allowed: boolean; expiresAt: number }>();
+const VALID_DOC_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+
+/**
+ * Checks whether a verified Firebase user has a valid role='admin' document in /admins/{uid}.
+ * Uses the caller's own verified ID token (allowed by firestore.rules: allow get when auth.uid == uid).
+ * Returns true/false for explicit membership status, or throws on transient network/Firestore failure.
+ */
+export async function checkAdminDocExists(uid: string, bearerToken: string): Promise<boolean> {
+  if (!uid || !VALID_DOC_ID_RE.test(uid) || !FIRESTORE_BASE || !bearerToken) {
+    return false;
+  }
+  const now = Date.now();
+  const cached = adminDocCache.get(uid);
+  if (cached && cached.expiresAt > now) {
+    return cached.allowed;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5_000);
+  try {
+    const resp = await fetch(`${FIRESTORE_BASE}/admins/${encodeURIComponent(uid)}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${bearerToken}` },
+      signal: controller.signal,
+    });
+
+    if (resp.status === 404 || resp.status === 403) {
+      adminDocCache.set(uid, { allowed: false, expiresAt: now + ADMIN_DOC_CACHE_TTL_MS });
+      return false;
+    }
+    if (!resp.ok) {
+      throw new Error(`Firestore admin check failed (${resp.status}).`);
+    }
+
+    const body = (await resp.json()) as {
+      fields?: { role?: { stringValue?: string } };
+    };
+    const allowed = body.fields?.role?.stringValue === 'admin';
+    adminDocCache.set(uid, { allowed, expiresAt: now + ADMIN_DOC_CACHE_TTL_MS });
+    return allowed;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 const NOW_ISO = new Date().toISOString();
 
 const STARTER_PRODUCTS: Product[] = [

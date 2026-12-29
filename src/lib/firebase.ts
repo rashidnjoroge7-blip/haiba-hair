@@ -4,6 +4,8 @@ import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+import { BOOTSTRAP_ADMIN_EMAIL } from './authUtils';
+
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
@@ -11,8 +13,9 @@ export const storage = getStorage(app);
 storage.maxUploadRetryTime = 15_000;
 storage.maxOperationRetryTime = 15_000;
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const BOOTSTRAP_ADMIN_EMAIL = 'rashidnjoroge7@gmail.com';
+export { BOOTSTRAP_ADMIN_EMAIL };
 
 export enum OperationType {
   CREATE = 'create',

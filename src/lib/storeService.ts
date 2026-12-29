@@ -13,7 +13,7 @@ import {
   deleteDoc,
   orderBy,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { BOOTSTRAP_ADMIN_EMAIL, db, handleFirestoreError, OperationType } from './firebase';
 import { DEFAULT_SETTINGS, INITIAL_PRODUCTS } from './seedData';
 import type { PromoCodeRecord } from './promo';
 import type {
@@ -365,16 +365,51 @@ export async function seedInitialCatalogAdmin(): Promise<{ seededCount: number }
   return { seededCount };
 }
 
-export async function checkIsAuthorizedAdmin(uid: string, email: string | null): Promise<boolean> {
-  if (email?.toLowerCase() === 'rashidnjoroge7@gmail.com') {
-    return true;
+export type AdminAccessResult =
+  | { status: 'authorized' }
+  | { status: 'denied' }
+  | { status: 'error'; message: string };
+
+export async function checkAdminAccess(
+  uid: string,
+  email: string | null,
+  emailVerified: boolean,
+): Promise<AdminAccessResult> {
+  if (!emailVerified) {
+    return { status: 'denied' };
+  }
+  if (email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) {
+    return { status: 'authorized' };
   }
   try {
     const snap = await getDoc(doc(db, 'admins', uid));
-    return snap.exists();
-  } catch {
-    return false;
+    if (!snap.exists()) {
+      return { status: 'denied' };
+    }
+    const role = (snap.data() as { role?: unknown } | undefined)?.role;
+    return role === 'admin' ? { status: 'authorized' } : { status: 'denied' };
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (code === 'permission-denied') {
+      return { status: 'denied' };
+    }
+    return {
+      status: 'error',
+      message: 'Could not verify admin permissions right now. Check your connection and try again.',
+    };
   }
+}
+
+export async function checkIsAuthorizedAdmin(
+  uid: string,
+  email: string | null,
+  emailVerified = false,
+): Promise<boolean> {
+  const result = await checkAdminAccess(uid, email, emailVerified);
+  return result.status === 'authorized';
 }
 
 export function getRelatedProducts(current: Product, allProducts: Product[], count = 4): Product[] {

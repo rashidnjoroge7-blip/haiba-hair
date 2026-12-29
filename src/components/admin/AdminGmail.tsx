@@ -40,6 +40,8 @@ import {
   getConnectedGmailHint,
   getGmailAccessToken,
 } from '../../lib/gmailAuth';
+import { mapFirebaseAuthError } from '../../lib/authUtils';
+import { auth } from '../../lib/firebase';
 import type { Order } from '../../lib/types';
 import { GoogleSignInButton } from '../GoogleSignInButton';
 
@@ -111,19 +113,11 @@ function formatFullMailDate(raw: string): string {
 }
 
 function mapConnectError(err: unknown): string {
-  if (err && typeof err === 'object' && 'code' in err) {
-    const code = String((err as { code?: unknown }).code || '');
-    if (code === 'auth/popup-blocked') {
-      return 'Sign-in popup was blocked by your browser. Allow popups for this site and try again.';
-    }
-    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-      return 'Google sign-in was cancelled before finishing.';
-    }
-    if (code === 'auth/unauthorized-domain') {
-      return 'This domain is not authorized for Google Sign-In in Firebase Authentication.';
-    }
-  }
-  return err instanceof Error ? err.message : 'Unable to connect Gmail right now.';
+  return mapFirebaseAuthError(
+    err,
+    'Unable to connect Gmail right now. Please try again.',
+    auth.currentUser?.email,
+  );
 }
 
 export function AdminGmail({

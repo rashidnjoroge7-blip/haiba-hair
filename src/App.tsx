@@ -79,7 +79,7 @@ import {
 } from './lib/errors';
 import { installGlobalErrorHandlers } from './lib/errorReporting';
 import {
-  checkIsAuthorizedAdmin,
+  checkAdminAccess,
   fetchOrdersAdmin,
   fetchStorefrontSettingsWithStatus,
   incrementPromoUsageAdmin,
@@ -231,6 +231,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [isAdminAuthorized, setIsAdminAuthorized] = useState(false);
   const [adminChecked, setAdminChecked] = useState(false);
+  const [adminCheckError, setAdminCheckError] = useState('');
   const [adminProducts, setAdminProducts] = useState<CommerceProduct[]>([]);
   const [inventoryLogs, setInventoryLogs] = useState<InventoryLogEntry[]>([]);
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
@@ -246,6 +247,8 @@ export default function App() {
   const publicProductsRef = useRef<Product[]>(publicProducts);
   const cartEntriesRef = useRef<StoredCartEntry[]>(cartEntries);
   const toastTimerRef = useRef<number | null>(null);
+  const authCheckSeqRef = useRef(0);
+  const pendingAdminPathRef = useRef<string | null>(null);
 
   useEffect(() => {
     publicProductsRef.current = publicProducts;
@@ -299,8 +302,25 @@ export default function App() {
     };
   }, []);
 
-  const handleSessionExpiredSignIn = useCallback(async () => {
+  const resetAdminState = useCallback(() => {
+    setIsAdminAuthorized(false);
+    setAdminCheckError('');
+    setAdminProducts([]);
+    setInventoryLogs([]);
+    setAdminOrders([]);
+    setDatabaseStatus(null);
+    setAdminError('');
+    setEmailDraft(null);
+    setDuplicateSource(undefined);
     setSystemNotice(null);
+    setFallbackNotice((prev) => ({ ...prev, settings: false }));
+  }, []);
+
+  const handleSessionExpiredSignIn = useCallback(async () => {
+    if (path.startsWith('/admin') && path !== '/admin/login') {
+      pendingAdminPathRef.current = `${path}${window.location.search || ''}`;
+    }
+    resetAdminState();
     clearGmailAccessToken();
     try {
       await signOut(auth);
@@ -308,7 +328,7 @@ export default function App() {
       // proceed to login screen even if signOut fails offline
     }
     navigate('/admin/login');
-  }, [navigate]);
+  }, [navigate, path, resetAdminState]);
 
   const showToast = useCallback(
     (
@@ -564,21 +584,71 @@ export default function App() {
     [reconcileCartWithLiveProducts],
   );
 
-  // Listen to Firebase Auth state
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+  const verifyUserAdminStatus = useCallback(
+    async (nextUser: User | null) => {
+      const seq = ++authCheckSeqRef.current;
+      setAdminCheckError('');
       setUser(nextUser);
       setAuthReady(true);
-      if (nextUser) {
-        const ok = await checkIsAuthorizedAdmin(nextUser.uid, nextUser.email);
-        setIsAdminAuthorized(ok);
-      } else {
-        setIsAdminAuthorized(false);
+
+      if (!nextUser) {
+        resetAdminState();
+        setAdminChecked(true);
+        return;
       }
-      setAdminChecked(true);
+
+      setAdminChecked(false);
+      try {
+        const access = await checkAdminAccess(
+          nextUser.uid,
+          nextUser.email,
+          nextUser.emailVerified,
+        );
+        if (seq !== authCheckSeqRef.current) return;
+        if (access.status === 'authorized') {
+          setIsAdminAuthorized(true);
+          setAdminCheckError('');
+        } else if (access.status === 'error') {
+          setIsAdminAuthorized(false);
+          setAdminCheckError(access.message);
+        } else {
+          resetAdminState();
+        }
+      } catch {
+        if (seq !== authCheckSeqRef.current) return;
+        setIsAdminAuthorized(false);
+        setAdminCheckError(
+          'Could not verify admin permissions right now. Check your connection and try again.',
+        );
+      } finally {
+        if (seq === authCheckSeqRef.current) {
+          setAdminChecked(true);
+        }
+      }
+    },
+    [resetAdminState],
+  );
+
+  // Listen to Firebase Auth state
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (nextUser) => {
+      void verifyUserAdminStatus(nextUser);
     });
     return unsub;
-  }, []);
+  }, [verifyUserAdminStatus]);
+
+  // Remember deep-linked /admin/* route when signed out & bounce authorized admins off /admin/login
+  useEffect(() => {
+    if (!authReady || !adminChecked) return;
+    if (path.startsWith('/admin') && path !== '/admin/login' && (!user || !isAdminAuthorized)) {
+      pendingAdminPathRef.current = `${path}${window.location.search || ''}`;
+    }
+    if (path === '/admin/login' && user && isAdminAuthorized) {
+      const dest = pendingAdminPathRef.current || '/admin';
+      pendingAdminPathRef.current = null;
+      navigate(dest);
+    }
+  }, [adminChecked, authReady, isAdminAuthorized, navigate, path, user]);
 
   // Load admin data from protected REST APIs & Firestore once authorized
   const loadAdminData = useCallback(async () => {
@@ -1410,6 +1480,37 @@ export default function App() {
       );
     }
 
+    if (adminCheckError && user) {
+      return (
+        <div className="min-h-screen bg-obsidian-950 flex flex-col items-center justify-center px-4 py-12">
+          <div className="w-full max-w-md bg-obsidian-900 border border-zinc-800 rounded-xl p-8 space-y-5 text-center">
+            <WifiOff className="w-8 h-8 text-gold-400 mx-auto" />
+            <div className="space-y-2">
+              <h1 className="font-display text-xl text-white">Unable to Verify Admin Session</h1>
+              <p className="text-sm text-zinc-400 leading-relaxed">{adminCheckError}</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => void verifyUserAdminStatus(user)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retry</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSessionExpiredSignIn()}
+                className="px-4 py-2.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500/60 cursor-pointer"
+              >
+                Sign in again
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     if (path === '/admin/login' || !user || !isAdminAuthorized) {
       return (
         <ErrorBoundary>
@@ -1421,10 +1522,14 @@ export default function App() {
             }
           >
             <AdminLogin
-              unauthorizedEmail={user && !isAdminAuthorized ? user.email : null}
+              unauthorizedEmail={user && user.emailVerified && !isAdminAuthorized ? user.email : null}
+              unverifiedEmail={user && !user.emailVerified ? user.email : null}
               onSuccess={() => {
+                setAdminCheckError('');
                 setIsAdminAuthorized(true);
-                navigate('/admin');
+                const dest = pendingAdminPathRef.current || '/admin';
+                pendingAdminPathRef.current = null;
+                navigate(dest);
               }}
               onBackToStore={() => navigate('/')}
             />
@@ -1456,6 +1561,7 @@ export default function App() {
           userEmail={user.email}
           onNavigate={navigate}
           onBackToStore={() => navigate('/')}
+          onAfterSignOut={resetAdminState}
         >
           {systemNotice && (
             <SystemNoticeBanner

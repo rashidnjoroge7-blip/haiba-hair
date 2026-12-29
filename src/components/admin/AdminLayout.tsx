@@ -26,6 +26,7 @@ interface AdminLayoutProps {
   userEmail: string | null;
   onNavigate: (path: string) => void;
   onBackToStore: () => void;
+  onAfterSignOut?: () => void;
   children: React.ReactNode;
 }
 
@@ -46,10 +47,12 @@ export function AdminLayout({
   userEmail,
   onNavigate,
   onBackToStore,
+  onAfterSignOut,
   children,
 }: AdminLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [envMode, setEnvMode] = useState<'SANDBOX' | 'LIVE'>('SANDBOX');
 
   useEffect(() => {
@@ -94,9 +97,18 @@ export function AdminLayout({
   })();
 
   const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
     clearGmailAccessToken();
-    await signOut(auth);
-    onNavigate('/admin/login');
+    try {
+      await signOut(auth);
+    } catch {
+      // Clear local admin state and return to login even if signOut fails offline
+    } finally {
+      setSigningOut(false);
+      onAfterSignOut?.();
+      onNavigate('/admin/login');
+    }
   };
 
   const SidebarContent = (
@@ -166,10 +178,11 @@ export function AdminLayout({
         <button
           type="button"
           onClick={handleSignOut}
-          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-zinc-300 hover:text-rose-300 hover:bg-zinc-800/70 cursor-pointer"
+          disabled={signingOut}
+          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-zinc-300 hover:text-rose-300 hover:bg-zinc-800/70 disabled:opacity-60 cursor-pointer"
         >
           <LogOut className="w-4 h-4 shrink-0" />
-          {!collapsed && <span className="truncate">Logout</span>}
+          {!collapsed && <span className="truncate">{signingOut ? 'Signing out...' : 'Logout'}</span>}
         </button>
         {!collapsed && userEmail && (
           <p className="px-3 pt-2 text-[11px] text-zinc-500 truncate">{userEmail}</p>
@@ -242,8 +255,9 @@ export function AdminLayout({
             <button
               type="button"
               onClick={handleSignOut}
+              disabled={signingOut}
               aria-label="Logout"
-              className="hidden sm:inline-flex p-2 rounded-lg border border-zinc-800 text-zinc-400 hover:text-rose-300 hover:border-rose-500/40 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex p-2 rounded-lg border border-zinc-800 text-zinc-400 hover:text-rose-300 hover:border-rose-500/40 disabled:opacity-60 transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
             </button>

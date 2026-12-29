@@ -23,6 +23,7 @@ import {
   RepositoryError,
   adjustInventoryAdmin,
   archiveProductAdmin,
+  checkAdminDocExists,
   createProductAdmin,
   getActiveProductsByIds,
   getDatabaseStatus,
@@ -36,6 +37,7 @@ import {
   seedProductsDatabaseAdmin,
   updateProductAdmin,
 } from './lib/db.ts';
+import { BOOTSTRAP_ADMIN_EMAIL } from './src/lib/authUtils.ts';
 import { evaluatePromoCode, normalizePromoCode } from './src/lib/promo.ts';
 import { getProductVariantConfig, resolveSelectedVariant } from './src/lib/variants.ts';
 import type { Product as StoreProduct } from './src/lib/types.ts';
@@ -59,7 +61,7 @@ try {
 }
 
 function getAllowedAdminEmails(): Set<string> {
-  const emails = new Set<string>(['rashidnjoroge7@gmail.com']);
+  const emails = new Set<string>([BOOTSTRAP_ADMIN_EMAIL.toLowerCase()]);
   const envEmails = process.env.ADMIN_EMAIL || '';
   for (const raw of envEmails.split(',')) {
     const trimmed = raw.trim().toLowerCase();
@@ -74,34 +76,63 @@ const FIREBASE_JWKS = createRemoteJWKSet(
 
 async function verifyAdminToken(req: Request): Promise<
   | { ok: true; email: string; token: string }
-  | { ok: false; status: 401 | 403; error: string; message: string }
+  | { ok: false; status: 401 | 403 | 503; error: string; message: string }
 > {
+  let payload: Record<string, unknown>;
+  let token = '';
   try {
     const header = req.headers.authorization || '';
     if (!header.startsWith('Bearer ')) {
       return { ok: false, status: 401, error: 'UNAUTHORIZED', message: 'Admin sign-in is required.' };
     }
-    const token = header.slice('Bearer '.length).trim();
+    token = header.slice('Bearer '.length).trim();
     if (!token || !firebaseProjectId) {
       return { ok: false, status: 401, error: 'UNAUTHORIZED', message: 'Unable to verify admin credentials.' };
     }
 
-    const { payload } = await jwtVerify(token, FIREBASE_JWKS, {
+    const verified = await jwtVerify(token, FIREBASE_JWKS, {
       issuer: `https://securetoken.google.com/${firebaseProjectId}`,
       audience: firebaseProjectId,
     });
-
-    const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
-    const emailVerified = payload.email_verified === true;
-    const allowed = getAllowedAdminEmails();
-
-    if (!emailVerified || !allowed.has(email)) {
-      return { ok: false, status: 403, error: 'FORBIDDEN', message: 'This account does not have admin permission.' };
-    }
-
-    return { ok: true, email, token };
+    payload = verified.payload as Record<string, unknown>;
   } catch {
     return { ok: false, status: 401, error: 'UNAUTHORIZED', message: 'Your session expired. Please sign in again.' };
+  }
+
+  const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
+  const emailVerified = payload.email_verified === true;
+  if (!emailVerified) {
+    return { ok: false, status: 403, error: 'FORBIDDEN', message: 'A verified Google email is required for admin access.' };
+  }
+
+  const allowed = getAllowedAdminEmails();
+  if (allowed.has(email)) {
+    return { ok: true, email, token };
+  }
+
+  const uid =
+    typeof payload.sub === 'string'
+      ? payload.sub
+      : typeof payload.user_id === 'string'
+        ? payload.user_id
+        : '';
+  if (!uid) {
+    return { ok: false, status: 403, error: 'FORBIDDEN', message: 'This account does not have admin permission.' };
+  }
+
+  try {
+    const isDelegatedAdmin = await checkAdminDocExists(uid, token);
+    if (!isDelegatedAdmin) {
+      return { ok: false, status: 403, error: 'FORBIDDEN', message: 'This account does not have admin permission.' };
+    }
+    return { ok: true, email, token };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      error: 'SERVICE_UNAVAILABLE',
+      message: 'Unable to verify admin permissions right now. Please try again.',
+    };
   }
 }
 
