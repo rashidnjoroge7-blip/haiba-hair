@@ -80,6 +80,7 @@ import {
   checkIsAuthorizedAdmin,
   fetchOrdersAdmin,
   fetchStorefrontSettingsWithStatus,
+  incrementPromoUsageAdmin,
   saveStorefrontSettingsAdmin,
   updateOrderFulfillmentAdmin,
   updateOrderPaymentAdmin,
@@ -962,18 +963,12 @@ export default function App() {
     let deductedUnits = 0;
     const stockWarnings: string[] = [];
 
-    // Automatically deduct inventory once when an order transitions into COMPLETED
+    // Automatically deduct inventory once (per variant SKU when tracked) when an order transitions into COMPLETED
     if (
       payment.paymentStatus === 'COMPLETED' &&
       existingOrder &&
       existingOrder.paymentStatus !== 'COMPLETED'
     ) {
-      const qtyByProduct = new Map<string, number>();
-      for (const item of existingOrder.items) {
-        if (!item.productId || item.quantity <= 0) continue;
-        qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) || 0) + item.quantity);
-      }
-
       const idempotencyTag = `[ORDER:${merchantReference}]`;
       let latestProducts = adminProducts;
       try {
@@ -984,19 +979,53 @@ export default function App() {
       }
 
       const productMap = new Map(latestProducts.map((p) => [p.id, p]));
-      for (const [productId, orderedQty] of qtyByProduct.entries()) {
-        let productLogs = inventoryLogs.filter((l) => l.productId === productId);
-        try {
-          const scopedLogs = await fetchInventoryLogsApi(productId);
-          productLogs = scopedLogs.logs;
-        } catch {
-          // Fall back to loaded snapshot if scoped query fails
+      const qtyByTarget = new Map<
+        string,
+        { productId: string; variantSku?: string; quantity: number }
+      >();
+
+      for (const item of existingOrder.items) {
+        if (!item.productId || item.quantity <= 0) continue;
+        const product = productMap.get(item.productId);
+        const itemSku = (item.sku || '').trim().toUpperCase();
+        const isTrackedVariant = Boolean(
+          product?.variantStock && itemSku && itemSku in product.variantStock,
+        );
+        const variantSku = isTrackedVariant ? itemSku : undefined;
+        const key = `${item.productId}::${variantSku || ''}`;
+        const prev = qtyByTarget.get(key);
+        if (prev) {
+          prev.quantity += item.quantity;
+        } else {
+          qtyByTarget.set(key, {
+            productId: item.productId,
+            variantSku,
+            quantity: item.quantity,
+          });
         }
+      }
+
+      const logsCache = new Map<string, InventoryLogEntry[]>();
+      for (const target of qtyByTarget.values()) {
+        const { productId, variantSku, quantity: orderedQty } = target;
+        let productLogs = logsCache.get(productId);
+        if (!productLogs) {
+          productLogs = inventoryLogs.filter((l) => l.productId === productId);
+          try {
+            const scopedLogs = await fetchInventoryLogsApi(productId);
+            productLogs = scopedLogs.logs;
+          } catch {
+            // Fall back to loaded snapshot if scoped query fails
+          }
+          logsCache.set(productId, productLogs);
+        }
+
         const alreadyDeducted = productLogs.some(
           (log) =>
             log.productId === productId &&
             log.adjustmentType === 'SALE' &&
-            log.reason.includes(idempotencyTag),
+            log.reason.includes(idempotencyTag) &&
+            (!variantSku || log.sku.toUpperCase() === variantSku.slice(0, 48)),
         );
         if (alreadyDeducted) continue;
 
@@ -1006,11 +1035,15 @@ export default function App() {
           continue;
         }
 
-        const currentStock = Math.max(0, Math.round(product.stock));
+        const currentStock =
+          variantSku && product.variantStock
+            ? Math.max(0, Math.round(product.variantStock[variantSku] ?? 0))
+            : Math.max(0, Math.round(product.stock));
+        const labelSku = variantSku || product.sku;
         const deductQty = Math.min(orderedQty, currentStock);
         if (deductQty <= 0) {
           stockWarnings.push(
-            `${product.sku} is already at 0 stock (${orderedQty} ordered) — review allocation.`,
+            `${labelSku} is already at 0 stock (${orderedQty} ordered) — review allocation.`,
           );
           continue;
         }
@@ -1022,6 +1055,7 @@ export default function App() {
         try {
           await adjustInventoryApi({
             productId,
+            ...(variantSku ? { variantSku } : {}),
             adjustmentType: 'SALE',
             quantityDelta: -deductQty,
             reason,
@@ -1029,12 +1063,28 @@ export default function App() {
           deductedUnits += deductQty;
           if (deductQty < orderedQty) {
             stockWarnings.push(
-              `${product.sku}: deducted ${deductQty} of ${orderedQty} ordered (insufficient stock).`,
+              `${labelSku}: deducted ${deductQty} of ${orderedQty} ordered (insufficient stock).`,
             );
           }
         } catch (err) {
           stockWarnings.push(
-            `${product.sku}: ${formatUserError(err, 'could not deduct stock automatically.')}`,
+            `${labelSku}: ${formatUserError(err, 'could not deduct stock automatically.')}`,
+          );
+        }
+      }
+
+      const appliedPromoCode = (existingOrder.promoCode || '').trim().toUpperCase();
+      if (appliedPromoCode && (existingOrder.discountKes ?? 0) > 0) {
+        try {
+          const incremented = await incrementPromoUsageAdmin(appliedPromoCode);
+          if (!incremented) {
+            stockWarnings.push(
+              `Promo code ${appliedPromoCode} was not incremented (missing or at limit).`,
+            );
+          }
+        } catch (err) {
+          stockWarnings.push(
+            `Promo ${appliedPromoCode}: ${formatUserError(err, 'could not update usage count.')}`,
           );
         }
       }
@@ -1062,6 +1112,7 @@ export default function App() {
     const productIds = Array.from(
       new Set(order.items.map((item) => item.productId).filter(Boolean)),
     );
+    const productMap = new Map(adminProducts.map((p) => [p.id, p]));
 
     let restockedUnits = 0;
     const notes: string[] = [];
@@ -1075,33 +1126,50 @@ export default function App() {
         // Fall back to loaded snapshot
       }
 
-      const alreadyRestocked = productLogs.some(
-        (log) => log.adjustmentType === 'RETURN' && log.reason.includes(returnTag),
+      const matchingSales = productLogs.filter(
+        (log) => log.adjustmentType === 'SALE' && log.reason.includes(saleTag),
       );
-      if (alreadyRestocked) {
-        notes.push(`${productId} already restocked`);
-        continue;
+      if (matchingSales.length === 0) continue;
+
+      const product = productMap.get(productId);
+      const deductedBySku = new Map<string, number>();
+      for (const log of matchingSales) {
+        const logSku = (log.sku || '').trim().toUpperCase();
+        deductedBySku.set(logSku, (deductedBySku.get(logSku) || 0) + Math.abs(log.delta));
       }
 
-      const deductedTotal = productLogs
-        .filter((log) => log.adjustmentType === 'SALE' && log.reason.includes(saleTag))
-        .reduce((sum, log) => sum + Math.abs(log.delta), 0);
+      for (const [logSku, qty] of deductedBySku.entries()) {
+        if (qty <= 0) continue;
+        const alreadyRestocked = productLogs.some(
+          (log) =>
+            log.adjustmentType === 'RETURN' &&
+            log.reason.includes(returnTag) &&
+            (deductedBySku.size === 1 || (log.sku || '').trim().toUpperCase() === logSku),
+        );
+        if (alreadyRestocked) {
+          notes.push(`${logSku || productId} already restocked`);
+          continue;
+        }
 
-      if (deductedTotal <= 0) continue;
+        const isTrackedVariant = Boolean(
+          product?.variantStock && logSku && logSku in product.variantStock,
+        );
 
-      try {
-        await adjustInventoryApi({
-          productId,
-          adjustmentType: 'RETURN',
-          quantityDelta: deductedTotal,
-          reason: `Returned stock for ${order.paymentStatus}/${order.fulfillmentStatus} order ${returnTag}`.slice(
-            0,
-            300,
-          ),
-        });
-        restockedUnits += deductedTotal;
-      } catch (err) {
-        notes.push(`${productId}: ${formatUserError(err, 'could not restock.')}`);
+        try {
+          await adjustInventoryApi({
+            productId,
+            ...(isTrackedVariant ? { variantSku: logSku } : {}),
+            adjustmentType: 'RETURN',
+            quantityDelta: qty,
+            reason: `Returned stock for ${order.paymentStatus}/${order.fulfillmentStatus} order ${returnTag}`.slice(
+              0,
+              300,
+            ),
+          });
+          restockedUnits += qty;
+        } catch (err) {
+          notes.push(`${logSku || productId}: ${formatUserError(err, 'could not restock.')}`);
+        }
       }
     }
 

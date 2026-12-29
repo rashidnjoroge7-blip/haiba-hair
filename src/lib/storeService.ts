@@ -3,6 +3,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   query,
   serverTimestamp,
@@ -652,3 +653,17 @@ export async function deletePromoCodeAdmin(code: string): Promise<void> {
   }
 }
 
+export async function incrementPromoUsageAdmin(code: string): Promise<boolean> {
+  const cleanCode = code.trim().toUpperCase();
+  if (!/^[A-Z0-9\-_]{2,32}$/.test(cleanCode)) return false;
+  const ref = doc(db, 'promoCodes', cleanCode);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return false;
+  const currentUsed = Math.max(0, Math.round(Number(snap.data().usedCount) || 0));
+  if (currentUsed >= 1_000_000) return false;
+  await updateDoc(ref, {
+    usedCount: increment(1),
+    updatedAt: serverTimestamp(),
+  });
+  return true;
+}
