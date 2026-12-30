@@ -1,10 +1,26 @@
-import type { Product } from './types';
+import type { Product, StorefrontSettings } from './types';
+import {
+  DEFAULT_OG_IMAGE_ALT,
+  DEFAULT_OG_IMAGE_PATH,
+  DEFAULT_OG_LOCALE,
+  DEFAULT_SEO_DESCRIPTION,
+  buildBreadcrumbJsonLd,
+  buildCanonicalUrl,
+  buildProductJsonLd,
+  buildStoreGraphJsonLd,
+  formatProductSeoTitle,
+  getRouteSeoMeta,
+  normalizePathname,
+  resolveOgImageUrl,
+  safeJsonLdStringify,
+  toAbsoluteSeoUrl,
+  truncateMetaDescription,
+} from './seoSchema';
 
-const DEFAULT_TITLE = 'HaibaHair — Executive Human Hair | haibahair.co.ke';
-const DEFAULT_DESCRIPTION =
-  'HaibaHair — refined midrange human hair wigs, virgin bundles, and HD closures crafted for career women, executives, and professionals across Kenya.';
-const DEFAULT_OG_IMAGE = '/og-image.jpg';
-const JSON_LD_SCRIPT_ID = 'haiba-jsonld-product';
+const STORE_JSON_LD_SCRIPT_ID = 'haiba-jsonld-store';
+const PRODUCT_JSON_LD_SCRIPT_ID = 'haiba-jsonld-product';
+const BREADCRUMB_JSON_LD_SCRIPT_ID = 'haiba-jsonld-breadcrumb';
+const SSR_JSON_LD_SCRIPT_ID = 'haiba-jsonld-ssr';
 
 function setMetaByName(name: string, content: string): void {
   let tag = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
@@ -26,160 +42,161 @@ function setMetaByProperty(property: string, content: string): void {
   tag.setAttribute('content', content);
 }
 
-function setCanonical(url: string): void {
-  let link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-  if (!link) {
-    link = document.createElement('link');
-    link.setAttribute('rel', 'canonical');
-    document.head.appendChild(link);
-  }
-  link.setAttribute('href', url);
-}
-
-function toAbsoluteUrl(maybeRelative: string): string {
-  if (!maybeRelative) return `${window.location.origin}${DEFAULT_OG_IMAGE}`;
-  if (/^https?:\/\//i.test(maybeRelative)) return maybeRelative;
-  const normalized = maybeRelative.startsWith('/') ? maybeRelative : `/${maybeRelative}`;
-  return `${window.location.origin}${normalized}`;
-}
-
-const ROUTE_META: Record<string, { title: string; description: string }> = {
-  '/shipping': {
-    title: 'Shipping & Delivery — Mombasa & Kenya | HaibaHair',
-    description:
-      'Same-day discreet Mombasa delivery and tracked nationwide Kenya courier rates from HaibaHair (haibahair.co.ke).',
-  },
-  '/returns': {
-    title: 'Returns & Exchanges — 48-Hour Policy | HaibaHair',
-    description:
-      'Review HaibaHair hygiene standards and 48-hour exchange policy for unworn human hair wigs, bundles, and closures.',
-  },
-  '/privacy': {
-    title: 'Privacy Policy & Data Protection | HaibaHair',
-    description:
-      'Learn how HaibaHair protects customer order information in line with the Kenya Data Protection Act (KDPA, 2019).',
-  },
-  '/terms': {
-    title: 'Terms of Service | HaibaHair',
-    description:
-      'Pricing in KES, order confirmation, payment verification, and human hair care terms for haibahair.co.ke.',
-  },
-  '/track': {
-    title: 'Track Your Order | HaibaHair',
-    description:
-      'Check live dispatch and payment status for your HaibaHair Mombasa or nationwide Kenya delivery.',
-  },
-  '/cart': {
-    title: 'Your Shopping Bag | HaibaHair',
-    description:
-      'Review your selected HaibaHair units and checkout securely via Pesapal M-Pesa/card or WhatsApp concierge.',
-  },
-  '/checkout': {
-    title: 'Secure Checkout | HaibaHair',
-    description:
-      'Complete your HaibaHair order with Mombasa same-day or nationwide Kenya delivery and verified payment.',
-  },
-};
-
 function removeMetaByProperty(property: string): void {
-  const tag = document.querySelector<HTMLMetaElement>(`meta[property="${property}"]`);
-  if (tag) tag.remove();
+  document.querySelectorAll<HTMLMetaElement>(`meta[property="${property}"]`).forEach((el) => el.remove());
+}
+
+function setCanonical(url: string | null): void {
+  const existing = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!url) {
+    if (existing) existing.remove();
+    return;
+  }
+  const link = existing ?? document.createElement('link');
+  link.setAttribute('rel', 'canonical');
+  link.setAttribute('href', url);
+  if (!existing) document.head.appendChild(link);
+}
+
+function setJsonLdScript(id: string, data: Record<string, unknown> | null): void {
+  const existing = document.getElementById(id) as HTMLScriptElement | null;
+  if (!data) {
+    if (existing) existing.remove();
+    return;
+  }
+  const script = existing ?? document.createElement('script');
+  script.id = id;
+  script.type = 'application/ld+json';
+  script.textContent = safeJsonLdStringify(data);
+  if (!existing) document.head.appendChild(script);
+}
+
+function clearSsrJsonLd(): void {
+  document.querySelectorAll(`script#${SSR_JSON_LD_SCRIPT_ID}`).forEach((el) => el.remove());
+}
+
+export function syncStoreSeo(settings: StorefrontSettings): void {
+  const origin = window.location.origin;
+  setJsonLdScript(STORE_JSON_LD_SCRIPT_ID, buildStoreGraphJsonLd(origin, settings));
 }
 
 export function resetDefaultSeo(pathname = window.location.pathname): void {
-  const routeCopy = ROUTE_META[pathname] || {
-    title: DEFAULT_TITLE,
-    description: DEFAULT_DESCRIPTION,
-  };
-  document.title = routeCopy.title;
-  const canonicalUrl = `${window.location.origin}${pathname || '/'}`;
-  setMetaByName('description', routeCopy.description);
-  setMetaByProperty('og:title', routeCopy.title);
-  setMetaByProperty('og:description', routeCopy.description);
+  const cleanPath = normalizePathname(pathname);
+  const origin = window.location.origin;
+  const routeMeta = getRouteSeoMeta(cleanPath);
+  const canonicalUrl = routeMeta.includeCanonical ? buildCanonicalUrl(origin, cleanPath) : null;
+  const ogImage = toAbsoluteSeoUrl(origin, DEFAULT_OG_IMAGE_PATH);
+
+  clearSsrJsonLd();
+  document.title = routeMeta.title;
+  setMetaByName('description', routeMeta.description);
+  setMetaByName('robots', routeMeta.robots);
+  setMetaByProperty('og:locale', DEFAULT_OG_LOCALE);
   setMetaByProperty('og:type', 'website');
-  setMetaByProperty('og:url', canonicalUrl);
-  setMetaByProperty('og:image', toAbsoluteUrl(DEFAULT_OG_IMAGE));
+  setMetaByProperty('og:title', routeMeta.title);
+  setMetaByProperty('og:description', routeMeta.description);
+  if (canonicalUrl) {
+    setMetaByProperty('og:url', canonicalUrl);
+  } else {
+    removeMetaByProperty('og:url');
+  }
+  setMetaByProperty('og:image', ogImage);
+  setMetaByProperty('og:image:alt', DEFAULT_OG_IMAGE_ALT);
   removeMetaByProperty('product:price:amount');
   removeMetaByProperty('product:price:currency');
-  setMetaByName('robots', 'index, follow');
   setMetaByName('twitter:card', 'summary_large_image');
-  setMetaByName('twitter:title', routeCopy.title);
-  setMetaByName('twitter:description', routeCopy.description);
-  setMetaByName('twitter:image', toAbsoluteUrl(DEFAULT_OG_IMAGE));
+  setMetaByName('twitter:title', routeMeta.title);
+  setMetaByName('twitter:description', routeMeta.description);
+  setMetaByName('twitter:image', ogImage);
+  setMetaByName('twitter:image:alt', DEFAULT_OG_IMAGE_ALT);
   setCanonical(canonicalUrl);
-  const existing = document.getElementById(JSON_LD_SCRIPT_ID);
-  if (existing) existing.remove();
+
+  setJsonLdScript(PRODUCT_JSON_LD_SCRIPT_ID, null);
+  if (routeMeta.breadcrumbLabel) {
+    setJsonLdScript(
+      BREADCRUMB_JSON_LD_SCRIPT_ID,
+      buildBreadcrumbJsonLd(origin, [
+        { name: 'Home', path: '/' },
+        { name: routeMeta.breadcrumbLabel, path: cleanPath },
+      ]),
+    );
+  } else {
+    setJsonLdScript(BREADCRUMB_JSON_LD_SCRIPT_ID, null);
+  }
 }
 
 export function applyAdminSeo(pathname = window.location.pathname): void {
-  document.title =
-    pathname === '/admin/login' ? 'Admin Sign In | HaibaHair' : 'Admin Portal | HaibaHair';
+  const cleanPath = normalizePathname(pathname);
+  const routeMeta = getRouteSeoMeta(cleanPath);
+  clearSsrJsonLd();
+  document.title = routeMeta.title;
   setMetaByName('robots', 'noindex, nofollow');
+  setCanonical(null);
+  removeMetaByProperty('og:url');
   removeMetaByProperty('product:price:amount');
   removeMetaByProperty('product:price:currency');
-  const existing = document.getElementById(JSON_LD_SCRIPT_ID);
-  if (existing) existing.remove();
+  setJsonLdScript(PRODUCT_JSON_LD_SCRIPT_ID, null);
+  setJsonLdScript(BREADCRUMB_JSON_LD_SCRIPT_ID, null);
 }
 
-export function applyProductSeo(product: Product, reviewStats?: { average: number; count: number }): void {
-  const title = `${product.title} — KES ${product.priceKes.toLocaleString('en-KE')} | HaibaHair`.slice(0, 80);
-  const descBase = (product.shortDescription || product.description || DEFAULT_DESCRIPTION).replace(/\s+/g, ' ').trim();
-  const description = descBase.length > 158 ? `${descBase.slice(0, 155)}...` : descBase;
-  const url = `${window.location.origin}/products/${encodeURIComponent(product.slug)}`;
-  const imageUrl = toAbsoluteUrl(product.imageUrl || DEFAULT_OG_IMAGE);
+export function applyProductSeo(
+  product: Product,
+  reviewStats?: { average: number; count: number },
+): void {
+  const origin = window.location.origin;
+  const productPath = `/products/${encodeURIComponent(product.slug)}`;
+  const url = buildCanonicalUrl(origin, productPath);
+  const title = formatProductSeoTitle(product.title, product.priceKes);
+  const description = truncateMetaDescription(
+    product.shortDescription || product.description || DEFAULT_SEO_DESCRIPTION,
+  );
+  const rawImages = product.images?.length ? product.images : product.imageUrl ? [product.imageUrl] : [];
+  const imageUrl = resolveOgImageUrl(origin, product.imageUrl || rawImages[0]);
+  const imageAlt = `${product.title} — ${product.category || 'Human Hair'} by HaibaHair`;
 
+  clearSsrJsonLd();
   document.title = title;
   setMetaByName('description', description);
+  setMetaByName('robots', 'index, follow, max-image-preview:large');
+  setMetaByProperty('og:locale', DEFAULT_OG_LOCALE);
+  setMetaByProperty('og:type', 'product');
   setMetaByProperty('og:title', title);
   setMetaByProperty('og:description', description);
-  setMetaByProperty('og:type', 'product');
   setMetaByProperty('og:url', url);
   setMetaByProperty('og:image', imageUrl);
-  setMetaByProperty('product:price:amount', String(product.priceKes));
+  setMetaByProperty('og:image:alt', imageAlt);
+  setMetaByProperty('product:price:amount', String(Math.round(product.priceKes)));
   setMetaByProperty('product:price:currency', 'KES');
-  setMetaByName('robots', 'index, follow');
   setMetaByName('twitter:card', 'summary_large_image');
   setMetaByName('twitter:title', title);
   setMetaByName('twitter:description', description);
   setMetaByName('twitter:image', imageUrl);
+  setMetaByName('twitter:image:alt', imageAlt);
   setCanonical(url);
 
-  const jsonLd: Record<string, unknown> = {
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: product.title,
-    sku: product.sku,
-    category: product.category,
-    description,
-    image: (product.images?.length ? product.images : [imageUrl]).map(toAbsoluteUrl),
-    brand: {
-      '@type': 'Brand',
-      name: 'HaibaHair',
-    },
-    offers: {
-      '@type': 'Offer',
-      url,
-      priceCurrency: 'KES',
-      price: String(product.priceKes),
-      availability: product.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      itemCondition: 'https://schema.org/NewCondition',
-    },
-  };
+  setJsonLdScript(
+    PRODUCT_JSON_LD_SCRIPT_ID,
+    buildProductJsonLd(origin, {
+      title: product.title,
+      slug: product.slug,
+      sku: product.sku,
+      category: product.category,
+      description: product.description,
+      shortDescription: product.shortDescription,
+      priceKes: product.priceKes,
+      stockQuantity: product.stock,
+      images: rawImages,
+      reviewStats,
+    }),
+  );
 
-  if (reviewStats && reviewStats.count > 0) {
-    jsonLd.aggregateRating = {
-      '@type': 'AggregateRating',
-      ratingValue: reviewStats.average.toFixed(1),
-      reviewCount: reviewStats.count,
-    };
+  const breadcrumbs: Array<{ name: string; path: string }> = [{ name: 'Home', path: '/' }];
+  if (product.category) {
+    breadcrumbs.push({
+      name: product.category,
+      path: `/?q=${encodeURIComponent(product.category)}`,
+    });
   }
-
-  let script = document.getElementById(JSON_LD_SCRIPT_ID) as HTMLScriptElement | null;
-  if (!script) {
-    script = document.createElement('script');
-    script.id = JSON_LD_SCRIPT_ID;
-    script.type = 'application/ld+json';
-    document.head.appendChild(script);
-  }
-  script.textContent = JSON.stringify(jsonLd);
+  breadcrumbs.push({ name: product.title, path: productPath });
+  setJsonLdScript(BREADCRUMB_JSON_LD_SCRIPT_ID, buildBreadcrumbJsonLd(origin, breadcrumbs));
 }

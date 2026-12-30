@@ -134,7 +134,7 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
                     rel="noopener noreferrer"
                     aria-label={`Follow HaibaHair on ${item.label}`}
                     title={item.label}
-                    className="w-9 h-9 rounded-lg border border-zinc-700 bg-obsidian-950 text-zinc-300 inline-flex items-center justify-center hover:border-gold-500/60 hover:text-gold-300 transition-colors"
+                    className="w-10 h-10 rounded-lg border border-zinc-700 bg-obsidian-950 text-zinc-300 inline-flex items-center justify-center hover:border-gold-500/60 hover:text-gold-300 transition-colors"
                   >
                     {item.icon}
                   </a>
@@ -169,13 +169,13 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
             <p className="text-xs text-zinc-500 pt-1">
               Mon–Sat, 8:30 AM – 7:00 PM EAT · Discreet luxury packaging on every dispatch
             </p>
-            <div className="pt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+            <div className="pt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs">
               {policyLinks.map((link) => (
                 <button
                   key={link.path}
                   type="button"
                   onClick={() => onNavigate(link.path)}
-                  className="text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
+                  className="py-1 text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
                 >
                   {link.label}
                 </button>
@@ -183,14 +183,14 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
               <button
                 type="button"
                 onClick={() => setGuideOpen(true)}
-                className="text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
+                className="py-1 text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
               >
                 Length &amp; Lace Guide
               </button>
               <button
                 type="button"
                 onClick={() => openPrivacyPreferences()}
-                className="text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
+                className="py-1 text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
               >
                 Privacy Preferences
               </button>

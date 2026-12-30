@@ -9,9 +9,10 @@ import {
 
 interface ConsentBannerProps {
   onOpenPrivacyPolicy: () => void;
+  avoidBottomBar?: boolean;
 }
 
-export function ConsentBanner({ onOpenPrivacyPolicy }: ConsentBannerProps) {
+export function ConsentBanner({ onOpenPrivacyPolicy, avoidBottomBar = false }: ConsentBannerProps) {
   const [bannerVisible, setBannerVisible] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [checkoutPrefs, setCheckoutPrefs] = useState(true);
@@ -40,6 +41,20 @@ export function ConsentBanner({ onOpenPrivacyPolicy }: ConsentBannerProps) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!modalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [modalOpen]);
+
   const applyChoice = (nextCheckoutPrefs: boolean, nextWishlist: boolean) => {
     savePrivacyConsent({ checkoutPrefs: nextCheckoutPrefs, wishlist: nextWishlist });
     setCheckoutPrefs(nextCheckoutPrefs);
@@ -58,7 +73,11 @@ export function ConsentBanner({ onOpenPrivacyPolicy }: ConsentBannerProps) {
         <div
           role="region"
           aria-label="Privacy and storage preferences"
-          className="fixed bottom-4 left-4 right-4 sm:left-6 sm:right-6 lg:left-auto lg:right-6 lg:max-w-lg z-40 rounded-xl border border-zinc-700/90 bg-obsidian-900/95 backdrop-blur-md shadow-2xl p-4 sm:p-5"
+          className={`fixed left-4 right-4 sm:left-6 sm:right-6 lg:left-auto lg:right-6 lg:max-w-lg z-40 rounded-xl border border-zinc-700/90 bg-obsidian-900/95 backdrop-blur-md shadow-2xl p-4 sm:p-5 ${
+            avoidBottomBar
+              ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6'
+              : 'bottom-[max(1rem,env(safe-area-inset-bottom))] lg:bottom-6'
+          }`}
         >
           <div className="flex items-start gap-3">
             <ShieldCheck className="w-5 h-5 text-gold-400 shrink-0 mt-0.5" />

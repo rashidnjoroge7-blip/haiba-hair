@@ -1,10 +1,14 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-KE">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>HaibaHair — Executive Human Hair | haibahair.co.ke</title>
-    <meta name="description" content="HaibaHair — refined midrange human hair wigs, virgin bundles, and HD closures crafted for career women, executives, and professionals across Kenya." />
+    <meta name="description" content="Shop refined 100% human hair wigs, virgin bundles, and HD closures. Same-day Mombasa delivery and tracked nationwide Kenya courier." />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="author" content="HaibaHair" />
+    <meta name="geo.region" content="KE-300" />
+    <meta name="geo.placename" content="Mombasa, Kenya" />
     <meta name="theme-color" content="#09090B" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,30 +17,88 @@
     <link rel="canonical" href="https://haibahair.co.ke/" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:locale" content="en_KE" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="HaibaHair" />
     <meta property="og:title" content="HaibaHair — Executive Human Hair | haibahair.co.ke" />
-    <meta property="og:description" content="Midrange 100% human hair units, virgin bundles, and HD closures. Same-day Mombasa delivery and nationwide Kenya courier." />
+    <meta property="og:description" content="Shop refined 100% human hair wigs, virgin bundles, and HD closures. Same-day Mombasa delivery and tracked nationwide Kenya courier." />
     <meta property="og:url" content="https://haibahair.co.ke/" />
     <meta property="og:image" content="https://haibahair.co.ke/og-image.jpg" />
-    <meta property="og:site_name" content="HaibaHair" />
-    <meta property="og:type" content="website" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="HaibaHair executive 100% human hair wigs, bundles, and HD closures in Mombasa, Kenya" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="HaibaHair — Executive Human Hair | haibahair.co.ke" />
-    <meta name="twitter:description" content="Midrange 100% human hair units, virgin bundles, and HD closures. Same-day Mombasa delivery and nationwide Kenya courier." />
+    <meta name="twitter:description" content="Shop refined 100% human hair wigs, virgin bundles, and HD closures. Same-day Mombasa delivery and tracked nationwide Kenya courier." />
     <meta name="twitter:image" content="https://haibahair.co.ke/og-image.jpg" />
-    <script type="application/ld+json">
+    <meta name="twitter:image:alt" content="HaibaHair executive 100% human hair wigs, bundles, and HD closures in Mombasa, Kenya" />
+    <script id="haiba-jsonld-store" type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "Store",
-        "name": "HaibaHair",
-        "url": "https://haibahair.co.ke",
-        "description": "Midrange 100% human hair wigs, virgin bundles, and invisible HD closures with same-day Mombasa delivery and nationwide Kenya courier.",
-        "priceRange": "KES",
-        "address": {
-          "@type": "PostalAddress",
-          "streetAddress": "Links Road, Nyali",
-          "addressLocality": "Mombasa",
-          "addressCountry": "KE"
-        }
+        "@graph": [
+          {
+            "@type": "Store",
+            "@id": "https://haibahair.co.ke/#store",
+            "name": "HaibaHair",
+            "url": "https://haibahair.co.ke/",
+            "logo": "https://haibahair.co.ke/pwa-512x512.png",
+            "image": "https://haibahair.co.ke/og-image.jpg",
+            "description": "Shop refined 100% human hair wigs, virgin bundles, and HD closures. Same-day Mombasa delivery and tracked nationwide Kenya courier.",
+            "priceRange": "KES",
+            "currenciesAccepted": "KES",
+            "paymentAccepted": "M-Pesa, Visa, Mastercard, Pesapal",
+            "telephone": "+254722104820",
+            "address": {
+              "@type": "PostalAddress",
+              "streetAddress": "Links Road, Nyali",
+              "addressLocality": "Mombasa",
+              "addressRegion": "Mombasa County",
+              "addressCountry": "KE"
+            },
+            "areaServed": [
+              { "@type": "City", "name": "Mombasa" },
+              { "@type": "City", "name": "Nairobi" },
+              { "@type": "Country", "name": "Kenya" }
+            ],
+            "openingHoursSpecification": [
+              {
+                "@type": "OpeningHoursSpecification",
+                "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+                "opens": "09:00",
+                "closes": "18:00"
+              }
+            ],
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "telephone": "+254722104820",
+              "contactType": "customer service",
+              "areaServed": "KE",
+              "availableLanguage": ["en", "sw"]
+            },
+            "sameAs": [
+              "https://www.tiktok.com/@haibahair",
+              "https://www.instagram.com/haibahair",
+              "https://www.linkedin.com/company/haibahair",
+              "https://www.facebook.com/haibahair"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://haibahair.co.ke/#website",
+            "url": "https://haibahair.co.ke/",
+            "name": "HaibaHair",
+            "inLanguage": "en-KE",
+            "publisher": { "@id": "https://haibahair.co.ke/#store" },
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": {
+                "@type": "EntryPoint",
+                "urlTemplate": "https://haibahair.co.ke/?q={search_term_string}"
+              },
+              "query-input": "required name=search_term_string"
+            }
+          }
+        ]
       }
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

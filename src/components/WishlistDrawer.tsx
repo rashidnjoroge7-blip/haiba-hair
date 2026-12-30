@@ -27,11 +27,16 @@ export function WishlistDrawer({
 }: WishlistDrawerProps) {
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -51,7 +56,7 @@ export function WishlistDrawer({
         onClick={onClose}
       />
       <aside className="relative z-10 w-full max-w-md bg-obsidian-950 h-full flex flex-col border-l border-zinc-800 shadow-2xl">
-        <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <div className="px-5 sm:px-6 py-4 border-b border-zinc-800 flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg text-white">Saved Favorites</h2>
             <p className="text-xs text-zinc-400">
@@ -62,7 +67,7 @@ export function WishlistDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close wishlist"
-            className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors cursor-pointer"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -126,7 +131,7 @@ export function WishlistDrawer({
                         type="button"
                         onClick={() => onRemove(product.id)}
                         aria-label={`Remove ${product.title} from wishlist`}
-                        className="text-zinc-500 hover:text-rose-400 transition-colors p-0.5 shrink-0 cursor-pointer"
+                        className="min-w-[34px] min-h-[34px] -mr-1.5 -mt-1 flex items-center justify-center rounded-md text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -165,7 +170,7 @@ export function WishlistDrawer({
                         type="button"
                         disabled={outOfStock}
                         onClick={() => onAddToCart(product, 1)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        className={`inline-flex items-center justify-center gap-1 min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                           outOfStock
                             ? 'bg-zinc-900 text-zinc-600 border border-zinc-800 cursor-not-allowed'
                             : 'bg-white text-obsidian-950 hover:bg-gold-500 cursor-pointer'
@@ -183,7 +188,7 @@ export function WishlistDrawer({
         </div>
 
         {products.length > 0 && (
-          <div className="px-6 py-5 border-t border-zinc-800 bg-obsidian-900 space-y-3.5">
+          <div className="px-5 sm:px-6 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-zinc-800 bg-obsidian-900 space-y-3.5">
             <div className="flex items-center justify-between">
               <span className="text-xs text-zinc-400">Saved Value</span>
               <span className="text-base font-mono tabular-nums font-semibold text-gold-300">

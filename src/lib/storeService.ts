@@ -16,6 +16,7 @@ import {
   orderBy,
   type Unsubscribe,
 } from 'firebase/firestore';
+import { REDACTED_ORDER_FIELDS } from './crm';
 import { BOOTSTRAP_ADMIN_EMAIL, db, handleFirestoreError, OperationType } from './firebase';
 import { RESERVATION_TTL_MS } from './reservations';
 import { DEFAULT_SETTINGS, INITIAL_PRODUCTS } from './seedData';
@@ -553,12 +554,7 @@ export async function deleteRestockAlertAdmin(alertId: string): Promise<void> {
 }
 
 // ---------- KDPA 2019 Data Subject Rights Requests & Order PII Anonymization ----------
-export const REDACTED_ORDER_FIELDS = {
-  customerName: 'Redacted Customer',
-  customerEmail: 'redacted@anonymized.haibahair.co.ke',
-  customerPhone: '0700000000',
-  deliveryAddress: 'Redacted for KDPA request',
-} as const;
+export { REDACTED_ORDER_FIELDS };
 
 export async function createDataRequestPublic(input: {
   requestType: DataRequestType;

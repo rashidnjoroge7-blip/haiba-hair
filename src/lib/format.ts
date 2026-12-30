@@ -12,6 +12,17 @@ export function normalizeKenyanPhone(raw: string): string {
   return raw.replace(/[\s\-()]/g, '').trim();
 }
 
+export function canonicalizeKenyanPhone(raw: string): string {
+  const digits = normalizeKenyanPhone(raw).replace(/[^\d]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('254') && digits.length === 12) return digits;
+  if (digits.startsWith('0') && digits.length === 10) return `254${digits.slice(1)}`;
+  if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) {
+    return `254${digits}`;
+  }
+  return digits;
+}
+
 export function isValidKenyanPhone(raw: string): boolean {
   return KENYAN_PHONE_REGEX.test(normalizeKenyanPhone(raw));
 }

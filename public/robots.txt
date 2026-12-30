@@ -1,5 +1,10 @@
 User-agent: *
 Allow: /
 Disallow: /admin
+Disallow: /admin/
+Disallow: /cart
 Disallow: /checkout
+Disallow: /checkout/
+Disallow: /api/
+
 Sitemap: https://haibahair.co.ke/sitemap.xml

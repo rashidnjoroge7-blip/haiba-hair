@@ -103,7 +103,7 @@ import {
   updateOrderPaymentAdmin,
   updateStockReservationStatusAdmin,
 } from './lib/storeService';
-import { applyAdminSeo, resetDefaultSeo } from './lib/seo';
+import { applyAdminSeo, resetDefaultSeo, syncStoreSeo } from './lib/seo';
 import {
   appendAttributesToVariant,
   getDefaultVariantSelection,
@@ -220,7 +220,9 @@ function resolveLiveCartUnitPrice(product: Product, entry: StoredCartEntry): num
 export default function App() {
   const [path, setPath] = useState(() => window.location.pathname || '/');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [storefrontSearch, setStorefrontSearch] = useState('');
+  const [storefrontSearch, setStorefrontSearch] = useState(
+    () => new URLSearchParams(window.location.search).get('q') || '',
+  );
 
   // Public storefront state
   const [publicProducts, setPublicProducts] = useState<Product[]>(INITIAL_PRODUCTS);
@@ -324,6 +326,10 @@ export default function App() {
       resetDefaultSeo(path);
     }
   }, [path]);
+
+  useEffect(() => {
+    syncStoreSeo(settings);
+  }, [settings]);
 
   // Capture unhandled async rejections & runtime errors safely (stripping tokens/PII)
   useEffect(() => {
@@ -2010,6 +2016,8 @@ export default function App() {
                   });
                   navigate('/admin/gmail');
                 }}
+                onOpenOrders={() => navigate('/admin/orders')}
+                onNotify={showToast}
               />
             </ErrorBoundary>
           ) : path.startsWith('/admin/promotions') ? (
@@ -2103,6 +2111,7 @@ export default function App() {
       <div className="min-h-screen flex flex-col bg-[#09090B] text-white">
         <StoreHeader
           currentPath={path}
+          selectedCategory={selectedCategory}
           cartCount={cartCount}
           wishlistCount={wishlistProducts.length}
           settings={settings}
@@ -2270,7 +2279,10 @@ export default function App() {
 
         <OfflineIndicator />
 
-        <ConsentBanner onOpenPrivacyPolicy={() => navigate('/privacy')} />
+        <ConsentBanner
+          onOpenPrivacyPolicy={() => navigate('/privacy')}
+          avoidBottomBar={Boolean(productMatch)}
+        />
 
         {toast && (
           <div

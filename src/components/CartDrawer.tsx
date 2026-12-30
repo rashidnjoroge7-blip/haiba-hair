@@ -98,6 +98,20 @@ export function CartDrawer({
     };
   }, [open, subtotal, items.length]);
 
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const selectedZone = enabledZones.find((z) => z.id === zoneId) || enabledZones[0];
@@ -149,7 +163,7 @@ export function CartDrawer({
         onClick={onClose}
       />
       <aside className="relative z-10 w-full max-w-md bg-obsidian-950 h-full flex flex-col border-l border-zinc-800 shadow-2xl">
-        <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <div className="px-5 sm:px-6 py-4 border-b border-zinc-800 flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg text-white">Your Bag</h2>
             <p className="text-xs text-zinc-400">
@@ -160,7 +174,7 @@ export function CartDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close cart"
-            className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors cursor-pointer"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -218,7 +232,7 @@ export function CartDrawer({
                         type="button"
                         onClick={() => onRemove(cartKey)}
                         aria-label={`Remove ${product.title}`}
-                        className="text-zinc-500 hover:text-rose-400 transition-colors p-0.5 cursor-pointer"
+                        className="min-w-[34px] min-h-[34px] -mr-1.5 -mt-1 flex items-center justify-center rounded-md text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -233,7 +247,7 @@ export function CartDrawer({
                           type="button"
                           onClick={() => onUpdateQty(cartKey, quantity - 1)}
                           aria-label="Decrease quantity"
-                          className="p-1.5 text-zinc-300 hover:text-white cursor-pointer"
+                          className="min-w-[36px] min-h-[36px] flex items-center justify-center text-zinc-300 hover:text-white hover:bg-zinc-800/70 rounded-l-md cursor-pointer"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
@@ -245,7 +259,7 @@ export function CartDrawer({
                           onClick={() => onUpdateQty(cartKey, quantity + 1)}
                           disabled={!canIncrement}
                           aria-label="Increase quantity"
-                          className="p-1.5 text-zinc-300 hover:text-white disabled:opacity-40 cursor-pointer"
+                          className="min-w-[36px] min-h-[36px] flex items-center justify-center text-zinc-300 hover:text-white hover:bg-zinc-800/70 rounded-r-md disabled:opacity-40 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -269,7 +283,7 @@ export function CartDrawer({
         </div>
 
         {items.length > 0 && (
-          <div className="px-6 py-4 border-t border-zinc-800 bg-obsidian-900 space-y-3">
+          <div className="px-5 sm:px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-zinc-800 bg-obsidian-900 space-y-3">
             {enabledZones.length > 0 && (
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="drawer-zone" className="text-[11px] text-zinc-400 shrink-0">

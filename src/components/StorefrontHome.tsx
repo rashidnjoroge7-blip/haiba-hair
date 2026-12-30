@@ -61,11 +61,16 @@ export function StorefrontHome({
 
   useEffect(() => {
     if (!quickPickProduct) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setQuickPickProduct(null);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [quickPickProduct]);
 
   const handleCardAddClick = (product: Product) => {
@@ -201,6 +206,19 @@ export function StorefrontHome({
     [filteredProducts],
   );
 
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    selectedCategory !== 'All' ||
+    selectedTexture !== 'All' ||
+    inStockOnly;
+
+  const resetAllFilters = () => {
+    setSearchQuery('');
+    setSelectedTexture('All');
+    setInStockOnly(false);
+    onSelectCategory('All');
+  };
+
   if (settings.maintenanceMode) {
     return (
       <main className="max-w-xl mx-auto px-6 py-28 text-center">
@@ -216,36 +234,36 @@ export function StorefrontHome({
   return (
     <main>
       {/* Editorial Black & Gold Hero */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10 pb-12">
-        <div className="relative rounded-2xl overflow-hidden bg-obsidian-900 border border-gold-500/20 min-h-[450px] sm:min-h-[520px] flex items-end lg:items-center">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-8 lg:pt-10 pb-8 sm:pb-12">
+        <div className="relative rounded-2xl overflow-hidden bg-obsidian-900 border border-gold-500/20 min-h-[420px] sm:min-h-[490px] lg:min-h-[540px] flex items-end lg:items-center">
           <img
             src={HERO_IMAGE_URL}
             alt="Executive East African woman wearing HaibaHair voluminous jet-black body wave human hair"
             referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover object-right"
+            className="absolute inset-0 w-full h-full object-cover object-top sm:object-right"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#09090B]/95 via-[#09090B]/75 to-[#09090B]/10 lg:via-[#09090B]/60" />
-          <div className="relative z-10 max-w-xl p-7 sm:p-12 lg:p-14">
-            <p className="text-xs font-medium text-gold-300 tracking-wide mb-3">
+          <div className="absolute inset-0 bg-gradient-to-t from-[#09090B]/95 via-[#09090B]/70 to-[#09090B]/15 lg:bg-gradient-to-r lg:from-[#09090B]/95 lg:via-[#09090B]/65 lg:to-[#09090B]/10" />
+          <div className="relative z-10 max-w-xl p-6 sm:p-10 lg:p-14">
+            <p className="text-xs font-medium text-gold-300 tracking-wide mb-2.5 sm:mb-3">
               haibahair.co.ke · 100% Virgin Human Hair
             </p>
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-[54px] font-medium text-white leading-[1.06] tracking-tight text-balance">
+            <h1 className="font-display text-3xl sm:text-5xl lg:text-[54px] font-medium text-white leading-[1.08] tracking-tight text-balance">
               Effortless grace, from boardroom to spotlight.
             </h1>
-            <p className="mt-4 text-sm sm:text-base text-zinc-300 leading-relaxed max-w-md">
+            <p className="mt-3 sm:mt-4 text-sm sm:text-base text-zinc-300 leading-relaxed max-w-md">
               Refined midrange human hair wigs, silky virgin bundles, and seamless HD closures curated for career women, public figures, and high-end buyers across Kenya.
             </p>
-            <div className="mt-7 flex flex-wrap items-center gap-4">
+            <div className="mt-6 sm:mt-7 flex flex-wrap items-center gap-4">
               <button
                 type="button"
                 onClick={() => document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' })}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-gold-500 text-obsidian-950 text-sm font-semibold hover:bg-gold-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[46px] px-6 py-3 rounded-lg bg-gold-500 text-obsidian-950 text-sm font-semibold hover:bg-gold-400 active:scale-[0.99] transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>Shop the Collection</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             </div>
-            <div className="mt-7 pt-5 border-t border-zinc-700/80">
+            <div className="mt-6 sm:mt-7 pt-4 sm:pt-5 border-t border-zinc-700/80">
               <PaymentBadges compact />
             </div>
           </div>
@@ -253,8 +271,8 @@ export function StorefrontHome({
       </section>
 
       {/* Catalog Section */}
-      <section id="catalog" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b border-zinc-800">
+      <section id="catalog" className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 sm:gap-6 pb-6 sm:pb-8 border-b border-zinc-800">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-medium text-white">
               Signature Collection
@@ -267,78 +285,107 @@ export function StorefrontHome({
             </p>
           </div>
 
-          <div className="flex flex-col gap-3 lg:items-end">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-              {/* Search input */}
-              <div className="relative">
+          <div className="flex flex-col gap-3 lg:items-end w-full lg:w-auto">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center gap-2.5">
+              {/* Search input with clear button */}
+              <div className="relative flex-1 sm:flex-none">
                 <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search wigs, texture, SKU..."
-                  className="w-full sm:w-56 pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/40 focus:border-gold-500"
+                  aria-label="Search products"
+                  className="w-full sm:w-60 min-h-[42px] pl-9 pr-9 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/40 focus:border-gold-500"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[30px] min-h-[30px] flex items-center justify-center rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
-              {availableTextures.length >= 2 && (
+              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5">
+                {availableTextures.length >= 2 && (
+                  <select
+                    value={selectedTexture}
+                    onChange={(e) => setSelectedTexture(e.target.value)}
+                    aria-label="Filter by texture"
+                    className="min-h-[42px] px-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white focus:outline-none focus:ring-2 focus:ring-gold-500/40 focus:border-gold-500"
+                  >
+                    <option value="All">All Textures</option>
+                    {availableTextures.map((tex) => (
+                      <option key={tex} value={tex}>
+                        {tex}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
                 <select
-                  value={selectedTexture}
-                  onChange={(e) => setSelectedTexture(e.target.value)}
-                  aria-label="Filter by texture"
-                  className="px-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white focus:outline-none focus:ring-2 focus:ring-gold-500/40 focus:border-gold-500"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortOption)}
+                  aria-label="Sort products"
+                  className={`min-h-[42px] px-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white focus:outline-none focus:ring-2 focus:ring-gold-500/40 focus:border-gold-500 ${
+                    availableTextures.length < 2 ? 'col-span-1' : ''
+                  }`}
                 >
-                  <option value="All">All Textures</option>
-                  {availableTextures.map((tex) => (
-                    <option key={tex} value={tex}>
-                      {tex}
-                    </option>
-                  ))}
+                  <option value="featured">Featured First</option>
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                  <option value="newest">Newest Arrivals</option>
                 </select>
-              )}
 
-              <button
-                type="button"
-                aria-pressed={inStockOnly}
-                onClick={() => setInStockOnly((v) => !v)}
-                className={`px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  inStockOnly
-                    ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
-                    : 'bg-obsidian-900 border-zinc-700 text-zinc-300 hover:border-gold-500/60 hover:text-white'
-                }`}
-              >
-                In Stock Only
-              </button>
-
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortOption)}
-                aria-label="Sort products"
-                className="px-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white focus:outline-none focus:ring-2 focus:ring-gold-500/40 focus:border-gold-500"
-              >
-                <option value="featured">Featured First</option>
-                <option value="price-asc">Price: Low to High</option>
-                <option value="price-desc">Price: High to Low</option>
-                <option value="newest">Newest Arrivals</option>
-              </select>
+                <button
+                  type="button"
+                  aria-pressed={inStockOnly}
+                  onClick={() => setInStockOnly((v) => !v)}
+                  className={`min-h-[42px] px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    availableTextures.length >= 2 ? 'col-span-2 sm:col-span-1' : ''
+                  } ${
+                    inStockOnly
+                      ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                      : 'bg-obsidian-900 border-zinc-700 text-zinc-300 hover:border-gold-500/60 hover:text-white'
+                  }`}
+                >
+                  In Stock Only
+                </button>
+              </div>
             </div>
 
             {/* Dynamic category filter buttons synced with Admin catalog */}
-            <div className="flex items-center gap-1 p-1 bg-obsidian-900 border border-zinc-800 rounded-lg overflow-x-auto max-w-full">
-              {availableCategories.map((category) => (
+            <div className="flex items-center gap-2 max-w-full">
+              <div className="flex items-center gap-1 p-1 bg-obsidian-900 border border-zinc-800 rounded-lg overflow-x-auto no-scrollbar max-w-full">
+                {availableCategories.map((category) => (
+                  <button
+                    key={category}
+                    type="button"
+                    aria-pressed={selectedCategory === category}
+                    onClick={() => onSelectCategory(category)}
+                    className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      selectedCategory === category
+                        ? 'bg-gold-500 text-obsidian-950 font-semibold'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {category}
+                  </button>
+                ))}
+              </div>
+              {hasActiveFilters && (
                 <button
-                  key={category}
                   type="button"
-                  onClick={() => onSelectCategory(category)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    selectedCategory === category
-                      ? 'bg-gold-500 text-obsidian-950 font-semibold'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
+                  onClick={resetAllFilters}
+                  className="text-xs font-medium text-gold-300 hover:text-gold-200 underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  {category}
+                  Clear
                 </button>
-              ))}
+              )}
             </div>
           </div>
         </div>
@@ -360,23 +407,22 @@ export function StorefrontHome({
             <p className="text-sm text-zinc-400 mb-5">Try clearing your search or selecting another category.</p>
             <button
               type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setSelectedTexture('All');
-                setInStockOnly(false);
-                onSelectCategory('All');
-              }}
-              className="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-white hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+              onClick={resetAllFilters}
+              className="min-h-[42px] px-5 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-white hover:border-gold-500 hover:text-gold-300 cursor-pointer"
             >
               Reset Filters
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-11 pt-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 lg:gap-x-8 xl:gap-x-9 gap-y-10 sm:gap-y-11 pt-8 sm:pt-10">
             {filteredProducts.map((product) => {
               const stockInfo = getStockLabel(product.stock, product.lowStockThreshold);
               const outOfStock = product.stock <= 0;
               const isSaved = wishlistIds.includes(product.id);
+              const discountPct =
+                product.compareAtKes > product.priceKes
+                  ? Math.round(((product.compareAtKes - product.priceKes) / product.compareAtKes) * 100)
+                  : 0;
 
               return (
                 <article key={product.id} className="group flex flex-col">
@@ -405,7 +451,7 @@ export function StorefrontHome({
                           ? `Remove ${product.title} from wishlist`
                           : `Save ${product.title} to wishlist`
                       }
-                      className={`absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center border backdrop-blur-sm transition-colors cursor-pointer ${
+                      className={`absolute top-2.5 right-2.5 w-10 h-10 rounded-full flex items-center justify-center border backdrop-blur-sm transition-colors cursor-pointer ${
                         isSaved
                           ? 'bg-obsidian-950/90 border-gold-400/70 text-gold-400'
                           : 'bg-obsidian-950/75 border-zinc-700/80 text-zinc-200 hover:border-gold-400/70 hover:text-gold-300'
@@ -414,51 +460,44 @@ export function StorefrontHome({
                       <Heart className={`w-4 h-4 ${isSaved ? 'fill-gold-400' : ''}`} />
                     </button>
 
-                    {(product.featured || product.compareAtKes > product.priceKes) && (
-                      <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 pointer-events-none">
-                        {product.featured && (
-                          <span className="px-2 py-0.5 rounded bg-obsidian-950/85 border border-gold-400/60 text-[10px] font-semibold text-gold-300 tracking-wide backdrop-blur-sm">
-                            Featured
-                          </span>
-                        )}
-                        {product.compareAtKes > product.priceKes && (
-                          <span className="px-2 py-0.5 rounded bg-obsidian-950/85 border border-emerald-500/50 text-[10px] font-semibold text-emerald-300 tabular-nums backdrop-blur-sm">
-                            Save {Math.round(((product.compareAtKes - product.priceKes) / product.compareAtKes) * 100)}%
-                          </span>
-                        )}
+                    {(discountPct > 0 || product.featured) && (
+                      <div className="absolute bottom-2.5 left-2.5 pointer-events-none">
+                        <span className="px-2 py-0.5 rounded bg-obsidian-950/85 text-[11px] font-medium text-gold-200 tabular-nums backdrop-blur-sm">
+                          {discountPct > 0 ? `Save ${discountPct}%` : 'Featured'}
+                        </span>
                       </div>
                     )}
                   </div>
 
                   <div className="flex items-center justify-between gap-2 text-xs text-zinc-400 mb-1">
-                    <span>
+                    <span className="truncate">
                       {product.category} · {stockInfo.label}
                       {stockInfo.label === 'Low Stock' ? ` (${product.stock} left)` : ''}
                     </span>
-                    <span className="font-mono text-[11px] text-zinc-500">{product.sku}</span>
+                    <span className="font-mono text-[11px] text-zinc-500 shrink-0">{product.sku}</span>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => onViewProduct(product.slug)}
-                    className="text-left text-base font-semibold text-white group-hover:text-gold-300 transition-colors cursor-pointer"
+                    className="text-left text-base font-semibold text-white group-hover:text-gold-300 transition-colors cursor-pointer leading-snug"
                   >
                     {product.title}
                   </button>
 
                   {product.shortDescription && (
-                    <p className="mt-1 text-xs text-zinc-400 line-clamp-1">
+                    <p className="mt-1 text-xs text-zinc-400 line-clamp-2 sm:line-clamp-1 leading-relaxed">
                       {product.shortDescription}
                     </p>
                   )}
 
-                  <div className="mt-auto pt-3 flex items-center justify-between gap-3">
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-[15px] font-mono tabular-nums font-medium text-gold-300">
+                  <div className="mt-auto pt-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-baseline gap-2 min-w-0">
+                      <span className="text-[15px] font-mono tabular-nums font-medium text-gold-300 whitespace-nowrap">
                         {formatKes(product.priceKes)}
                       </span>
                       {product.compareAtKes > product.priceKes && (
-                        <span className="text-xs font-mono tabular-nums text-zinc-500 line-through">
+                        <span className="text-xs font-mono tabular-nums text-zinc-500 line-through whitespace-nowrap">
                           {formatKes(product.compareAtKes)}
                         </span>
                       )}
@@ -468,7 +507,7 @@ export function StorefrontHome({
                       type="button"
                       disabled={outOfStock}
                       onClick={() => handleCardAddClick(product)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
                         outOfStock
                           ? 'bg-zinc-900 text-zinc-600 border border-zinc-800 cursor-not-allowed'
                           : 'bg-white text-obsidian-950 hover:bg-gold-500 cursor-pointer'
@@ -514,10 +553,10 @@ export function StorefrontHome({
         </div>
       </section>
 
-      {/* Quick-Add Variant Picker Modal */}
+      {/* Quick-Add Variant Picker Modal (Bottom sheet on mobile, centered modal on desktop) */}
       {quickPickProduct && quickPickResolved && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-xs"
           onClick={() => setQuickPickProduct(null)}
         >
           <div
@@ -525,8 +564,9 @@ export function StorefrontHome({
             aria-modal="true"
             aria-label={`Select options for ${quickPickProduct.title}`}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-zinc-800 bg-obsidian-900 p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border border-zinc-800 bg-obsidian-900 px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6 space-y-5 shadow-2xl max-h-[88dvh] overflow-y-auto"
           >
+            <div className="sm:hidden w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-1" aria-hidden="true" />
             <div className="flex items-start gap-3.5">
               <div className="w-16 h-16 rounded-lg overflow-hidden border border-zinc-800 bg-obsidian-950 shrink-0">
                 <ProductMedia
@@ -672,7 +712,7 @@ export function StorefrontHome({
               </div>
             )}
 
-            <div className="flex items-center gap-2.5 pt-2 border-t border-zinc-800">
+            <div className="flex items-center gap-2.5 pt-3 border-t border-zinc-800">
               <button
                 type="button"
                 disabled={quickPickResolved.remaining <= 0}
@@ -680,7 +720,7 @@ export function StorefrontHome({
                   onAddToCart(quickPickProduct, 1, quickPickResolved.selected);
                   setQuickPickProduct(null);
                 }}
-                className="flex-1 py-2.5 px-4 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:bg-zinc-800 disabled:text-zinc-500 disabled:cursor-not-allowed cursor-pointer"
+                className="flex-1 min-h-[44px] py-2.5 px-4 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 active:scale-[0.99] transition-all disabled:bg-zinc-800 disabled:text-zinc-500 disabled:cursor-not-allowed cursor-pointer"
               >
                 {quickPickResolved.stock <= 0
                   ? 'Sold Out'
@@ -695,7 +735,7 @@ export function StorefrontHome({
                   setQuickPickProduct(null);
                   onViewProduct(slug);
                 }}
-                className="px-3.5 py-2.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer shrink-0"
+                className="min-h-[44px] px-3.5 py-2.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer shrink-0"
               >
                 Full details
               </button>

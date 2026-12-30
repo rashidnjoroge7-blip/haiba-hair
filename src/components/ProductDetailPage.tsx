@@ -1180,7 +1180,7 @@ export function ProductDetailPage({
 
       {/* Sticky Mobile Bottom Purchase Bar */}
       {!isUnpublishedPreview && (
-        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-800 bg-obsidian-950/95 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3">
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-800 bg-obsidian-950/95 backdrop-blur-md px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] text-zinc-400 truncate">
               {selectedVariant.variantLabel || effectiveProduct.title}
@@ -1197,7 +1197,7 @@ export function ProductDetailPage({
                   .getElementById('restock-alert-box')
                   ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }}
-              className="px-4 py-2.5 rounded-lg border border-gold-500/55 bg-gold-500/15 text-gold-200 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5"
+              className="min-h-[42px] px-4 py-2.5 rounded-lg border border-gold-500/55 bg-gold-500/15 text-gold-200 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5"
             >
               <Bell className="w-3.5 h-3.5" />
               <span>Notify Me</span>
@@ -1207,7 +1207,7 @@ export function ProductDetailPage({
               type="button"
               disabled={maxAddable <= 0}
               onClick={handleAdd}
-              className={`px-5 py-2.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors ${
+              className={`min-h-[42px] px-5 py-2.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors ${
                 maxAddable <= 0
                   ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
                   : addedFlash

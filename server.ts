@@ -43,6 +43,22 @@ import {
 import { BOOTSTRAP_ADMIN_EMAIL } from './src/lib/authUtils.ts';
 import { evaluatePromoCode, normalizePromoCode } from './src/lib/promo.ts';
 import { getProductVariantConfig, resolveSelectedVariant } from './src/lib/variants.ts';
+import {
+  DEFAULT_CANONICAL_ORIGIN,
+  DEFAULT_OG_IMAGE_ALT,
+  buildBreadcrumbJsonLd,
+  buildCanonicalUrl,
+  buildProductJsonLd,
+  escapeXml,
+  formatProductSeoTitle,
+  getRouteSeoMeta,
+  injectSeoIntoHtml,
+  isCrawlerFriendlyImageUrl,
+  normalizePathname,
+  resolveOgImageUrl,
+  toAbsoluteSeoUrl,
+  truncateMetaDescription,
+} from './src/lib/seoSchema.ts';
 import type { Product as StoreProduct } from './src/lib/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -419,15 +435,6 @@ const ipnStats: {
   lastErrorMessage: '',
 };
 
-function escapeXml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
 const registerIpnSchema = z.object({
   url: z.string().trim().min(1).max(500).optional(),
   notificationType: z.enum(['GET', 'POST']).optional(),
@@ -610,8 +617,15 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
   });
 
   app.get('/sitemap.xml', catalogLimiter, async (_req, res) => {
-    const origin = 'https://haibahair.co.ke';
-    const staticEntries = [
+    const origin = DEFAULT_CANONICAL_ORIGIN;
+    const staticEntries: Array<{
+      loc: string;
+      lastmod?: string;
+      changefreq: string;
+      priority: string;
+      imageLoc?: string;
+      imageTitle?: string;
+    }> = [
       { loc: `${origin}/`, changefreq: 'daily', priority: '1.0' },
       { loc: `${origin}/shipping`, changefreq: 'monthly', priority: '0.6' },
       { loc: `${origin}/returns`, changefreq: 'monthly', priority: '0.6' },
@@ -619,27 +633,30 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
       { loc: `${origin}/privacy`, changefreq: 'yearly', priority: '0.4' },
       { loc: `${origin}/terms`, changefreq: 'yearly', priority: '0.4' },
     ];
-    let productEntries: Array<{ loc: string; lastmod?: string; changefreq: string; priority: string }> = [];
+    let productEntries: typeof staticEntries = [];
     try {
       const result = await listPublicProducts({ limit: 200 });
       productEntries = result.products
         .filter((p) => p.status === 'ACTIVE' && p.slug)
-        .map((p) => ({
-          loc: `${origin}/products/${encodeURIComponent(p.slug)}`,
-          ...(p.updatedAt ? { lastmod: p.updatedAt.slice(0, 10) } : {}),
-          changefreq: 'weekly',
-          priority: '0.8',
-        }));
+        .map((p) => {
+          const primaryImage = p.images?.find((img) => isCrawlerFriendlyImageUrl(img));
+          return {
+            loc: `${origin}/products/${encodeURIComponent(p.slug)}`,
+            ...(p.updatedAt ? { lastmod: p.updatedAt.slice(0, 10) } : {}),
+            changefreq: 'weekly',
+            priority: '0.8',
+            ...(primaryImage
+              ? { imageLoc: toAbsoluteSeoUrl(origin, primaryImage), imageTitle: p.title }
+              : {}),
+          };
+        });
     } catch {
       // Fall back to static routes if catalog cannot be reached
     }
-    const allEntries: Array<{ loc: string; lastmod?: string; changefreq: string; priority: string }> = [
-      ...staticEntries,
-      ...productEntries,
-    ];
+    const allEntries = [...staticEntries, ...productEntries];
     const xml = [
       '<?xml version="1.0" encoding="UTF-8"?>',
-      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
       ...allEntries.map((entry) =>
         [
           '  <url>',
@@ -647,6 +664,16 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
           ...(entry.lastmod ? [`    <lastmod>${escapeXml(entry.lastmod)}</lastmod>`] : []),
           `    <changefreq>${entry.changefreq}</changefreq>`,
           `    <priority>${entry.priority}</priority>`,
+          ...(entry.imageLoc
+            ? [
+                '    <image:image>',
+                `      <image:loc>${escapeXml(entry.imageLoc)}</image:loc>`,
+                ...(entry.imageTitle
+                  ? [`      <image:title>${escapeXml(entry.imageTitle)}</image:title>`]
+                  : []),
+                '    </image:image>',
+              ]
+            : []),
           '  </url>',
         ].join('\n'),
       ),
@@ -733,37 +760,6 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
       res.json(result);
     } catch (error) {
       handleRepositoryError(res, error, 'Unable to validate promo code right now.');
-    }
-  });
-
-  app.get('/sitemap.xml', async (req, res) => {
-    try {
-      const base = resolveAppBaseUrl(req);
-      const escapeXml = (s: string) =>
-        s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-      const result = await listPublicProducts({ limit: 100 });
-      const urls = [
-        { loc: `${base}/`, priority: '1.0' },
-        { loc: `${base}/track`, priority: '0.6' },
-        { loc: `${base}/cart`, priority: '0.4' },
-        ...result.products.map((p) => ({
-          loc: `${base}/products/${encodeURIComponent(p.slug)}`,
-          priority: '0.8',
-          lastmod: (p.updatedAt || '').slice(0, 10),
-        })),
-      ];
-      const xml = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-        ...urls.map((u) => {
-          const mod = 'lastmod' in u && u.lastmod ? `<lastmod>${escapeXml(u.lastmod)}</lastmod>` : '';
-          return `  <url><loc>${escapeXml(u.loc)}</loc>${mod}<priority>${u.priority}</priority></url>`;
-        }),
-        '</urlset>',
-      ].join('\n');
-      res.type('application/xml').send(xml);
-    } catch {
-      res.status(500).type('text/plain').send('Sitemap unavailable');
     }
   });
 
@@ -1431,14 +1427,115 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
         },
       }),
     );
-    app.get('*', (_req, res) => {
+    const indexHtmlPath = path.join(distPath, 'index.html');
+    const cachedTemplate = fs.existsSync(indexHtmlPath)
+      ? fs.readFileSync(indexHtmlPath, 'utf-8')
+      : '';
+
+    app.get('*', async (req, res) => {
       res.setHeader(
         'Cache-Control',
         'no-store, no-cache, must-revalidate, proxy-revalidate',
       );
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
-      res.sendFile(path.join(distPath, 'index.html'));
+
+      const cleanPath = normalizePathname(req.path || '/');
+      if (!cachedTemplate) {
+        res.sendFile(indexHtmlPath);
+        return;
+      }
+
+      const origin = resolveAppBaseUrl(req) || DEFAULT_CANONICAL_ORIGIN;
+      const productMatch = /^\/products\/([^/]+)$/.exec(cleanPath);
+
+      if (productMatch) {
+        let slug = '';
+        try {
+          slug = decodeURIComponent(productMatch[1]).trim();
+        } catch {
+          slug = '';
+        }
+        if (slug && slug.length <= 140) {
+          try {
+            const found = await getPublicProductBySlug(slug);
+            if (found?.product) {
+              const p = found.product;
+              const canonicalUrl = buildCanonicalUrl(
+                origin,
+                `/products/${encodeURIComponent(p.slug)}`,
+              );
+              const title = formatProductSeoTitle(p.title, p.price);
+              const description = truncateMetaDescription(p.shortDescription || p.description || '');
+              const ogImageUrl = resolveOgImageUrl(origin, p.images?.[0]);
+              const productJsonLd = buildProductJsonLd(origin, {
+                title: p.title,
+                slug: p.slug,
+                sku: p.sku,
+                category: p.category,
+                shortDescription: p.shortDescription,
+                description: p.description,
+                priceKes: p.price,
+                stockQuantity: p.stock,
+                images: p.images,
+              });
+              const breadcrumbs: Array<{ name: string; path: string }> = [
+                { name: 'Home', path: '/' },
+              ];
+              if (p.category) {
+                breadcrumbs.push({
+                  name: p.category,
+                  path: `/?q=${encodeURIComponent(p.category)}`,
+                });
+              }
+              breadcrumbs.push({
+                name: p.title,
+                path: `/products/${encodeURIComponent(p.slug)}`,
+              });
+              const html = injectSeoIntoHtml(cachedTemplate, {
+                title,
+                description,
+                robots: 'index, follow, max-image-preview:large',
+                canonicalUrl,
+                ogType: 'product',
+                ogImageUrl,
+                ogImageAlt: `${p.title} — ${p.category || 'Human Hair'} by HaibaHair`,
+                productPriceKes: p.price,
+                extraJsonLd: [productJsonLd, buildBreadcrumbJsonLd(origin, breadcrumbs)],
+              });
+              res.status(200).type('html').send(html);
+              return;
+            }
+          } catch {
+            // Fall through to default template if catalog lookup fails transiently
+          }
+        }
+      }
+
+      const routeMeta = getRouteSeoMeta(cleanPath);
+      if (routeMeta.robots.includes('noindex')) {
+        res.setHeader('X-Robots-Tag', routeMeta.robots);
+      }
+      const canonicalUrl = routeMeta.includeCanonical
+        ? buildCanonicalUrl(origin, cleanPath)
+        : undefined;
+      const html = injectSeoIntoHtml(cachedTemplate, {
+        title: routeMeta.title,
+        description: routeMeta.description,
+        robots: routeMeta.robots,
+        canonicalUrl,
+        ogImageUrl: resolveOgImageUrl(origin),
+        ogImageAlt: DEFAULT_OG_IMAGE_ALT,
+        extraJsonLd: routeMeta.breadcrumbLabel
+          ? [
+              buildBreadcrumbJsonLd(origin, [
+                { name: 'Home', path: '/' },
+                { name: routeMeta.breadcrumbLabel, path: cleanPath },
+              ]),
+            ]
+          : undefined,
+      });
+      res.status(200).type('html').send(html);
     });
   }
 
