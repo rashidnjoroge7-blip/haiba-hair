@@ -185,6 +185,23 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSocialUrl(url) {
+      return url is string && url.size() <= 240 && (
+        url == '' ||
+        url.matches('^https://[^\\s/@?#]+(?::[0-9]+)?(?:[/?#][^\\s]*)?$')
+      );
+    }
+
+    function isValidSocialLinks(links) {
+      return links is map
+        && links.keys().hasAll(['tiktok', 'instagram', 'linkedin', 'facebook'])
+        && links.keys().hasOnly(['tiktok', 'instagram', 'linkedin', 'facebook'])
+        && isValidSocialUrl(links.tiktok)
+        && isValidSocialUrl(links.instagram)
+        && isValidSocialUrl(links.linkedin)
+        && isValidSocialUrl(links.facebook);
+    }
+
     function isValidStorefrontSettings(data) {
       return data.keys().hasAll([
           'announcementText', 'announcementEnabled', 'whatsappPhone', 'supportPhone',
@@ -192,7 +209,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'announcementText', 'announcementEnabled', 'whatsappPhone', 'supportPhone',
-          'storeLocation', 'maintenanceMode', 'deliveryZones', 'updatedAt'
+          'storeLocation', 'maintenanceMode', 'deliveryZones', 'socialLinks', 'updatedAt'
         ])
         && data.announcementText is string && data.announcementText.size() <= 160
         && data.announcementEnabled is bool
@@ -211,6 +228,7 @@ service cloud.firestore {
         && data.deliveryZones[data.deliveryZones.size() - 1].keys().hasAll(['id', 'name', 'feeKes', 'enabled'])
         && data.deliveryZones[data.deliveryZones.size() - 1].feeKes is number && data.deliveryZones[data.deliveryZones.size() - 1].feeKes >= 0 && data.deliveryZones[data.deliveryZones.size() - 1].feeKes <= 100000
         && data.deliveryZones[data.deliveryZones.size() - 1].enabled is bool
+        && (!('socialLinks' in data) || isValidSocialLinks(data.socialLinks))
         && data.updatedAt is timestamp;
     }
 
@@ -324,7 +342,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'announcementText', 'announcementEnabled', 'whatsappPhone', 'supportPhone',
-          'storeLocation', 'maintenanceMode', 'deliveryZones', 'updatedAt'
+          'storeLocation', 'maintenanceMode', 'deliveryZones', 'socialLinks', 'updatedAt'
         ]);
       allow delete: if false;
     }

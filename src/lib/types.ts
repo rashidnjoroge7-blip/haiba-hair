@@ -159,6 +159,13 @@ export interface DeliveryZone {
   enabled: boolean;
 }
 
+export interface SocialLinks {
+  tiktok: string;
+  instagram: string;
+  linkedin: string;
+  facebook: string;
+}
+
 export interface StorefrontSettings {
   announcementText: string;
   announcementEnabled: boolean;
@@ -167,6 +174,7 @@ export interface StorefrontSettings {
   storeLocation: string;
   maintenanceMode: boolean;
   deliveryZones: DeliveryZone[];
+  socialLinks?: SocialLinks;
   updatedAt?: Timestamp | string;
 }
 

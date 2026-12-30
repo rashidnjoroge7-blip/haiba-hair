@@ -122,6 +122,7 @@
         "storeLocation": { "type": "string", "maxLength": 180 },
         "maintenanceMode": { "type": "boolean" },
         "deliveryZones": { "type": "array", "description": "Up to 20 Mombasa & nationwide delivery zones." },
+        "socialLinks": { "type": "object", "description": "Optional https:// URLs for TikTok, Instagram, LinkedIn, and Facebook." },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [

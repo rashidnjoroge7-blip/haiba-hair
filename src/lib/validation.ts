@@ -448,6 +448,24 @@ export const deliveryZoneSchema = z.object({
   enabled: z.boolean(),
 });
 
+const SOCIAL_HTTPS_URL_REGEX = /^https:\/\/[^\s/@?#]+(?::[0-9]+)?(?:[/?#][^\s]*)?$/;
+
+export const socialUrlSchema = z
+  .string()
+  .trim()
+  .max(240, 'Social media URL cannot exceed 240 characters.')
+  .refine(
+    (val) => val === '' || SOCIAL_HTTPS_URL_REGEX.test(val),
+    'Enter a valid https:// URL or leave blank to hide this link.',
+  );
+
+export const socialLinksSchema = z.object({
+  tiktok: socialUrlSchema,
+  instagram: socialUrlSchema,
+  linkedin: socialUrlSchema,
+  facebook: socialUrlSchema,
+});
+
 export const storefrontSettingsSchema = z
   .object({
     announcementText: z.string().trim().max(160, 'Announcement text cannot exceed 160 characters.'),
@@ -460,6 +478,7 @@ export const storefrontSettingsSchema = z
       .array(deliveryZoneSchema)
       .min(1, 'At least one delivery zone is required.')
       .max(VALIDATION_LIMITS.deliveryZonesMax, `Maximum ${VALIDATION_LIMITS.deliveryZonesMax} delivery zones allowed.`),
+    socialLinks: socialLinksSchema.optional(),
   })
   .refine(
     (s) => {

@@ -13,12 +13,14 @@ import {
 import { fetchAdminWithAuthRetry } from '../../lib/adminApi';
 import { formatUserError, getErrorFields } from '../../lib/errors';
 import { formatDateTime, slugify } from '../../lib/format';
+import { DEFAULT_SOCIAL_LINKS } from '../../lib/seedData';
 import { storefrontSettingsSchema, validateSafe } from '../../lib/validation';
 import type {
   DeliveryZone,
   PesapalConfigStatus,
   PesapalIpnEntry,
   PesapalIpnEvent,
+  SocialLinks,
   StorefrontSettings,
 } from '../../lib/types';
 import { StatusBadge } from '../StatusText';
@@ -29,7 +31,10 @@ interface AdminSettingsProps {
 }
 
 export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) {
-  const [draft, setDraft] = useState<StorefrontSettings>(settings);
+  const [draft, setDraft] = useState<StorefrontSettings>(() => ({
+    ...settings,
+    socialLinks: settings.socialLinks ?? DEFAULT_SOCIAL_LINKS,
+  }));
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -70,7 +75,10 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
   const [loadingEvents, setLoadingEvents] = useState(false);
 
   useEffect(() => {
-    setDraft(settings);
+    setDraft({
+      ...settings,
+      socialLinks: settings.socialLinks ?? DEFAULT_SOCIAL_LINKS,
+    });
   }, [settings]);
 
   const loadGatewayStatus = async () => {
@@ -250,6 +258,7 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
           ...z,
           id: slugify(z.name) || z.id,
         })),
+        socialLinks: draft.socialLinks ?? DEFAULT_SOCIAL_LINKS,
       };
       const check = validateSafe(storefrontSettingsSchema, sanitized);
       if (!check.ok) {
@@ -734,6 +743,57 @@ export function AdminSettings({ settings, onSaveSettings }: AdminSettingsProps) 
             />
             <span>Enable maintenance mode</span>
           </label>
+        </div>
+      </section>
+
+      {/* Social Media Links */}
+      <section className="bg-obsidian-900 border border-zinc-800 rounded-xl p-6 space-y-4">
+        <div>
+          <h2 className="text-sm font-semibold text-white">Social Media Links</h2>
+          <p className="text-xs text-zinc-400 mt-0.5">
+            Enter full https:// profile URLs shown in the storefront footer. Leave a field blank to hide that channel.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {(
+            [
+              { key: 'tiktok', label: 'TikTok URL', placeholder: 'https://www.tiktok.com/@haibahair' },
+              { key: 'instagram', label: 'Instagram URL', placeholder: 'https://www.instagram.com/haibahair' },
+              { key: 'linkedin', label: 'LinkedIn URL', placeholder: 'https://www.linkedin.com/company/haibahair' },
+              { key: 'facebook', label: 'Facebook URL', placeholder: 'https://www.facebook.com/haibahair' },
+            ] as Array<{ key: keyof SocialLinks; label: string; placeholder: string }>
+          ).map((field) => {
+            const errorKey = `socialLinks.${field.key}`;
+            const currentLinks = draft.socialLinks ?? DEFAULT_SOCIAL_LINKS;
+            return (
+              <div key={field.key}>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  {field.label}
+                </label>
+                <input
+                  type="url"
+                  maxLength={240}
+                  aria-invalid={Boolean(fieldErrors[errorKey])}
+                  value={currentLinks[field.key]}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setDraft((p) => ({
+                      ...p,
+                      socialLinks: {
+                        ...(p.socialLinks ?? DEFAULT_SOCIAL_LINKS),
+                        [field.key]: value,
+                      },
+                    }));
+                    clearFieldError(errorKey);
+                  }}
+                  placeholder={field.placeholder}
+                  className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-xs font-mono text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 ${fieldRing(errorKey)}`}
+                />
+                {renderFieldError(errorKey)}
+              </div>
+            );
+          })}
         </div>
       </section>
 

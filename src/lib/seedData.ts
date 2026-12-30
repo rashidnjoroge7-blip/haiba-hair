@@ -1,6 +1,13 @@
-import type { DeliveryZone, Product, StorefrontSettings } from './types';
+import type { DeliveryZone, Product, SocialLinks, StorefrontSettings } from './types';
 
 export const HERO_IMAGE_URL = '/src/assets/images/hero_haibahair_luxury_1798048479311.jpg';
+
+export const DEFAULT_SOCIAL_LINKS: SocialLinks = {
+  tiktok: 'https://www.tiktok.com/@haibahair',
+  instagram: 'https://www.instagram.com/haibahair',
+  linkedin: 'https://www.linkedin.com/company/haibahair',
+  facebook: 'https://www.facebook.com/haibahair',
+};
 
 export const DEFAULT_DELIVERY_ZONES: DeliveryZone[] = [
   { id: 'mombasa-island', name: 'Mombasa Island', eta: 'Same day (1–3 hrs)', feeKes: 250, enabled: true },
@@ -20,6 +27,7 @@ export const DEFAULT_SETTINGS: StorefrontSettings = {
   storeLocation: 'Links Road, Nyali, Mombasa · haibahair.co.ke',
   maintenanceMode: false,
   deliveryZones: DEFAULT_DELIVERY_ZONES,
+  socialLinks: DEFAULT_SOCIAL_LINKS,
 };
 
 export const INITIAL_PRODUCTS: Product[] = [

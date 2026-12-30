@@ -208,6 +208,16 @@ export async function saveStorefrontSettingsAdmin(settings: StorefrontSettings):
         feeKes: Math.max(0, Math.round(Number(z.feeKes) || 0)),
         enabled: Boolean(z.enabled),
       })),
+      ...(settings.socialLinks
+        ? {
+            socialLinks: {
+              tiktok: settings.socialLinks.tiktok.trim(),
+              instagram: settings.socialLinks.instagram.trim(),
+              linkedin: settings.socialLinks.linkedin.trim(),
+              facebook: settings.socialLinks.facebook.trim(),
+            },
+          }
+        : {}),
     },
     'Please review your storefront settings.',
   );
