@@ -91,6 +91,30 @@ export const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     robots: 'noindex, nofollow',
     includeCanonical: false,
   },
+  '/account': {
+    title: 'My Account | HaibaHair',
+    description: 'Manage your HaibaHair profile, saved delivery details, and order history.',
+    robots: 'noindex, nofollow',
+    includeCanonical: false,
+  },
+  '/profile': {
+    title: 'My Profile | HaibaHair',
+    description: 'Manage your HaibaHair profile, saved delivery details, and order history.',
+    robots: 'noindex, nofollow',
+    includeCanonical: false,
+  },
+  '/login': {
+    title: 'Sign In | HaibaHair',
+    description: 'Sign in to your HaibaHair account for faster checkout and order history.',
+    robots: 'noindex, nofollow',
+    includeCanonical: false,
+  },
+  '/signup': {
+    title: 'Create Account | HaibaHair',
+    description: 'Create a HaibaHair account to save delivery details and track orders.',
+    robots: 'noindex, nofollow',
+    includeCanonical: false,
+  },
 };
 
 export interface SeoProductInput {

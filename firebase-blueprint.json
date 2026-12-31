@@ -292,6 +292,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "requestType", "contact", "orderReference", "details", "status", "resolutionNote", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Customer account profile storing personal contact and default Mombasa/Kenya delivery preferences. Strictly isolated to the owning user and admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 20, "pattern": "^(?:|(?:\\+254|254|0)[17][0-9]{8})$" },
+        "deliveryZoneId": { "type": "string", "maxLength": 64 },
+        "deliveryAddress": { "type": "string", "maxLength": 300 },
+        "marketingOptIn": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "phone", "deliveryZoneId", "deliveryAddress", "marketingOptIn", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -342,6 +359,10 @@
     "/dataRequests/{requestId}": {
       "schema": { "$ref": "#/entities/DataRequest" },
       "description": "KDPA 2019 customer data rights requests. Public create-only as PENDING; read, update, and delete strictly restricted to admins."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Customer profile PII keyed by Firebase Auth UID. Strictly restricted to the owning user (and admin read/delete); no role fields stored here."
     }
   }
 }

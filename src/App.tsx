@@ -18,6 +18,9 @@ import { SystemNoticeBanner } from './components/SystemNoticeBanner';
 import { TrackOrderPage } from './components/TrackOrderPage';
 import { WishlistDrawer } from './components/WishlistDrawer';
 
+const AccountPage = lazy(() =>
+  import('./components/AccountPage').then((m) => ({ default: m.AccountPage })),
+);
 const AdminDataProtection = lazy(() =>
   import('./components/admin/AdminDataProtection').then((m) => ({ default: m.AdminDataProtection })),
 );
@@ -103,6 +106,7 @@ import {
   updateOrderPaymentAdmin,
   updateStockReservationStatusAdmin,
 } from './lib/storeService';
+import { getUserProfile } from './lib/userService';
 import { applyAdminSeo, resetDefaultSeo, syncStoreSeo } from './lib/seo';
 import {
   appendAttributesToVariant,
@@ -129,6 +133,7 @@ import type {
   Product,
   StockReservation,
   StorefrontSettings,
+  UserProfile,
 } from './lib/types';
 
 const CART_STORAGE_KEY = 'haibahair_cart_v1';
@@ -248,6 +253,7 @@ export default function App() {
   // Auth & Admin state
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isAdminAuthorized, setIsAdminAuthorized] = useState(false);
   const [adminChecked, setAdminChecked] = useState(false);
   const [adminCheckError, setAdminCheckError] = useState('');
@@ -748,10 +754,25 @@ export default function App() {
 
   // Listen to Firebase Auth state
   useEffect(() => {
+    let active = true;
     const unsub = onAuthStateChanged(auth, (nextUser) => {
       void verifyUserAdminStatus(nextUser);
+      if (!nextUser) {
+        setUserProfile(null);
+        return;
+      }
+      getUserProfile(nextUser.uid)
+        .then((profile) => {
+          if (active) setUserProfile(profile);
+        })
+        .catch(() => {
+          if (active) setUserProfile(null);
+        });
     });
-    return unsub;
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [verifyUserAdminStatus]);
 
   // Standard /admin routing: normalize trailing slashes, redirect unauthenticated users to /admin/login,
@@ -2116,6 +2137,12 @@ export default function App() {
           selectedCategory={selectedCategory}
           cartCount={cartCount}
           wishlistCount={wishlistProducts.length}
+          accountSignedIn={Boolean(user)}
+          accountLabel={
+            (userProfile?.displayName || user?.displayName || '')
+              .trim()
+              .split(/\s+/)[0] || undefined
+          }
           settings={settings}
           onNavigate={navigate}
           onOpenCart={() => setCartOpen(true)}
@@ -2205,6 +2232,7 @@ export default function App() {
             <CheckoutPage
               items={cartItems}
               settings={settings}
+              userProfile={userProfile}
               onBackToCart={() => navigate('/cart')}
               onOrderCreated={() => {
                 if (isAdminAuthorized) loadAdminData();
@@ -2213,6 +2241,28 @@ export default function App() {
               onApplyCartRecovery={handleApplyCartRecovery}
               onTrackOrder={() => navigate('/track')}
             />
+          ) : path === '/account' ||
+            path === '/profile' ||
+            path === '/login' ||
+            path === '/signup' ? (
+            <Suspense
+              fallback={
+                <div className="max-w-lg mx-auto px-4 py-20 text-center text-sm text-zinc-600 dark:text-zinc-400">
+                  Loading account...
+                </div>
+              }
+            >
+              <AccountPage
+                initialAuthMode={path === '/signup' ? 'signup' : 'login'}
+                authUser={user}
+                authReady={authReady}
+                userProfile={userProfile}
+                settings={settings}
+                onProfileUpdated={setUserProfile}
+                onNavigate={navigate}
+                onNotify={showToast}
+              />
+            </Suspense>
           ) : path === '/track' ? (
             <TrackOrderPage settings={settings} onBack={() => navigate('/')} />
           ) : path === '/shipping' ||

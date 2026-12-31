@@ -41,6 +41,7 @@ import type {
   Order,
   PesapalConfigStatus,
   StorefrontSettings,
+  UserProfile,
 } from '../lib/types';
 import { PaymentBadges } from './PaymentBadges';
 
@@ -60,6 +61,7 @@ function isTrustedPesapalUrl(rawUrl: string): boolean {
 interface CheckoutPageProps {
   items: CartItem[];
   settings: StorefrontSettings;
+  userProfile?: UserProfile | null;
   onBackToCart: () => void;
   onOrderCreated: (order: Order) => void;
   onClearCart: () => void;
@@ -70,6 +72,7 @@ interface CheckoutPageProps {
 export function CheckoutPage({
   items,
   settings,
+  userProfile,
   onBackToCart,
   onOrderCreated,
   onClearCart,
@@ -89,18 +92,36 @@ export function CheckoutPage({
       initialPrefs.deliveryAddress,
   );
   const defaultZoneId =
-    initialPrefs.deliveryZoneId &&
-    enabledZones.some((z) => z.id === initialPrefs.deliveryZoneId)
-      ? initialPrefs.deliveryZoneId
-      : enabledZones[0]?.id || 'nyali';
+    userProfile?.deliveryZoneId &&
+    enabledZones.some((z) => z.id === userProfile.deliveryZoneId)
+      ? userProfile.deliveryZoneId
+      : initialPrefs.deliveryZoneId &&
+          enabledZones.some((z) => z.id === initialPrefs.deliveryZoneId)
+        ? initialPrefs.deliveryZoneId
+        : enabledZones[0]?.id || 'nyali';
 
-  const [fullName, setFullName] = useState(initialPrefs.fullName || '');
-  const [email, setEmail] = useState(initialPrefs.email || auth.currentUser?.email || '');
-  const [phone, setPhone] = useState(initialPrefs.phone || '');
+  const [fullName, setFullName] = useState(initialPrefs.fullName || userProfile?.displayName || '');
+  const [email, setEmail] = useState(initialPrefs.email || userProfile?.email || auth.currentUser?.email || '');
+  const [phone, setPhone] = useState(initialPrefs.phone || userProfile?.phone || '');
   const [zoneId, setZoneId] = useState(defaultZoneId);
-  const [address, setAddress] = useState(initialPrefs.deliveryAddress || '');
+  const [address, setAddress] = useState(initialPrefs.deliveryAddress || userProfile?.deliveryAddress || '');
   const [notes, setNotes] = useState('');
-  const [hasSavedDetails, setHasSavedDetails] = useState(hasAnyInitialPref);
+  const [hasSavedDetails, setHasSavedDetails] = useState(hasAnyInitialPref || Boolean(userProfile));
+
+  useEffect(() => {
+    if (!userProfile) return;
+    setFullName((prev) => prev || userProfile.displayName || '');
+    setEmail((prev) => prev || userProfile.email || '');
+    setPhone((prev) => prev || userProfile.phone || '');
+    setAddress((prev) => prev || userProfile.deliveryAddress || '');
+    if (
+      userProfile.deliveryZoneId &&
+      enabledZones.some((z) => z.id === userProfile.deliveryZoneId)
+    ) {
+      setZoneId((prev) => prev || userProfile.deliveryZoneId);
+    }
+    setHasSavedDetails(true);
+  }, [userProfile, enabledZones]);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});

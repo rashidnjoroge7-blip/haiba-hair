@@ -83,13 +83,13 @@ export default defineConfig(() => {
               // Never cache authenticated admin, checkout, cart, or API HTML responses.
               urlPattern: ({ request, url }) =>
                 request.mode === 'navigate' &&
-                /^\/(?:admin|checkout|cart|api)(?:\/|$)/i.test(url.pathname),
+                /^\/(?:admin|checkout|cart|account|profile|login|signup|api)(?:\/|$)/i.test(url.pathname),
               handler: 'NetworkOnly',
             },
             {
               urlPattern: ({ request, url }) =>
                 request.mode === 'navigate' &&
-                !/^\/(?:admin|checkout|cart|api)(?:\/|$)/i.test(url.pathname),
+                !/^\/(?:admin|checkout|cart|account|profile|login|signup|api)(?:\/|$)/i.test(url.pathname),
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'haibahair-pages-cache',

@@ -16,7 +16,7 @@ if ('serviceWorker' in navigator) {
     const hadController = Boolean(navigator.serviceWorker.controller);
 
     const isProtectedRoute = () =>
-      /^\/(?:admin|checkout|cart)(?:\/|$)/i.test(window.location.pathname);
+      /^\/(?:admin|checkout|cart|account|profile|login|signup)(?:\/|$)/i.test(window.location.pathname);
 
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || reloadingForUpdate) return;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Heart, Menu, ShoppingBag, X } from 'lucide-react';
+import { Heart, Menu, ShoppingBag, User, X } from 'lucide-react';
 import type { StorefrontSettings } from '../lib/types';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ThemeToggle } from './ThemeToggle';
@@ -9,6 +9,8 @@ interface StoreHeaderProps {
   selectedCategory?: string;
   cartCount: number;
   wishlistCount: number;
+  accountSignedIn?: boolean;
+  accountLabel?: string;
   settings: StorefrontSettings;
   onNavigate: (path: string) => void;
   onOpenCart: () => void;
@@ -21,6 +23,8 @@ export function StoreHeader({
   selectedCategory = 'All',
   cartCount,
   wishlistCount,
+  accountSignedIn = false,
+  accountLabel,
   settings,
   onNavigate,
   onOpenCart,
@@ -135,9 +139,28 @@ export function StoreHeader({
           </button>
         </nav>
 
-        {/* Zone 3: Theme, Wishlist, Cart, and Mobile Menu */}
+        {/* Zone 3: Theme, Account, Wishlist, Cart, and Mobile Menu */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => onNavigate(accountSignedIn ? '/account' : '/login')}
+            aria-label={accountSignedIn ? `Open account profile (${accountLabel || 'signed in'})` : 'Sign in or create account'}
+            aria-current={
+              currentPath === '/account' ||
+              currentPath === '/profile' ||
+              currentPath === '/login' ||
+              currentPath === '/signup'
+                ? 'page'
+                : undefined
+            }
+            className="hidden sm:inline-flex items-center justify-center gap-1.5 min-w-[40px] min-h-[40px] px-2.5 sm:px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-800 dark:text-zinc-200 text-xs font-medium hover:border-gold-500/60 hover:text-gold-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <User className={`w-4 h-4 shrink-0 ${accountSignedIn ? 'text-gold-400' : ''}`} />
+            <span className="hidden lg:inline">
+              {accountSignedIn ? (accountLabel || 'Profile') : 'Sign In'}
+            </span>
+          </button>
           <button
             type="button"
             onClick={onOpenWishlist}
@@ -225,6 +248,7 @@ export function StoreHeader({
               Support &amp; Orders
             </p>
             {[
+              { label: accountSignedIn ? 'My Profile & Orders' : 'Sign In / Create Account', path: accountSignedIn ? '/account' : '/login' },
               { label: 'Track Order', path: '/track' },
               { label: 'Shipping & Delivery', path: '/shipping' },
               { label: 'Returns & Exchanges', path: '/returns' },

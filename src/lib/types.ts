@@ -137,6 +137,18 @@ export interface DataRequest {
   updatedAt?: Timestamp | string;
 }
 
+export interface UserProfile {
+  uid: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  deliveryZoneId: string;
+  deliveryAddress: string;
+  marketingOptIn: boolean;
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
+}
+
 export interface ProductReview {
   id: string;
   productId: string;

@@ -410,6 +410,32 @@ export const dataRequestUpdateSchema = z.object({
   resolutionNote: z.string().trim().max(400, 'Resolution note cannot exceed 400 characters.'),
 });
 
+export const userProfileSchema = z.object({
+  uid: docIdSchema,
+  displayName: z
+    .string()
+    .trim()
+    .min(2, 'Please enter your full name (at least 2 characters).')
+    .max(120, 'Name cannot exceed 120 characters.'),
+  email: z
+    .string()
+    .trim()
+    .min(5, 'Please enter a valid email address.')
+    .max(VALIDATION_LIMITS.emailMax, 'Email cannot exceed 160 characters.')
+    .regex(EMAIL_REGEX, 'Please enter a valid email address.'),
+  phone: z
+    .string()
+    .trim()
+    .max(20, 'Phone number is too long.')
+    .refine(
+      (val) => val === '' || KENYAN_PHONE_REGEX.test(val),
+      'Enter a valid Kenyan phone number (e.g. 0712345678 or +254712345678).',
+    ),
+  deliveryZoneId: z.string().trim().max(64, 'Delivery zone ID is too long.'),
+  deliveryAddress: z.string().trim().max(300, 'Delivery address cannot exceed 300 characters.'),
+  marketingOptIn: z.boolean(),
+});
+
 export const productReviewCreateSchema = z.object({
   id: docIdSchema,
   productId: docIdSchema,
