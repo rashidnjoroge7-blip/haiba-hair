@@ -154,7 +154,7 @@ export function StoreHeader({
                 ? 'page'
                 : undefined
             }
-            className="hidden sm:inline-flex items-center justify-center gap-1.5 min-w-[40px] min-h-[40px] px-2.5 sm:px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-800 dark:text-zinc-200 text-xs font-medium hover:border-gold-500/60 hover:text-gold-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 min-w-[40px] min-h-[40px] px-2.5 sm:px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-800 dark:text-zinc-200 text-xs font-medium hover:border-gold-500/60 hover:text-gold-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <User className={`w-4 h-4 shrink-0 ${accountSignedIn ? 'text-gold-400' : ''}`} />
             <span className="hidden lg:inline">
@@ -181,11 +181,12 @@ export function StoreHeader({
             type="button"
             onClick={onOpenCart}
             aria-label={`Open shopping bag (${cartCount} items)`}
-            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[40px] px-3 sm:px-4 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[40px] px-2.5 sm:px-4 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
             <span>
-              Cart <span className="font-mono tabular-nums">({cartCount})</span>
+              <span className="hidden sm:inline">Cart </span>
+              <span className="font-mono tabular-nums">({cartCount})</span>
             </span>
           </button>
 
