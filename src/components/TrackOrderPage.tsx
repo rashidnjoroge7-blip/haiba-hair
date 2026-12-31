@@ -82,7 +82,7 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-gold-300 mb-6 cursor-pointer"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-gold-300 mb-6 cursor-pointer"
       >
         <ArrowLeft className="w-3.5 h-3.5" />
         <span>Back to Storefront</span>
@@ -92,19 +92,19 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-400 mb-2">
           Order Status
         </p>
-        <h1 className="font-display text-3xl sm:text-4xl text-white">Track Your Order</h1>
-        <p className="text-sm text-zinc-400 mt-2">
+        <h1 className="font-display text-3xl sm:text-4xl text-zinc-900 dark:text-white">Track Your Order</h1>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-2">
           Enter your order reference and the last 4 digits of your checkout phone number to check dispatch progress.
         </p>
       </div>
 
       <form
         onSubmit={handleSubmit}
-        className="rounded-2xl border border-zinc-800 bg-obsidian-900 p-6 space-y-4"
+        className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-obsidian-900 p-6 space-y-4"
       >
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <label className="sm:col-span-2 block">
-            <span className="text-xs font-medium text-zinc-300 mb-1.5 block">Order Reference</span>
+            <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5 block">Order Reference</span>
             <input
               type="text"
               autoComplete="off"
@@ -113,11 +113,11 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
               onChange={(e) => setReference(e.target.value.toUpperCase())}
               placeholder="e.g. HBH-123456-ABCD"
               maxLength={64}
-              className="w-full px-3.5 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-700 text-sm font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-300 dark:border-zinc-700 text-sm font-mono text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
             />
           </label>
           <label className="block">
-            <span className="text-xs font-medium text-zinc-300 mb-1.5 block">Phone Last 4 Digits</span>
+            <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5 block">Phone Last 4 Digits</span>
             <input
               type="text"
               autoComplete="off"
@@ -127,13 +127,13 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
               onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
               placeholder="5678"
               maxLength={4}
-              className="w-full px-3.5 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-700 text-sm font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-300 dark:border-zinc-700 text-sm font-mono text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
             />
           </label>
         </div>
 
         {error && (
-          <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3.5 py-2.5">
+          <p className="text-xs text-rose-700 dark:text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3.5 py-2.5">
             {error}
           </p>
         )}
@@ -141,7 +141,7 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-sm font-semibold hover:bg-gold-400 disabled:opacity-60 transition-colors cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-2.5 rounded-lg bg-gold-500 text-[#09090B] text-sm font-semibold hover:bg-gold-400 disabled:opacity-60 transition-colors cursor-pointer"
         >
           <Search className="w-4 h-4" />
           <span>{loading ? 'Checking...' : 'Check Status'}</span>
@@ -150,26 +150,26 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
 
       {record && (
         <section className="mt-8 rounded-2xl border border-gold-500/30 bg-obsidian-900 p-6 space-y-6">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-800 pb-4">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-4">
             <div>
               <p className="text-[11px] uppercase tracking-wider text-zinc-500">Order Reference</p>
-              <p className="font-mono text-lg text-white font-semibold mt-0.5">
+              <p className="font-mono text-lg text-zinc-900 dark:text-white font-semibold mt-0.5">
                 {record.merchantReference}
               </p>
-              <p className="text-xs text-zinc-400 mt-1">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
                 {record.itemCount} {record.itemCount === 1 ? 'item' : 'items'} ·{' '}
                 <span className="font-mono tabular-nums text-gold-300">{formatKes(record.totalKes)}</span>
               </p>
             </div>
             <div className="text-left sm:text-right">
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Payment:{' '}
-                <span className={record.paymentStatus === 'COMPLETED' ? 'text-emerald-400 font-semibold' : 'text-gold-300 font-medium'}>
+                <span className={record.paymentStatus === 'COMPLETED' ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-gold-300 font-medium'}>
                   {record.paymentStatus}
                 </span>
               </p>
-              <p className="text-xs text-zinc-400 mt-1">
-                Zone: <span className="text-white">{record.deliveryZoneName}</span>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
+                Zone: <span className="text-zinc-900 dark:text-white">{record.deliveryZoneName}</span>
               </p>
               {record.deliveryEta && (
                 <p className="text-[11px] text-zinc-500 mt-0.5">ETA: {record.deliveryEta}</p>
@@ -178,8 +178,8 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
           </div>
 
           {isCancelled ? (
-            <div className="flex items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">
-              <XCircle className="w-5 h-5 shrink-0 text-rose-400" />
+            <div className="flex items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-800 dark:text-rose-200">
+              <XCircle className="w-5 h-5 shrink-0 text-rose-600 dark:text-rose-400" />
               <span>This order has been cancelled. Contact our concierge if you need help.</span>
             </div>
           ) : (
@@ -199,8 +199,8 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
                     key={step}
                     className={`rounded-xl border p-3.5 text-center ${
                       done
-                        ? 'border-gold-500/50 bg-gold-500/10 text-white'
-                        : 'border-zinc-800 bg-obsidian-950 text-zinc-500'
+                        ? 'border-gold-500/50 bg-gold-500/10 text-zinc-900 dark:text-white'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-obsidian-950 text-zinc-500'
                     }`}
                   >
                     <Icon
@@ -215,7 +215,7 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-800">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-200 dark:border-zinc-800">
             <p className="text-xs text-zinc-500">
               Last updated: {formatDateTime(record.updatedAt || record.createdAt)}
             </p>
@@ -226,7 +226,7 @@ export function TrackOrderPage({ settings, onBack }: TrackOrderPageProps) {
               )}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4ade80] hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-[#4ade80] hover:underline"
             >
               <MessageCircle className="w-3.5 h-3.5" />
               <span>Message concierge on WhatsApp</span>

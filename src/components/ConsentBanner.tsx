@@ -73,7 +73,7 @@ export function ConsentBanner({ onOpenPrivacyPolicy, avoidBottomBar = false }: C
         <div
           role="region"
           aria-label="Privacy and storage preferences"
-          className={`fixed left-4 right-4 sm:left-6 sm:right-6 lg:left-auto lg:right-6 lg:max-w-lg z-40 rounded-xl border border-zinc-700/90 bg-obsidian-900/95 backdrop-blur-md shadow-2xl p-4 sm:p-5 ${
+          className={`fixed left-4 right-4 sm:left-6 sm:right-6 lg:left-auto lg:right-6 lg:max-w-lg z-40 rounded-xl border border-zinc-300/90 dark:border-zinc-700/90 bg-obsidian-900/95 backdrop-blur-md shadow-2xl p-4 sm:p-5 ${
             avoidBottomBar
               ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6'
               : 'bottom-[max(1rem,env(safe-area-inset-bottom))] lg:bottom-6'
@@ -83,8 +83,8 @@ export function ConsentBanner({ onOpenPrivacyPolicy, avoidBottomBar = false }: C
             <ShieldCheck className="w-5 h-5 text-gold-400 shrink-0 mt-0.5" />
             <div className="min-w-0 flex-1 space-y-3">
               <div>
-                <p className="text-sm font-semibold text-white">Your Privacy Choices</p>
-                <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                <p className="text-sm font-semibold text-zinc-900 dark:text-white">Your Privacy Choices</p>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">
                   We use essential storage to keep your bag working. Optional storage saves your checkout details and wishlist on this device. No ad trackers are used.{' '}
                   <button
                     type="button"
@@ -99,21 +99,21 @@ export function ConsentBanner({ onOpenPrivacyPolicy, avoidBottomBar = false }: C
                 <button
                   type="button"
                   onClick={() => applyChoice(true, true)}
-                  className="px-3.5 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 transition-colors cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 transition-colors cursor-pointer"
                 >
                   Accept All
                 </button>
                 <button
                   type="button"
                   onClick={() => applyChoice(false, false)}
-                  className="px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-zinc-200 text-xs font-medium hover:border-zinc-500 transition-colors cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-800 dark:text-zinc-200 text-xs font-medium hover:border-zinc-500 transition-colors cursor-pointer"
                 >
                   Essential Only
                 </button>
                 <button
                   type="button"
                   onClick={() => setModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-zinc-300 hover:text-gold-300 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-gold-300 transition-colors cursor-pointer"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   <span>Manage</span>
@@ -133,13 +133,13 @@ export function ConsentBanner({ onOpenPrivacyPolicy, avoidBottomBar = false }: C
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-xl border border-zinc-700 bg-obsidian-900 shadow-2xl overflow-hidden"
+            className="w-full max-w-md rounded-xl border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between gap-3">
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="w-5 h-5 text-gold-400 shrink-0" />
-                <h2 id="privacy-prefs-title" className="text-base font-semibold text-white">
+                <h2 id="privacy-prefs-title" className="text-base font-semibold text-zinc-900 dark:text-white">
                   Privacy Preferences
                 </h2>
               </div>
@@ -147,20 +147,20 @@ export function ConsentBanner({ onOpenPrivacyPolicy, avoidBottomBar = false }: C
                 type="button"
                 aria-label="Close privacy preferences"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
+                className="p-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5 space-y-4">
-              <p className="text-xs text-zinc-400 leading-relaxed">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 Control what HaibaHair stores locally on your browser under Kenya&apos;s Data Protection Act (KDPA, 2019). Disabling an optional category immediately removes its saved data from this device.
               </p>
 
-              <div className="rounded-lg border border-zinc-800 bg-obsidian-950 p-3.5 flex items-start justify-between gap-3">
+              <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-obsidian-950 p-3.5 flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-medium text-white">Essential Storage</p>
+                  <p className="text-sm font-medium text-zinc-900 dark:text-white">Essential Storage</p>
                   <p className="text-xs text-zinc-500 mt-0.5">
                     Required for your shopping bag, active promo code, and security session.
                   </p>
@@ -170,9 +170,9 @@ export function ConsentBanner({ onOpenPrivacyPolicy, avoidBottomBar = false }: C
                 </span>
               </div>
 
-              <label className="rounded-lg border border-zinc-800 bg-obsidian-950 p-3.5 flex items-start justify-between gap-3 cursor-pointer">
+              <label className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-obsidian-950 p-3.5 flex items-start justify-between gap-3 cursor-pointer">
                 <div>
-                  <p className="text-sm font-medium text-white">Saved Checkout Details</p>
+                  <p className="text-sm font-medium text-zinc-900 dark:text-white">Saved Checkout Details</p>
                   <p className="text-xs text-zinc-500 mt-0.5">
                     Remembers your name, phone, email, and Mombasa delivery zone for faster reordering.
                   </p>
@@ -185,9 +185,9 @@ export function ConsentBanner({ onOpenPrivacyPolicy, avoidBottomBar = false }: C
                 />
               </label>
 
-              <label className="rounded-lg border border-zinc-800 bg-obsidian-950 p-3.5 flex items-start justify-between gap-3 cursor-pointer">
+              <label className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-obsidian-950 p-3.5 flex items-start justify-between gap-3 cursor-pointer">
                 <div>
-                  <p className="text-sm font-medium text-white">Saved Wishlist</p>
+                  <p className="text-sm font-medium text-zinc-900 dark:text-white">Saved Wishlist</p>
                   <p className="text-xs text-zinc-500 mt-0.5">
                     Keeps your favorited units and bundles saved between visits on this browser.
                   </p>
@@ -201,11 +201,11 @@ export function ConsentBanner({ onOpenPrivacyPolicy, avoidBottomBar = false }: C
               </label>
             </div>
 
-            <div className="px-5 py-4 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-2 bg-obsidian-950/60">
+            <div className="px-5 py-4 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 bg-obsidian-950/60">
               <button
                 type="button"
                 onClick={() => applyChoice(false, false)}
-                className="px-3.5 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-300 hover:border-zinc-500 hover:text-white cursor-pointer"
+                className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
               >
                 Essential Only
               </button>
@@ -213,7 +213,7 @@ export function ConsentBanner({ onOpenPrivacyPolicy, avoidBottomBar = false }: C
                 <button
                   type="button"
                   onClick={() => applyChoice(checkoutPrefs, wishlist)}
-                  className="px-4 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 cursor-pointer"
                 >
                   Save Preferences
                 </button>

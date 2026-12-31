@@ -357,10 +357,10 @@ export function AdminOrders({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-zinc-900 dark:text-white">
             Orders &amp; Fulfillment
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
             Inspect discreet Kenya dispatches, message buyers on WhatsApp, and reconcile pending Pesapal payments with automatic stock deduction.
           </p>
         </div>
@@ -399,7 +399,7 @@ export function AdminOrders({
         </div>
       )}
 
-      <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
+      <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
         <div className="relative flex-1 max-w-sm">
           <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -407,7 +407,7 @@ export function AdminOrders({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search reference, phone, or email..."
-            className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-950 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+            className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
           />
         </div>
 
@@ -415,7 +415,7 @@ export function AdminOrders({
           <select
             value={paymentFilter}
             onChange={(e) => setPaymentFilter(e.target.value as 'ALL' | PaymentStatus)}
-            className="px-3 py-2 text-xs rounded-lg border border-zinc-700 bg-obsidian-950 text-white"
+            className="px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-900 dark:text-white"
           >
             {PAYMENT_FILTERS.map((p) => (
               <option key={p} value={p}>
@@ -427,7 +427,7 @@ export function AdminOrders({
           <select
             value={fulfillmentFilter}
             onChange={(e) => setFulfillmentFilter(e.target.value as 'ALL' | FulfillmentStatus)}
-            className="px-3 py-2 text-xs rounded-lg border border-zinc-700 bg-obsidian-950 text-white"
+            className="px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-900 dark:text-white"
           >
             <option value="ALL">All Fulfillment States</option>
             {FULFILLMENT_STATES.map((f) => (
@@ -437,11 +437,11 @@ export function AdminOrders({
         </div>
       </div>
 
-      <div className="bg-obsidian-900 border border-zinc-800 rounded-xl overflow-hidden">
+      <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-400">
+              <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                 <th className="py-3 px-4">Reference</th>
                 <th className="py-3 px-4">Customer</th>
                 <th className="py-3 px-4">Delivery Area</th>
@@ -450,10 +450,10 @@ export function AdminOrders({
                 <th className="py-3 px-4 text-right">Total</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/80 text-xs">
+            <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80 text-xs">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-14 text-center text-sm text-zinc-400">
+                  <td colSpan={6} className="py-14 text-center text-sm text-zinc-600 dark:text-zinc-400">
                     No matching orders found.
                   </td>
                 </tr>
@@ -462,19 +462,19 @@ export function AdminOrders({
                   <tr
                     key={order.merchantReference}
                     onClick={() => openOrder(order)}
-                    className="hover:bg-zinc-800/40 cursor-pointer"
+                    className="hover:bg-zinc-200/40 dark:hover:bg-zinc-800/40 cursor-pointer"
                   >
-                    <td className="py-3.5 px-4 font-mono text-white whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-mono text-zinc-900 dark:text-white whitespace-nowrap">
                       <div>{order.merchantReference}</div>
                       <div className="text-[11px] text-zinc-500 font-sans">
                         {formatDateTime(order.createdAt)}
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      <div className="font-medium text-white">{order.customerName}</div>
-                      <div className="text-[11px] text-zinc-400 font-mono">{order.customerPhone}</div>
+                      <div className="font-medium text-zinc-900 dark:text-white">{order.customerName}</div>
+                      <div className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono">{order.customerPhone}</div>
                     </td>
-                    <td className="py-3.5 px-4 text-zinc-300">{order.deliveryZoneName}</td>
+                    <td className="py-3.5 px-4 text-zinc-700 dark:text-zinc-300">{order.deliveryZoneName}</td>
                     <td className="py-3.5 px-4">
                       <StatusBadge
                         label={order.paymentStatus}
@@ -501,18 +501,18 @@ export function AdminOrders({
       {activeOrder && (
         <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
           <div className="absolute inset-0 bg-black/70" onClick={() => setActiveOrderRef(null)} />
-          <aside className="relative z-10 w-full max-w-lg bg-obsidian-950 h-full border-l border-zinc-800 flex flex-col shadow-2xl">
-            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+          <aside className="relative z-10 w-full max-w-lg bg-obsidian-950 h-full border-l border-zinc-200 dark:border-zinc-800 flex flex-col shadow-2xl">
+            <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <div>
-                <h2 className="font-mono text-base font-semibold text-white">
+                <h2 className="font-mono text-base font-semibold text-zinc-900 dark:text-white">
                   {activeOrder.merchantReference}
                 </h2>
-                <p className="text-xs text-zinc-400">{formatDateTime(activeOrder.createdAt)}</p>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">{formatDateTime(activeOrder.createdAt)}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveOrderRef(null)}
-                className="p-2 rounded-lg text-zinc-400 hover:bg-zinc-900 hover:text-white cursor-pointer"
+                className="p-2 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
                 aria-label="Close drawer"
               >
                 <X className="w-5 h-5" />
@@ -521,17 +521,17 @@ export function AdminOrders({
 
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-zinc-400">Customer &amp; Delivery</h3>
-                <p className="text-sm font-semibold text-white">{activeOrder.customerName}</p>
-                <p className="text-xs text-zinc-400">{activeOrder.customerEmail}</p>
-                <p className="text-xs text-zinc-300 pt-1">
-                  <span className="font-medium text-white">{activeOrder.deliveryZoneName}:</span>{' '}
+                <h3 className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">Customer &amp; Delivery</h3>
+                <p className="text-sm font-semibold text-zinc-900 dark:text-white">{activeOrder.customerName}</p>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">{activeOrder.customerEmail}</p>
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 pt-1">
+                  <span className="font-medium text-zinc-900 dark:text-white">{activeOrder.deliveryZoneName}:</span>{' '}
                   {activeOrder.deliveryAddress}
                 </p>
                 <div className="pt-2 flex flex-wrap gap-2">
                   <a
                     href={`tel:${activeOrder.customerPhone}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500"
                   >
                     <Phone className="w-3.5 h-3.5" />
                     <span>Call {activeOrder.customerPhone}</span>
@@ -543,7 +543,7 @@ export function AdminOrders({
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/15 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/15 text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
                     <span>WhatsApp</span>
@@ -561,19 +561,19 @@ export function AdminOrders({
                 </div>
               </div>
 
-              <div className="pt-5 border-t border-zinc-800 space-y-3">
+              <div className="pt-5 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold text-zinc-400">Pesapal Payment</h3>
+                  <h3 className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">Pesapal Payment</h3>
                   <StatusBadge
                     label={activeOrder.paymentStatus}
                     tone={getPaymentTone(activeOrder.paymentStatus)}
                   />
                 </div>
-                <p className="text-xs text-zinc-400">
-                  Method: <span className="font-medium text-white">{activeOrder.paymentMethod}</span>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  Method: <span className="font-medium text-zinc-900 dark:text-white">{activeOrder.paymentMethod}</span>
                 </p>
                 <div>
-                  <label className="block text-[11px] font-medium text-zinc-400 mb-1">
+                  <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
                     Pesapal OrderTrackingId
                   </label>
                   <input
@@ -581,7 +581,7 @@ export function AdminOrders({
                     value={trackingIdDraft}
                     onChange={(e) => setTrackingIdDraft(e.target.value)}
                     placeholder="Paste OrderTrackingId from IPN or receipt..."
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-mono text-white placeholder:text-zinc-500"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-xs font-mono text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
                   />
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -598,7 +598,7 @@ export function AdminOrders({
                     type="button"
                     disabled={verifying}
                     onClick={handleMatchFromIpn}
-                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-200 hover:border-gold-500 disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 disabled:opacity-50 cursor-pointer"
                   >
                     <span>Find in Recent IPNs</span>
                   </button>
@@ -620,7 +620,7 @@ export function AdminOrders({
                           setRecoveringStock(false);
                         }
                       }}
-                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
                     >
                       <RefreshCw
                         className={`w-3.5 h-3.5 ${recoveringStock ? 'animate-spin' : ''}`}
@@ -646,7 +646,7 @@ export function AdminOrders({
                           setReleasingHold(false);
                         }
                       }}
-                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/20 disabled:opacity-50 cursor-pointer"
                     >
                       <span>{releasingHold ? 'Releasing...' : 'Release Checkout Hold'}</span>
                     </button>
@@ -665,14 +665,14 @@ export function AdminOrders({
                 )}
               </div>
 
-              <div className="pt-5 border-t border-zinc-800 space-y-3">
-                <h3 className="text-xs font-semibold text-zinc-400">Items</h3>
-                <ul className="divide-y divide-zinc-800 text-xs">
+              <div className="pt-5 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
+                <h3 className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">Items</h3>
+                <ul className="divide-y divide-zinc-200 dark:divide-zinc-800 text-xs">
                   {activeOrder.items.map((item) => (
                     <li key={`${item.productId}-${item.sku}`} className="py-2.5 flex justify-between gap-3">
                       <div>
-                        <p className="font-medium text-white">{item.title}</p>
-                        <p className="text-zinc-400">Qty {item.quantity} · {formatKes(item.unitPriceKes)}</p>
+                        <p className="font-medium text-zinc-900 dark:text-white">{item.title}</p>
+                        <p className="text-zinc-600 dark:text-zinc-400">Qty {item.quantity} · {formatKes(item.unitPriceKes)}</p>
                       </div>
                       <span className="font-mono tabular-nums text-gold-300">
                         {formatKes(item.lineTotalKes)}
@@ -680,13 +680,13 @@ export function AdminOrders({
                     </li>
                   ))}
                 </ul>
-                <div className="pt-3 border-t border-zinc-800 space-y-1.5 text-xs">
-                  <div className="flex justify-between text-zinc-400">
+                <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-1.5 text-xs">
+                  <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                     <span>Subtotal</span>
-                    <span className="font-mono tabular-nums text-white">{formatKes(activeOrder.subtotalKes)}</span>
+                    <span className="font-mono tabular-nums text-zinc-900 dark:text-white">{formatKes(activeOrder.subtotalKes)}</span>
                   </div>
                   {(activeOrder.discountKes ?? 0) > 0 && (
-                    <div className="flex justify-between text-emerald-300">
+                    <div className="flex justify-between text-emerald-700 dark:text-emerald-300">
                       <span>
                         Discount{activeOrder.promoCode ? ` (${activeOrder.promoCode})` : ''}
                       </span>
@@ -695,19 +695,19 @@ export function AdminOrders({
                       </span>
                     </div>
                   )}
-                  <div className="flex justify-between text-zinc-400">
+                  <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                     <span>Delivery Fee</span>
-                    <span className="font-mono tabular-nums text-white">{formatKes(activeOrder.deliveryFeeKes)}</span>
+                    <span className="font-mono tabular-nums text-zinc-900 dark:text-white">{formatKes(activeOrder.deliveryFeeKes)}</span>
                   </div>
-                  <div className="flex justify-between text-sm font-semibold text-white pt-1">
+                  <div className="flex justify-between text-sm font-semibold text-zinc-900 dark:text-white pt-1">
                     <span>Total</span>
                     <span className="font-mono tabular-nums text-gold-300">{formatKes(activeOrder.totalKes)}</span>
                   </div>
                 </div>
               </div>
 
-              <div className="pt-5 border-t border-zinc-800 space-y-3">
-                <h3 className="text-xs font-semibold text-zinc-400">Fulfillment Status</h3>
+              <div className="pt-5 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
+                <h3 className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">Fulfillment Status</h3>
                 <div className="flex flex-wrap gap-2">
                   {FULFILLMENT_STATES.map((st) => (
                     <button
@@ -717,8 +717,8 @@ export function AdminOrders({
                       onClick={() => handleFulfillmentChange(st)}
                       className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
                         activeOrder.fulfillmentStatus === st
-                          ? 'bg-gold-500 text-obsidian-950 border-gold-500 font-semibold'
-                          : 'bg-obsidian-900 text-zinc-300 border-zinc-700 hover:border-gold-500/60'
+                          ? 'bg-gold-500 text-[#09090B] border-gold-500 font-semibold'
+                          : 'bg-obsidian-900 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700 hover:border-gold-500/60'
                       }`}
                     >
                       {st}
@@ -748,7 +748,7 @@ export function AdminOrders({
                             setRestockingOrder(false);
                           }
                         }}
-                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
                       >
                         <RefreshCw
                           className={`w-3.5 h-3.5 ${restockingOrder ? 'animate-spin' : ''}`}
@@ -760,7 +760,7 @@ export function AdminOrders({
                     </div>
                   )}
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1">Internal Notes</label>
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Internal Notes</label>
                   <textarea
                     rows={2}
                     value={notesDraft}
@@ -771,7 +771,7 @@ export function AdminOrders({
                       }
                     }}
                     placeholder="Rider name, courier waybill number, or delivery notes..."
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs text-white placeholder:text-zinc-500"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
                   />
                 </div>
               </div>

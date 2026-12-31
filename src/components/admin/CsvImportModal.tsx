@@ -605,18 +605,18 @@ export function CsvImportModal({
         className="absolute inset-0 bg-black/80 backdrop-blur-[1px]"
         onClick={() => !importing && onClose()}
       />
-      <div className="relative z-10 w-full max-w-4xl bg-obsidian-950 border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="relative z-10 w-full max-w-4xl bg-obsidian-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-800 flex items-start justify-between gap-4">
+        <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-gold-500/15 border border-gold-500/35 flex items-center justify-center shrink-0">
               <FileSpreadsheet className="w-5 h-5 text-gold-400" />
             </div>
             <div>
-              <h2 id="csv-import-title" className="text-base font-semibold text-white">
+              <h2 id="csv-import-title" className="text-base font-semibold text-zinc-900 dark:text-white">
                 Bulk Import Products (CSV)
               </h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                 Drop a CSV spreadsheet to validate and create up to {MAX_CSV_ROWS} products at once. Defaults to Draft status if omitted.
               </p>
             </div>
@@ -626,7 +626,7 @@ export function CsvImportModal({
             disabled={importing}
             onClick={onClose}
             aria-label="Close CSV importer"
-            className="p-2 rounded-lg text-zinc-400 hover:bg-zinc-900 hover:text-white disabled:opacity-40 cursor-pointer"
+            className="p-2 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-950 dark:hover:text-white disabled:opacity-40 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -634,18 +634,18 @@ export function CsvImportModal({
 
         {/* Body */}
         <div className="p-6 space-y-5 overflow-y-auto">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-obsidian-900 border border-zinc-800">
-            <div className="text-xs text-zinc-300 space-y-0.5">
-              <p className="font-medium text-white">Need the right column headers?</p>
-              <p className="text-zinc-400">
-                Use <span className="font-mono text-zinc-300">|</span> or{' '}
-                <span className="font-mono text-zinc-300">;</span> to separate multiple tags, images, lengths, colors, or densities.
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-obsidian-900 border border-zinc-200 dark:border-zinc-800">
+            <div className="text-xs text-zinc-700 dark:text-zinc-300 space-y-0.5">
+              <p className="font-medium text-zinc-900 dark:text-white">Need the right column headers?</p>
+              <p className="text-zinc-600 dark:text-zinc-400">
+                Use <span className="font-mono text-zinc-700 dark:text-zinc-300">|</span> or{' '}
+                <span className="font-mono text-zinc-700 dark:text-zinc-300">;</span> to separate multiple tags, images, lengths, colors, or densities.
               </p>
             </div>
             <button
               type="button"
               onClick={downloadTemplateCsv}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-medium text-gold-300 hover:border-gold-500 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs font-medium text-gold-300 hover:border-gold-500 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download Template</span>
@@ -701,14 +701,14 @@ export function CsvImportModal({
                 className={`rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors cursor-pointer ${
                   dragging
                     ? 'border-gold-400 bg-gold-500/12 text-gold-200'
-                    : 'border-zinc-700 bg-obsidian-900/60 text-zinc-400 hover:border-gold-500/60 hover:text-zinc-200'
+                    : 'border-zinc-300 dark:border-zinc-700 bg-obsidian-900/60 text-zinc-600 dark:text-zinc-400 hover:border-gold-500/60 hover:text-zinc-900 dark:hover:text-zinc-200'
                 } ${importing ? 'opacity-60 pointer-events-none' : ''}`}
               >
                 <Upload className={`w-7 h-7 mx-auto mb-2.5 ${dragging ? 'text-gold-300' : 'text-zinc-500'}`} />
-                <p className="text-sm font-medium text-white">
+                <p className="text-sm font-medium text-zinc-900 dark:text-white">
                   {fileName ? `Loaded: ${fileName}` : 'Drag & drop your .csv file here'}
                 </p>
-                <p className="text-xs text-zinc-400 mt-1">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
                   {fileName
                     ? 'Click or drop another CSV to replace it'
                     : 'or click to browse · UTF-8 CSV, max 2 MB, up to 200 rows'}
@@ -718,8 +718,8 @@ export function CsvImportModal({
           )}
 
           {parseError && (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-800 dark:text-rose-200">
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
               <span>{parseError}</span>
             </div>
           )}
@@ -728,12 +728,12 @@ export function CsvImportModal({
           {importing && (
             <div className="p-4 rounded-xl bg-obsidian-900 border border-gold-500/35 space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-white font-medium">Importing products...</span>
+                <span className="text-zinc-900 dark:text-white font-medium">Importing products...</span>
                 <span className="font-mono tabular-nums text-gold-300">
                   {progressDone} / {progressTotal}
                 </span>
               </div>
-              <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
+              <div className="h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
                 <div
                   className="h-full bg-gold-500 transition-all duration-200"
                   style={{
@@ -750,15 +750,15 @@ export function CsvImportModal({
               <div
                 className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                   failedCount === 0
-                    ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
-                    : 'bg-amber-500/10 border-amber-500/35 text-amber-200'
+                    ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-800 dark:text-emerald-200'
+                    : 'bg-amber-500/10 border-amber-500/35 text-amber-800 dark:text-amber-200'
                 }`}
               >
                 <div className="flex items-center gap-2.5 text-sm font-medium">
                   {failedCount === 0 ? (
-                    <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   ) : (
-                    <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
+                    <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
                   )}
                   <span>
                     {succeededCount} imported, {failedCount} failed
@@ -768,15 +768,15 @@ export function CsvImportModal({
                 <button
                   type="button"
                   onClick={resetFile}
-                  className="px-3 py-1.5 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
                 >
                   Import Another CSV
                 </button>
               </div>
 
-              <div className="border border-zinc-800 rounded-xl overflow-hidden max-h-64 overflow-y-auto">
+              <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden max-h-64 overflow-y-auto">
                 <table className="w-full text-left border-collapse text-xs">
-                  <thead className="sticky top-0 bg-obsidian-950 border-b border-zinc-800 text-[11px] text-zinc-400">
+                  <thead className="sticky top-0 bg-obsidian-950 border-b border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-600 dark:text-zinc-400">
                     <tr>
                       <th className="py-2.5 px-3">Row</th>
                       <th className="py-2.5 px-3">SKU</th>
@@ -784,13 +784,13 @@ export function CsvImportModal({
                       <th className="py-2.5 px-3">Result</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-800/80">
+                  <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
                     {outcomes.map((o) => (
                       <tr key={`${o.rowNumber}-${o.sku}`}>
                         <td className="py-2 px-3 font-mono tabular-nums text-zinc-500">#{o.rowNumber}</td>
-                        <td className="py-2 px-3 font-mono text-zinc-300">{o.sku}</td>
-                        <td className="py-2 px-3 text-white truncate max-w-[240px]">{o.title}</td>
-                        <td className={`py-2 px-3 ${o.ok ? 'text-emerald-300' : 'text-rose-300'}`}>
+                        <td className="py-2 px-3 font-mono text-zinc-700 dark:text-zinc-300">{o.sku}</td>
+                        <td className="py-2 px-3 text-zinc-900 dark:text-white truncate max-w-[240px]">{o.title}</td>
+                        <td className={`py-2 px-3 ${o.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
                           {o.message}
                         </td>
                       </tr>
@@ -806,14 +806,14 @@ export function CsvImportModal({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-zinc-300 font-medium">
+                  <span className="text-zinc-700 dark:text-zinc-300 font-medium">
                     Preview ({parsedRows.length} rows)
                   </span>
-                  <span className="text-emerald-300 font-mono tabular-nums">
+                  <span className="text-emerald-700 dark:text-emerald-300 font-mono tabular-nums">
                     {validRows.length} ready
                   </span>
                   {invalidRows.length > 0 && (
-                    <span className="text-rose-300 font-mono tabular-nums">
+                    <span className="text-rose-700 dark:text-rose-300 font-mono tabular-nums">
                       {invalidRows.length} with errors
                     </span>
                   )}
@@ -822,15 +822,15 @@ export function CsvImportModal({
                   type="button"
                   disabled={importing}
                   onClick={resetFile}
-                  className="text-zinc-400 hover:text-white underline disabled:opacity-40 cursor-pointer"
+                  className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white underline disabled:opacity-40 cursor-pointer"
                 >
                   Clear file
                 </button>
               </div>
 
-              <div className="border border-zinc-800 rounded-xl overflow-hidden max-h-72 overflow-y-auto">
+              <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden max-h-72 overflow-y-auto">
                 <table className="w-full text-left border-collapse text-xs">
-                  <thead className="sticky top-0 bg-obsidian-950 border-b border-zinc-800 text-[11px] text-zinc-400">
+                  <thead className="sticky top-0 bg-obsidian-950 border-b border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-600 dark:text-zinc-400">
                     <tr>
                       <th className="py-2.5 px-3">Row</th>
                       <th className="py-2.5 px-3">SKU</th>
@@ -840,24 +840,24 @@ export function CsvImportModal({
                       <th className="py-2.5 px-3">Validation</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-800/80">
+                  <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
                     {parsedRows.map((row) => {
                       const valid = row.payload !== null;
                       return (
                         <tr
                           key={row.rowNumber}
-                          className={valid ? 'hover:bg-zinc-800/30' : 'bg-rose-500/5'}
+                          className={valid ? 'hover:bg-zinc-200/30 dark:hover:bg-zinc-800/30' : 'bg-rose-500/5'}
                         >
                           <td className="py-2.5 px-3 font-mono tabular-nums text-zinc-500">
                             #{row.rowNumber}
                           </td>
-                          <td className="py-2.5 px-3 font-mono text-zinc-200 whitespace-nowrap">
+                          <td className="py-2.5 px-3 font-mono text-zinc-800 dark:text-zinc-200 whitespace-nowrap">
                             {row.rawSku}
                           </td>
-                          <td className="py-2.5 px-3 text-white truncate max-w-[200px]">
+                          <td className="py-2.5 px-3 text-zinc-900 dark:text-white truncate max-w-[200px]">
                             {row.rawTitle}
                           </td>
-                          <td className="py-2.5 px-3 text-zinc-300 whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
                             {row.rawCategory}
                           </td>
                           <td className="py-2.5 px-3 font-mono tabular-nums text-gold-300 whitespace-nowrap">
@@ -865,12 +865,12 @@ export function CsvImportModal({
                           </td>
                           <td className="py-2.5 px-3">
                             {valid ? (
-                              <span className="inline-flex items-center gap-1 text-emerald-300">
+                              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
                                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                                 <span>Ready ({row.payload?.status})</span>
                               </span>
                             ) : (
-                              <span className="text-rose-300 break-words">
+                              <span className="text-rose-700 dark:text-rose-300 break-words">
                                 {row.errors.join(' ')}
                               </span>
                             )}
@@ -886,7 +886,7 @@ export function CsvImportModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-between gap-3 bg-obsidian-900/60">
+        <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 bg-obsidian-900/60">
           <span className="text-[11px] text-zinc-500">
             Invalid rows are automatically skipped; existing SKUs are never overwritten.
           </span>
@@ -895,7 +895,7 @@ export function CsvImportModal({
               type="button"
               disabled={importing}
               onClick={onClose}
-              className="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-white disabled:opacity-40 cursor-pointer"
+              className="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white disabled:opacity-40 cursor-pointer"
             >
               {outcomes ? 'Done' : 'Cancel'}
             </button>
@@ -904,7 +904,7 @@ export function CsvImportModal({
                 type="button"
                 disabled={importing || validRows.length === 0}
                 onClick={() => void handleImport()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-50 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 disabled:opacity-50 transition-colors cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>

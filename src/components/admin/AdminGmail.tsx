@@ -536,24 +536,24 @@ export function AdminGmail({
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-zinc-900 dark:text-white">
             Customer Email (Gmail)
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
             Connect your HaibaHair Gmail inbox to handle customer inquiries and order updates without leaving Admin.
           </p>
         </div>
 
-        <div className="max-w-xl bg-obsidian-900 border border-zinc-800 rounded-2xl p-6 sm:p-8 space-y-6">
+        <div className="max-w-xl bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 sm:p-8 space-y-6">
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 rounded-xl bg-gold-500/15 border border-gold-500/35 flex items-center justify-center shrink-0">
               <Mail className="w-6 h-6 text-gold-400" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">
                 {needsReauth ? 'Reconnect Your Gmail Account' : 'Connect Gmail Inbox'}
               </h2>
-              <p className="text-sm text-zinc-400 leading-relaxed">
+              <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 Sign in with the Google account you use for HaibaHair support to read customer messages,
                 search order threads, send replies and dispatch updates, and organize your inbox.
               </p>
@@ -562,14 +562,14 @@ export function AdminGmail({
 
           {initialDraft && (
             <div className="p-3.5 rounded-xl bg-gold-500/10 border border-gold-500/30 text-xs text-gold-200">
-              Order email draft ready for <span className="font-semibold text-white">{initialDraft.to}</span>.
+              Order email draft ready for <span className="font-semibold text-zinc-900 dark:text-white">{initialDraft.to}</span>.
               Sign in with Google below to review and send it.
             </div>
           )}
 
           {errorMsg && (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-800 dark:text-rose-200">
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
           )}
@@ -582,7 +582,7 @@ export function AdminGmail({
             />
           </div>
 
-          <div className="pt-4 border-t border-zinc-800 flex items-start gap-2.5 text-xs text-zinc-400">
+          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-400">
             <ShieldCheck className="w-4 h-4 text-gold-400 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               Your Gmail access token stays strictly in browser memory for this session and clears when you disconnect or log out. Every email send and trash action asks for confirmation first.
@@ -598,11 +598,11 @@ export function AdminGmail({
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-zinc-900 dark:text-white">
             Customer Email (Gmail)
           </h1>
-          <p className="text-xs sm:text-sm text-zinc-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-zinc-200 font-medium truncate">{connectedEmail}</span>
+          <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-zinc-800 dark:text-zinc-200 font-medium truncate">{connectedEmail}</span>
             {profile && (
               <>
                 <span className="text-zinc-600">·</span>
@@ -619,7 +619,7 @@ export function AdminGmail({
             type="button"
             onClick={handleRefresh}
             disabled={loadingList}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 disabled:opacity-50 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300 disabled:opacity-50 transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingList ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -627,7 +627,7 @@ export function AdminGmail({
           <button
             type="button"
             onClick={() => openCompose()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 transition-colors cursor-pointer"
           >
             <PenSquare className="w-3.5 h-3.5" />
             <span>Compose</span>
@@ -635,7 +635,7 @@ export function AdminGmail({
           <button
             type="button"
             onClick={handleDisconnect}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-800 text-xs font-medium text-zinc-400 hover:text-rose-300 hover:border-rose-500/40 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-rose-300 hover:border-rose-500/40 transition-colors cursor-pointer"
           >
             <Unplug className="w-3.5 h-3.5" />
             <span>Disconnect</span>
@@ -644,13 +644,13 @@ export function AdminGmail({
       </div>
 
       {errorMsg && (
-        <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
-          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-800 dark:text-rose-200">
+          <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
           <span className="flex-1">{errorMsg}</span>
           <button
             type="button"
             onClick={() => setErrorMsg('')}
-            className="text-rose-300 hover:text-white cursor-pointer"
+            className="text-rose-700 dark:text-rose-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
             aria-label="Dismiss error"
           >
             <X className="w-4 h-4" />
@@ -659,7 +659,7 @@ export function AdminGmail({
       )}
 
       {/* Search & Filter Toolbar */}
-      <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-3.5 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
+      <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
         <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-md flex items-center gap-2">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -668,14 +668,14 @@ export function AdminGmail({
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search sender, subject, or order reference..."
-              className="w-full pl-9 pr-8 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-950 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+              className="w-full pl-9 pr-8 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={handleClearSearch}
                 aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -683,7 +683,7 @@ export function AdminGmail({
           </div>
           <button
             type="submit"
-            className="px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 transition-colors cursor-pointer shrink-0"
+            className="px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300 transition-colors cursor-pointer shrink-0"
           >
             Search
           </button>
@@ -699,8 +699,8 @@ export function AdminGmail({
                 onClick={() => setActiveTab(tab.id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                   active
-                    ? 'bg-gold-500 text-obsidian-950 font-semibold'
-                    : 'bg-obsidian-950 text-zinc-300 border border-zinc-800 hover:border-zinc-600 hover:text-white'
+                    ? 'bg-gold-500 text-[#09090B] font-semibold'
+                    : 'bg-obsidian-950 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-600 hover:text-zinc-950 dark:hover:text-white'
                 }`}
               >
                 {tab.label}
@@ -713,33 +713,33 @@ export function AdminGmail({
       {/* Two-Column Inbox */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(300px,380px)_1fr] gap-4 min-h-[540px]">
         {/* Message List */}
-        <section className="bg-obsidian-900 border border-zinc-800 rounded-xl overflow-hidden flex flex-col max-h-[70vh] lg:max-h-[72vh]">
-          <div className="px-4 py-3 border-b border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
-            <span className="font-medium text-zinc-300">
+        <section className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden flex flex-col max-h-[70vh] lg:max-h-[72vh]">
+          <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
+            <span className="font-medium text-zinc-700 dark:text-zinc-300">
               {MAILBOX_TABS.find((t) => t.id === activeTab)?.label}
               {appliedSearch.trim() ? ` · "${appliedSearch.trim()}"` : ''}
             </span>
             <span className="font-mono tabular-nums">{messages.length}</span>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-zinc-800/80">
+          <div className="flex-1 overflow-y-auto divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
             {loadingList ? (
               <div className="p-4 space-y-3" aria-busy="true">
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <div key={idx} className="space-y-2 animate-pulse">
                     <div className="flex justify-between gap-4">
-                      <div className="h-3.5 w-32 rounded bg-zinc-800" />
-                      <div className="h-3 w-12 rounded bg-zinc-800" />
+                      <div className="h-3.5 w-32 rounded bg-zinc-200 dark:bg-zinc-800" />
+                      <div className="h-3 w-12 rounded bg-zinc-200 dark:bg-zinc-800" />
                     </div>
-                    <div className="h-3.5 w-3/4 rounded bg-zinc-800/80" />
-                    <div className="h-3 w-full rounded bg-zinc-800/50" />
+                    <div className="h-3.5 w-3/4 rounded bg-zinc-200/80 dark:bg-zinc-800/80" />
+                    <div className="h-3 w-full rounded bg-zinc-200/50 dark:bg-zinc-800/50" />
                   </div>
                 ))}
               </div>
             ) : messages.length === 0 ? (
               <div className="p-10 text-center space-y-2">
                 <Inbox className="w-8 h-8 text-zinc-600 mx-auto" />
-                <p className="text-sm font-medium text-zinc-300">No messages found</p>
+                <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">No messages found</p>
                 <p className="text-xs text-zinc-500">
                   {appliedSearch.trim()
                     ? 'Try another search term or clear your filter.'
@@ -757,7 +757,7 @@ export function AdminGmail({
                     className={`w-full text-left px-4 py-3.5 transition-colors cursor-pointer block ${
                       isSelected
                         ? 'bg-gold-500/12 border-l-2 border-gold-500'
-                        : 'hover:bg-zinc-800/40 border-l-2 border-transparent'
+                        : 'hover:bg-zinc-200/40 dark:hover:bg-zinc-800/40 border-l-2 border-transparent'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -770,7 +770,7 @@ export function AdminGmail({
                         )}
                         <span
                           className={`text-xs truncate ${
-                            msg.unread ? 'font-semibold text-white' : 'font-medium text-zinc-300'
+                            msg.unread ? 'font-semibold text-zinc-900 dark:text-white' : 'font-medium text-zinc-700 dark:text-zinc-300'
                           }`}
                         >
                           {activeTab === 'SENT' ? `To: ${extractSenderName(msg.to)}` : extractSenderName(msg.from)}
@@ -782,7 +782,7 @@ export function AdminGmail({
                     </div>
                     <p
                       className={`text-xs mt-1 truncate ${
-                        msg.unread ? 'font-semibold text-gold-200' : 'text-zinc-200'
+                        msg.unread ? 'font-semibold text-gold-200' : 'text-zinc-800 dark:text-zinc-200'
                       }`}
                     >
                       {msg.subject}
@@ -798,37 +798,37 @@ export function AdminGmail({
         </section>
 
         {/* Message Reader */}
-        <section className="bg-obsidian-900 border border-zinc-800 rounded-xl flex flex-col max-h-[70vh] lg:max-h-[72vh] overflow-hidden">
+        <section className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl flex flex-col max-h-[70vh] lg:max-h-[72vh] overflow-hidden">
           {loadingDetail ? (
             <div className="p-6 space-y-4 animate-pulse" aria-busy="true">
-              <div className="h-6 w-2/3 rounded bg-zinc-800" />
-              <div className="h-4 w-1/2 rounded bg-zinc-800/70" />
-              <div className="border-t border-zinc-800 pt-4 space-y-2.5">
-                <div className="h-3.5 w-full rounded bg-zinc-800/60" />
-                <div className="h-3.5 w-11/12 rounded bg-zinc-800/60" />
-                <div className="h-3.5 w-4/5 rounded bg-zinc-800/60" />
+              <div className="h-6 w-2/3 rounded bg-zinc-200 dark:bg-zinc-800" />
+              <div className="h-4 w-1/2 rounded bg-zinc-200/70 dark:bg-zinc-800/70" />
+              <div className="border-t border-zinc-200 dark:border-zinc-800 pt-4 space-y-2.5">
+                <div className="h-3.5 w-full rounded bg-zinc-200/60 dark:bg-zinc-800/60" />
+                <div className="h-3.5 w-11/12 rounded bg-zinc-200/60 dark:bg-zinc-800/60" />
+                <div className="h-3.5 w-4/5 rounded bg-zinc-200/60 dark:bg-zinc-800/60" />
               </div>
             </div>
           ) : !selectedDetail ? (
             <div className="flex-1 flex flex-col items-center justify-center p-10 text-center space-y-2">
               <Mail className="w-9 h-9 text-zinc-700" />
-              <p className="text-sm font-medium text-zinc-300">Select an email to read</p>
+              <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Select an email to read</p>
               <p className="text-xs text-zinc-500 max-w-xs">
                 Choose any message from the list to view the full text, reply, mark as read, or move to Trash.
               </p>
             </div>
           ) : (
             <>
-              <div className="p-5 border-b border-zinc-800 space-y-4">
+              <div className="p-5 border-b border-zinc-200 dark:border-zinc-800 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                  <h2 className="text-lg font-semibold text-white leading-snug break-words">
+                  <h2 className="text-lg font-semibold text-zinc-900 dark:text-white leading-snug break-words">
                     {selectedDetail.subject}
                   </h2>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={handleReply}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 transition-colors cursor-pointer"
                     >
                       <Reply className="w-3.5 h-3.5" />
                       <span>Reply</span>
@@ -838,7 +838,7 @@ export function AdminGmail({
                         type="button"
                         onClick={handleMarkRead}
                         disabled={markingRead}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300 disabled:opacity-50 cursor-pointer"
                       >
                         <CheckCheck className="w-3.5 h-3.5" />
                         <span>{markingRead ? 'Updating...' : 'Mark Read'}</span>
@@ -847,7 +847,7 @@ export function AdminGmail({
                     <button
                       type="button"
                       onClick={() => setPendingTrash(selectedDetail)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-300 hover:border-rose-500/50 hover:text-rose-300 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-rose-500/50 hover:text-rose-300 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Trash</span>
@@ -855,10 +855,10 @@ export function AdminGmail({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-zinc-400">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
                   <p className="truncate">
                     <span className="text-zinc-500">From: </span>
-                    <span className="text-zinc-200">{selectedDetail.from}</span>
+                    <span className="text-zinc-800 dark:text-zinc-200">{selectedDetail.from}</span>
                   </p>
                   <p className="sm:text-right tabular-nums text-zinc-500">
                     {formatFullMailDate(selectedDetail.date)}
@@ -866,14 +866,14 @@ export function AdminGmail({
                   {selectedDetail.to && (
                     <p className="truncate sm:col-span-2">
                       <span className="text-zinc-500">To: </span>
-                      <span className="text-zinc-300">{selectedDetail.to}</span>
+                      <span className="text-zinc-700 dark:text-zinc-300">{selectedDetail.to}</span>
                     </p>
                   )}
                 </div>
               </div>
 
               <div className="flex-1 overflow-y-auto p-5">
-                <div className="text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap break-words font-sans">
+                <div className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words font-sans">
                   {selectedDetail.bodyText}
                 </div>
               </div>
@@ -896,14 +896,14 @@ export function AdminGmail({
           />
           <form
             onSubmit={handleReviewSend}
-            className="relative z-10 w-full max-w-2xl bg-obsidian-950 border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            className="relative z-10 w-full max-w-2xl bg-obsidian-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
           >
-            <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <div>
-                <h2 id="compose-modal-title" className="text-base font-semibold text-white">
+                <h2 id="compose-modal-title" className="text-base font-semibold text-zinc-900 dark:text-white">
                   {draft.threadId ? 'Reply to Thread' : 'Compose Email'}
                 </h2>
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
                   Sending as {connectedEmail || 'connected Gmail account'}
                 </p>
               </div>
@@ -911,7 +911,7 @@ export function AdminGmail({
                 type="button"
                 onClick={closeCompose}
                 aria-label="Close composer"
-                className="p-2 rounded-lg text-zinc-400 hover:bg-zinc-900 hover:text-white cursor-pointer"
+                className="p-2 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -920,13 +920,13 @@ export function AdminGmail({
             <div className="p-6 space-y-4 overflow-y-auto">
               {!draft.threadId && orders.length > 0 && (
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">
                     Quick-fill from Order (optional)
                   </label>
                   <select
                     value={selectedOrderRef}
                     onChange={(e) => handleOrderTemplateChange(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-zinc-700 bg-obsidian-900 text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
                   >
                     <option value="">Choose an order to pre-fill update email...</option>
                     {orders.slice(0, 30).map((order) => (
@@ -939,44 +939,44 @@ export function AdminGmail({
               )}
 
               <div>
-                <label className="block text-xs font-medium text-zinc-400 mb-1">To</label>
+                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">To</label>
                 <input
                   type="email"
                   required
                   value={draft.to}
                   onChange={(e) => setDraft((prev) => ({ ...prev, to: e.target.value }))}
                   placeholder="customer@example.com"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-400 mb-1">Subject</label>
+                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Subject</label>
                 <input
                   type="text"
                   required
                   value={draft.subject}
                   onChange={(e) => setDraft((prev) => ({ ...prev, subject: e.target.value }))}
                   placeholder="HaibaHair Order Update"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-400 mb-1">Message</label>
+                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Message</label>
                 <textarea
                   rows={8}
                   required
                   value={draft.body}
                   onChange={(e) => setDraft((prev) => ({ ...prev, body: e.target.value }))}
                   placeholder="Write your message..."
-                  className="w-full px-3 py-2.5 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35 leading-relaxed"
+                  className="w-full px-3 py-2.5 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35 leading-relaxed"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-medium text-zinc-400">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
                     Attachments (optional)
                   </label>
                   <span className="text-[11px] font-mono tabular-nums text-zinc-500">
@@ -1042,7 +1042,7 @@ export function AdminGmail({
                   className={`rounded-lg border border-dashed px-4 py-3.5 text-center transition-colors cursor-pointer ${
                     isDraggingFiles
                       ? 'border-gold-400 bg-gold-500/12 text-gold-200'
-                      : 'border-zinc-700 bg-obsidian-900/70 text-zinc-400 hover:border-gold-500/60 hover:text-zinc-200'
+                      : 'border-zinc-300 dark:border-zinc-700 bg-obsidian-900/70 text-zinc-600 dark:text-zinc-400 hover:border-gold-500/60 hover:text-zinc-900 dark:hover:text-zinc-200'
                   } ${readingFiles ? 'opacity-60 pointer-events-none' : ''}`}
                 >
                   <div className="flex items-center justify-center gap-2 text-xs">
@@ -1064,11 +1064,11 @@ export function AdminGmail({
                     {(draft.attachments || []).map((att, idx) => (
                       <li
                         key={`${att.filename}-${att.size}-${idx}`}
-                        className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-obsidian-900 border border-zinc-800 text-xs"
+                        className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 text-xs"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Paperclip className="w-3.5 h-3.5 text-gold-400 shrink-0" />
-                          <span className="text-zinc-200 truncate">{att.filename}</span>
+                          <span className="text-zinc-800 dark:text-zinc-200 truncate">{att.filename}</span>
                           <span className="text-[11px] font-mono tabular-nums text-zinc-500 shrink-0">
                             {formatAttachmentSize(att.size)}
                           </span>
@@ -1077,7 +1077,7 @@ export function AdminGmail({
                           type="button"
                           onClick={() => handleRemoveAttachment(idx)}
                           aria-label={`Remove ${att.filename}`}
-                          className="p-1 rounded text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 cursor-pointer shrink-0"
+                          className="p-1 rounded text-zinc-500 hover:text-rose-400 hover:bg-zinc-200 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -1088,25 +1088,25 @@ export function AdminGmail({
               </div>
 
               {draftError && (
-                <div className="flex items-center gap-2 p-3 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
-                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <div className="flex items-center gap-2 p-3 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-800 dark:text-rose-200">
+                  <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                   <span>{draftError}</span>
                 </div>
               )}
             </div>
 
-            <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-2.5 bg-obsidian-900/60">
+            <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2.5 bg-obsidian-900/60">
               <button
                 type="button"
                 onClick={closeCompose}
-                className="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-white hover:border-zinc-500 cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-500 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={readingFiles}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 transition-colors cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Review &amp; Send</span>
@@ -1129,32 +1129,32 @@ export function AdminGmail({
             onClick={() => !sending && setPendingSend(null)}
           />
           <div className="relative z-10 w-full max-w-lg bg-obsidian-950 border border-gold-500/35 rounded-2xl shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-zinc-800">
-              <h2 id="confirm-send-title" className="text-base font-semibold text-white">
+            <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800">
+              <h2 id="confirm-send-title" className="text-base font-semibold text-zinc-900 dark:text-white">
                 Confirm Send Email
               </h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                 Please double-check the recipient and message before sending from your Gmail account.
               </p>
             </div>
 
             <div className="p-6 space-y-3 text-xs">
-              <div className="p-3 rounded-lg bg-obsidian-900 border border-zinc-800 space-y-1.5">
+              <div className="p-3 rounded-lg bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
                 <p>
                   <span className="text-zinc-500">To: </span>
-                  <span className="text-white font-medium">{pendingSend.to}</span>
+                  <span className="text-zinc-900 dark:text-white font-medium">{pendingSend.to}</span>
                 </p>
                 <p>
                   <span className="text-zinc-500">Subject: </span>
                   <span className="text-gold-200 font-medium">{pendingSend.subject}</span>
                 </p>
               </div>
-              <div className="p-3 rounded-lg bg-obsidian-900 border border-zinc-800 max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-zinc-300 leading-relaxed">
+              <div className="p-3 rounded-lg bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-zinc-700 dark:text-zinc-300 leading-relaxed">
                 {pendingSend.body}
               </div>
               {pendingSend.attachments && pendingSend.attachments.length > 0 && (
-                <div className="p-3 rounded-lg bg-obsidian-900 border border-zinc-800 space-y-1.5">
-                  <p className="text-zinc-400 font-medium">
+                <div className="p-3 rounded-lg bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                  <p className="text-zinc-600 dark:text-zinc-400 font-medium">
                     Attachments ({pendingSend.attachments.length} ·{' '}
                     {formatAttachmentSize(
                       pendingSend.attachments.reduce((sum, att) => sum + att.size, 0),
@@ -1165,7 +1165,7 @@ export function AdminGmail({
                     {pendingSend.attachments.map((att, idx) => (
                       <li
                         key={`${att.filename}-${idx}`}
-                        className="flex items-center justify-between gap-2 text-zinc-200"
+                        className="flex items-center justify-between gap-2 text-zinc-800 dark:text-zinc-200"
                       >
                         <span className="inline-flex items-center gap-1.5 min-w-0">
                           <Paperclip className="w-3 h-3 text-gold-400 shrink-0" />
@@ -1181,12 +1181,12 @@ export function AdminGmail({
               )}
             </div>
 
-            <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-2.5 bg-obsidian-900/60">
+            <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2.5 bg-obsidian-900/60">
               <button
                 type="button"
                 disabled={sending}
                 onClick={() => setPendingSend(null)}
-                className="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-white disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white disabled:opacity-50 cursor-pointer"
               >
                 Back to Edit
               </button>
@@ -1194,7 +1194,7 @@ export function AdminGmail({
                 type="button"
                 disabled={sending}
                 onClick={handleConfirmSend}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 transition-colors cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>{sending ? 'Sending...' : 'Confirm & Send'}</span>
@@ -1217,28 +1217,28 @@ export function AdminGmail({
             onClick={() => !trashing && setPendingTrash(null)}
           />
           <div className="relative z-10 w-full max-w-md bg-obsidian-950 border border-rose-500/35 rounded-2xl shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-zinc-800">
-              <h2 id="confirm-trash-title" className="text-base font-semibold text-white">
+            <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800">
+              <h2 id="confirm-trash-title" className="text-base font-semibold text-zinc-900 dark:text-white">
                 Move Message to Trash?
               </h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                 This will move the selected email to your Gmail Trash folder.
               </p>
             </div>
 
             <div className="p-6 text-xs">
-              <div className="p-3.5 rounded-lg bg-obsidian-900 border border-zinc-800 space-y-1.5">
-                <p className="text-white font-medium break-words">{pendingTrash.subject}</p>
-                <p className="text-zinc-400 break-words">From: {pendingTrash.from}</p>
+              <div className="p-3.5 rounded-lg bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                <p className="text-zinc-900 dark:text-white font-medium break-words">{pendingTrash.subject}</p>
+                <p className="text-zinc-600 dark:text-zinc-400 break-words">From: {pendingTrash.from}</p>
               </div>
             </div>
 
-            <div className="px-6 py-4 border-t border-zinc-800 flex items-center justify-end gap-2.5 bg-obsidian-900/60">
+            <div className="px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2.5 bg-obsidian-900/60">
               <button
                 type="button"
                 disabled={trashing}
                 onClick={() => setPendingTrash(null)}
-                className="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-white disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white disabled:opacity-50 cursor-pointer"
               >
                 Cancel
               </button>

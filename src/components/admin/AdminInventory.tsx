@@ -574,10 +574,10 @@ export function AdminInventory({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-zinc-900 dark:text-white">
             Inventory Control
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
             Atomic stock adjustments, alert thresholds, and immutable movement audit trail.
           </p>
         </div>
@@ -587,7 +587,7 @@ export function AdminInventory({
             type="button"
             onClick={openWaModal}
             disabled={sellableProducts.length === 0}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <MessageCircle className="w-4 h-4" />
             <span>Log WhatsApp Sale</span>
@@ -603,7 +603,7 @@ export function AdminInventory({
                 ? filteredAlerts.length === 0
                 : filteredProducts.length === 0
             }
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-semibold text-white hover:border-gold-500 hover:text-gold-300 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-xs font-semibold text-zinc-900 dark:text-white hover:border-gold-500 hover:text-gold-300 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-4 h-4" />
             <span>
@@ -619,32 +619,32 @@ export function AdminInventory({
 
       {/* 5 Summary KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4">
-          <p className="text-xs text-zinc-400">Total SKUs</p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-white mt-1.5">
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Total SKUs</p>
+          <p className="text-2xl font-mono tabular-nums font-semibold text-zinc-900 dark:text-white mt-1.5">
             {summary.totalSkus}
           </p>
         </div>
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4">
-          <p className="text-xs text-zinc-400">Units in Stock</p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-white mt-1.5">
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Units in Stock</p>
+          <p className="text-2xl font-mono tabular-nums font-semibold text-zinc-900 dark:text-white mt-1.5">
             {summary.totalUnits}
           </p>
         </div>
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4">
-          <p className="text-xs text-zinc-400">Low-Stock Alerts</p>
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Low-Stock Alerts</p>
           <p className="text-2xl font-mono tabular-nums font-semibold text-gold-400 mt-1.5">
             {summary.lowStockCount}
           </p>
         </div>
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4">
-          <p className="text-xs text-zinc-400">Out of Stock</p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-rose-400 mt-1.5">
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Out of Stock</p>
+          <p className="text-2xl font-mono tabular-nums font-semibold text-rose-600 dark:text-rose-400 mt-1.5">
             {summary.outOfStockCount}
           </p>
         </div>
-        <div className="col-span-2 lg:col-span-1 bg-obsidian-900 border border-zinc-800 rounded-xl p-4">
-          <p className="text-xs text-zinc-400">Retail Stock Value</p>
+        <div className="col-span-2 lg:col-span-1 bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Retail Stock Value</p>
           <p className="text-xl font-mono tabular-nums font-semibold text-gold-300 mt-1.5 truncate">
             {formatKes(summary.inventoryValueKes)}
           </p>
@@ -652,7 +652,7 @@ export function AdminInventory({
       </div>
 
       {/* Filter Tabs, Scope & Search */}
-      <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4 space-y-3">
+      <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 space-y-3">
         <div className="flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
           <div className="flex flex-col sm:flex-row gap-2.5 flex-1">
             <div className="relative flex-1 max-w-xs">
@@ -671,7 +671,7 @@ export function AdminInventory({
                     ? 'Search product, SKU, or contact...'
                     : 'Search SKU or title...'
                 }
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-950 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
               />
             </div>
 
@@ -680,7 +680,7 @@ export function AdminInventory({
                 value={statusScope}
                 onChange={(e) => setStatusScope(e.target.value as StatusScope)}
                 aria-label="Filter inventory by catalog status"
-                className="px-3 py-2 text-xs rounded-lg border border-zinc-700 bg-obsidian-950 text-white focus:outline-none focus:border-gold-500"
+                className="px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-900 dark:text-white focus:outline-none focus:border-gold-500"
               >
                 <option value="LIVE_AND_DRAFT">
                   Active + Draft ({activeCount + draftCount})
@@ -698,7 +698,7 @@ export function AdminInventory({
                     setLogPage(1);
                   }}
                   aria-label="Filter movement logs by type"
-                  className="px-3 py-2 text-xs rounded-lg border border-zinc-700 bg-obsidian-950 text-white focus:outline-none focus:border-gold-500"
+                  className="px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-900 dark:text-white focus:outline-none focus:border-gold-500"
                 >
                   <option value="ALL">All Types</option>
                   {ADJUSTMENT_TYPES.map((type) => (
@@ -714,7 +714,7 @@ export function AdminInventory({
                     setLogPage(1);
                   }}
                   aria-label="Filter movement logs by date range"
-                  className="px-3 py-2 text-xs rounded-lg border border-zinc-700 bg-obsidian-950 text-white focus:outline-none focus:border-gold-500"
+                  className="px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-900 dark:text-white focus:outline-none focus:border-gold-500"
                 >
                   <option value="ALL">All Dates</option>
                   <option value="TODAY">Today</option>
@@ -726,7 +726,7 @@ export function AdminInventory({
             )}
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-obsidian-950 border border-zinc-800 rounded-lg overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 bg-obsidian-950 border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-x-auto">
             {(
               [
                 { id: 'ALL', label: `All Items (${summary.totalSkus})` },
@@ -746,8 +746,8 @@ export function AdminInventory({
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === item.id
-                    ? 'bg-gold-500 text-obsidian-950 font-semibold'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-gold-500 text-[#09090B] font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
                 }`}
               >
                 {item.id === 'LOGS' && <History className="w-3.5 h-3.5 shrink-0" />}
@@ -762,13 +762,13 @@ export function AdminInventory({
           <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-gold-500/10 border border-gold-500/30 text-xs text-gold-100">
             <span>
               Showing full movement history for{' '}
-              <span className="font-semibold text-white">{scopedProduct.title}</span> (
+              <span className="font-semibold text-zinc-900 dark:text-white">{scopedProduct.title}</span> (
               <span className="font-mono">{scopedProduct.sku}</span>)
             </span>
             <button
               type="button"
               onClick={clearProductHistory}
-              className="inline-flex items-center gap-1 text-gold-300 hover:text-white font-medium shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 text-gold-300 hover:text-zinc-950 dark:hover:text-white font-medium shrink-0 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
               <span>Show All Products</span>
@@ -777,26 +777,26 @@ export function AdminInventory({
         )}
 
         {tab !== 'LOGS' && statusScope === 'ARCHIVED' && (
-          <div className="px-3 py-2 rounded-lg bg-zinc-800/60 border border-zinc-700 text-xs text-zinc-300">
+          <div className="px-3 py-2 rounded-lg bg-zinc-200/60 dark:bg-zinc-800/60 border border-zinc-300 dark:border-zinc-700 text-xs text-zinc-700 dark:text-zinc-300">
             Archived products are hidden from the storefront. Review any remaining units here before restocking or liquidating.
           </div>
         )}
       </div>
 
       {/* Main Content Table */}
-      <div className="bg-obsidian-900 border border-zinc-800 rounded-xl overflow-hidden">
+      <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
         {tab === 'ALERTS' ? (
           loadingAlerts ? (
-            <p className="p-8 text-sm text-zinc-400">Loading restock requests...</p>
+            <p className="p-8 text-sm text-zinc-600 dark:text-zinc-400">Loading restock requests...</p>
           ) : alertsError ? (
             <div className="p-8 text-center space-y-3">
-              <AlertCircle className="w-7 h-7 text-rose-400 mx-auto" />
-              <p className="text-sm font-medium text-white">Could not load restock requests</p>
-              <p className="text-xs text-rose-300 max-w-md mx-auto">{alertsError}</p>
+              <AlertCircle className="w-7 h-7 text-rose-600 dark:text-rose-400 mx-auto" />
+              <p className="text-sm font-medium text-zinc-900 dark:text-white">Could not load restock requests</p>
+              <p className="text-xs text-rose-700 dark:text-rose-300 max-w-md mx-auto">{alertsError}</p>
               <button
                 type="button"
                 onClick={() => void loadAlerts()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-medium text-zinc-200 hover:border-gold-500 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Retry</span>
@@ -805,12 +805,12 @@ export function AdminInventory({
           ) : filteredAlerts.length === 0 ? (
             <div className="p-10 text-center space-y-2">
               <Bell className="w-7 h-7 text-gold-400/70 mx-auto" />
-              <p className="text-sm font-medium text-white">
+              <p className="text-sm font-medium text-zinc-900 dark:text-white">
                 {alerts.length === 0
                   ? 'No restock requests yet'
                   : 'No restock requests match your search'}
               </p>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Shoppers who sign up on sold-out product pages appear here.
               </p>
             </div>
@@ -818,7 +818,7 @@ export function AdminInventory({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-400">
+                  <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                     <th className="py-3 px-4">Requested</th>
                     <th className="py-3 px-4">Product / Variant</th>
                     <th className="py-3 px-4">Contact</th>
@@ -826,21 +826,21 @@ export function AdminInventory({
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/80">
+                <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
                   {filteredAlerts.map((alert) => {
                     const alertBusy = alertBusyId === alert.id;
                     return (
-                      <tr key={alert.id} className="hover:bg-zinc-800/30">
-                        <td className="py-3 px-4 text-zinc-400 whitespace-nowrap">
+                      <tr key={alert.id} className="hover:bg-zinc-200/30 dark:hover:bg-zinc-800/30">
+                        <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
                           {formatDateTime(alert.createdAt)}
                         </td>
                         <td className="py-3 px-4">
-                          <p className="font-medium text-white">{alert.productTitle}</p>
+                          <p className="font-medium text-zinc-900 dark:text-white">{alert.productTitle}</p>
                           <p className="text-[11px] font-mono text-zinc-500">
                             {alert.variantSku || alert.sku}
                           </p>
                         </td>
-                        <td className="py-3 px-4 font-mono text-zinc-200">
+                        <td className="py-3 px-4 font-mono text-zinc-800 dark:text-zinc-200">
                           {alert.channel}: {alert.contact}
                         </td>
                         <td className="py-3 px-4">
@@ -858,7 +858,7 @@ export function AdminInventory({
                               )}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
                               <span>WhatsApp</span>
@@ -889,7 +889,7 @@ export function AdminInventory({
                                 setAlertBusyId(null);
                               }
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-700 text-zinc-200 hover:border-gold-500 disabled:opacity-50 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-gold-500 disabled:opacity-50 cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>{alert.status === 'NOTIFIED' ? 'Reopen' : 'Mark Notified'}</span>
@@ -913,7 +913,7 @@ export function AdminInventory({
                               }
                             }}
                             aria-label="Delete alert"
-                            className="p-1.5 rounded border border-zinc-800 text-zinc-500 hover:text-rose-400 disabled:opacity-50 cursor-pointer align-middle"
+                            className="p-1.5 rounded border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-rose-400 disabled:opacity-50 cursor-pointer align-middle"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -930,7 +930,7 @@ export function AdminInventory({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-400">
+                  <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                     <th className="py-3 px-4">Timestamp</th>
                     <th className="py-3 px-4">Product &amp; SKU</th>
                     <th className="py-3 px-4">Type</th>
@@ -939,18 +939,18 @@ export function AdminInventory({
                     <th className="py-3 px-4">Admin</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/80 text-xs">
+                <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80 text-xs">
                   {loading || loadingScopedLogs ? (
                     Array.from({ length: 4 }).map((_, idx) => (
                       <tr key={idx} className="animate-pulse">
                         <td className="py-4 px-4" colSpan={6}>
-                          <div className="h-7 bg-zinc-800/60 rounded" />
+                          <div className="h-7 bg-zinc-200/60 dark:bg-zinc-800/60 rounded" />
                         </td>
                       </tr>
                     ))
                   ) : paginatedLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-sm text-zinc-400">
+                      <td colSpan={6} className="py-12 text-center text-sm text-zinc-600 dark:text-zinc-400">
                         {activeLogSource.length === 0
                           ? 'No inventory movements logged yet.'
                           : 'No movement logs match your selected filters.'}
@@ -958,12 +958,12 @@ export function AdminInventory({
                     </tr>
                   ) : (
                     paginatedLogs.map((entry) => (
-                      <tr key={entry.id} className="hover:bg-zinc-800/35">
-                        <td className="py-3 px-4 font-mono text-zinc-400 whitespace-nowrap">
+                      <tr key={entry.id} className="hover:bg-zinc-200/35 dark:hover:bg-zinc-800/35">
+                        <td className="py-3 px-4 font-mono text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
                           {formatDateTime(entry.timestamp)}
                         </td>
                         <td className="py-3 px-4">
-                          <div className="font-medium text-white truncate max-w-[210px]">
+                          <div className="font-medium text-zinc-900 dark:text-white truncate max-w-[210px]">
                             {entry.productTitle}
                           </div>
                           <div className="text-[11px] font-mono text-zinc-500">{entry.sku}</div>
@@ -976,19 +976,19 @@ export function AdminInventory({
                         </td>
                         <td className="py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap">
                           <span className="text-zinc-500">{entry.previousStock} → </span>
-                          <span className="font-semibold text-white">{entry.newStock}</span>{' '}
+                          <span className="font-semibold text-zinc-900 dark:text-white">{entry.newStock}</span>{' '}
                           <span
                             className={
-                              entry.delta > 0 ? 'text-emerald-400' : 'text-rose-400'
+                              entry.delta > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                             }
                           >
                             ({entry.delta > 0 ? `+${entry.delta}` : entry.delta})
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-zinc-300 max-w-[260px] truncate" title={entry.reason}>
+                        <td className="py-3 px-4 text-zinc-700 dark:text-zinc-300 max-w-[260px] truncate" title={entry.reason}>
                           {entry.reason}
                         </td>
-                        <td className="py-3 px-4 text-zinc-400 whitespace-nowrap">
+                        <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
                           {entry.adminUser}
                         </td>
                       </tr>
@@ -999,7 +999,7 @@ export function AdminInventory({
             </div>
 
             {filteredLogs.length > LOGS_PAGE_SIZE && (
-              <div className="px-4 py-3 border-t border-zinc-800 bg-obsidian-950/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-zinc-400">
+              <div className="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-obsidian-950/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-400">
                 <span className="tabular-nums">
                   Showing {(safeLogPage - 1) * LOGS_PAGE_SIZE + 1}–
                   {Math.min(safeLogPage * LOGS_PAGE_SIZE, filteredLogs.length)} of{' '}
@@ -1010,19 +1010,19 @@ export function AdminInventory({
                     type="button"
                     disabled={safeLogPage <= 1}
                     onClick={() => setLogPage((p) => Math.max(1, p - 1))}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-700 bg-obsidian-900 text-zinc-200 hover:border-gold-500 disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-800 dark:text-zinc-200 hover:border-gold-500 disabled:opacity-40 cursor-pointer"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
                     <span>Prev</span>
                   </button>
-                  <span className="font-mono tabular-nums text-zinc-300">
+                  <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
                     {safeLogPage} / {totalLogPages}
                   </span>
                   <button
                     type="button"
                     disabled={safeLogPage >= totalLogPages}
                     onClick={() => setLogPage((p) => Math.min(totalLogPages, p + 1))}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-700 bg-obsidian-900 text-zinc-200 hover:border-gold-500 disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-800 dark:text-zinc-200 hover:border-gold-500 disabled:opacity-40 cursor-pointer"
                   >
                     <span>Next</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -1035,7 +1035,7 @@ export function AdminInventory({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-400">
+                <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                   <th className="py-3 px-4">Product</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4">Quick Adjust</th>
@@ -1045,18 +1045,18 @@ export function AdminInventory({
                   <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/80 text-xs">
+              <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80 text-xs">
                 {loading ? (
                   Array.from({ length: 4 }).map((_, idx) => (
                     <tr key={idx} className="animate-pulse">
                       <td className="py-4 px-4" colSpan={7}>
-                        <div className="h-8 bg-zinc-800/60 rounded" />
+                        <div className="h-8 bg-zinc-200/60 dark:bg-zinc-800/60 rounded" />
                       </td>
                     </tr>
                   ))
                 ) : filteredProducts.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-sm text-zinc-400">
+                    <td colSpan={7} className="py-12 text-center text-sm text-zinc-600 dark:text-zinc-400">
                       No inventory items match the selected filter.
                     </td>
                   </tr>
@@ -1066,10 +1066,10 @@ export function AdminInventory({
                     const busy = busyId === product.id;
 
                     return (
-                      <tr key={product.id} className="hover:bg-zinc-800/35">
+                      <tr key={product.id} className="hover:bg-zinc-200/35 dark:hover:bg-zinc-800/35">
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-11 h-9 rounded-md overflow-hidden bg-obsidian-950 border border-zinc-800 shrink-0">
+                            <div className="w-11 h-9 rounded-md overflow-hidden bg-obsidian-950 border border-zinc-200 dark:border-zinc-800 shrink-0">
                               <ProductMedia
                                 src={product.images?.[0] || ''}
                                 alt={product.title}
@@ -1079,7 +1079,7 @@ export function AdminInventory({
                             </div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <p className="font-medium text-white truncate max-w-[190px]">
+                                <p className="font-medium text-zinc-900 dark:text-white truncate max-w-[190px]">
                                   {product.title}
                                 </p>
                                 {product.status !== 'ACTIVE' && (
@@ -1105,26 +1105,26 @@ export function AdminInventory({
                             <button
                               type="button"
                               onClick={() => openModal(product)}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-zinc-700 bg-obsidian-950 text-[11px] font-mono tabular-nums text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-[11px] font-mono tabular-nums text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
                               title="Pick a variant SKU to adjust stock"
                             >
-                              <span className="font-semibold text-white">{product.stock}</span>
+                              <span className="font-semibold text-zinc-900 dark:text-white">{product.stock}</span>
                               <span className="text-zinc-500">
                                 ({Object.keys(product.variantStock!).length} var)
                               </span>
                             </button>
                           ) : (
-                            <div className="inline-flex items-center border border-zinc-700 rounded-md bg-obsidian-950">
+                            <div className="inline-flex items-center border border-zinc-300 dark:border-zinc-700 rounded-md bg-obsidian-950">
                               <button
                                 type="button"
                                 disabled={busy || product.stock <= 0}
                                 onClick={() => runQuickDelta(product, -1)}
                                 aria-label={`Decrease stock for ${product.title}`}
-                                className="p-1.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+                                className="p-1.5 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
                               >
                                 <Minus className="w-3 h-3" />
                               </button>
-                              <span className="w-10 text-center font-mono tabular-nums font-medium text-white">
+                              <span className="w-10 text-center font-mono tabular-nums font-medium text-zinc-900 dark:text-white">
                                 {product.stock}
                               </span>
                               <button
@@ -1132,7 +1132,7 @@ export function AdminInventory({
                                 disabled={busy || product.stock >= 100_000}
                                 onClick={() => runQuickDelta(product, 1)}
                                 aria-label={`Increase stock for ${product.title}`}
-                                className="p-1.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+                                className="p-1.5 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
                               >
                                 <Plus className="w-3 h-3" />
                               </button>
@@ -1173,11 +1173,11 @@ export function AdminInventory({
                               }
                             }}
                             aria-label={`Low stock threshold for ${product.title}`}
-                            className="w-14 px-2 py-1 text-center font-mono tabular-nums text-xs rounded border border-zinc-700 bg-obsidian-950 text-zinc-200 focus:outline-none focus:border-gold-500"
+                            className="w-14 px-2 py-1 text-center font-mono tabular-nums text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-gold-500"
                           />
                         </td>
 
-                        <td className="py-3 px-4 text-right font-mono tabular-nums text-zinc-300 whitespace-nowrap">
+                        <td className="py-3 px-4 text-right font-mono tabular-nums text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
                           {formatKes(product.price)}
                         </td>
 
@@ -1192,7 +1192,7 @@ export function AdminInventory({
                               onClick={() => void viewProductHistory(product)}
                               title={`View movement history for ${product.sku}`}
                               aria-label={`View movement history for ${product.title}`}
-                              className="p-1.5 rounded-md border border-zinc-700 bg-obsidian-950 text-zinc-400 hover:border-gold-500/50 hover:text-gold-300 cursor-pointer"
+                              className="p-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-600 dark:text-zinc-400 hover:border-gold-500/50 hover:text-gold-300 cursor-pointer"
                             >
                               <History className="w-3.5 h-3.5" />
                             </button>
@@ -1227,12 +1227,12 @@ export function AdminInventory({
           <div className="absolute inset-0 bg-black/75" onClick={() => setModalProduct(null)} />
           <form
             onSubmit={handleModalSubmit}
-            className="relative z-10 w-full max-w-md bg-obsidian-900 border border-zinc-800 rounded-xl p-6 space-y-4 shadow-2xl"
+            className="relative z-10 w-full max-w-md bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-white">Restock / Adjust Stock</h2>
-                <p className="text-xs text-zinc-400 mt-0.5">
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-white">Restock / Adjust Stock</h2>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                   {modalProduct.title} · <span className="font-mono">{modalProduct.sku}</span>
                 </p>
               </div>
@@ -1240,14 +1240,14 @@ export function AdminInventory({
                 type="button"
                 onClick={() => setModalProduct(null)}
                 aria-label="Close modal"
-                className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+                className="p-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {modalError && (
-              <div className="p-3 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
+              <div className="p-3 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-800 dark:text-rose-200">
                 {modalError}
               </div>
             )}
@@ -1255,7 +1255,7 @@ export function AdminInventory({
             <div className="space-y-3">
               {modalTracksVariants && modalProduct.variantStock && (
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                     Variant SKU (required)
                   </label>
                   <select
@@ -1265,7 +1265,7 @@ export function AdminInventory({
                       setModalVariantSku(e.target.value);
                       setModalError('');
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-mono text-white"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs font-mono text-zinc-900 dark:text-white"
                   >
                     {Object.entries(modalProduct.variantStock).map(([skuKey, count]) => (
                       <option key={skuKey} value={skuKey}>
@@ -1277,7 +1277,7 @@ export function AdminInventory({
               )}
 
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                   Adjustment Type
                 </label>
                 <select
@@ -1293,7 +1293,7 @@ export function AdminInventory({
                       });
                     }
                   }}
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white"
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-sm text-zinc-900 dark:text-white"
                 >
                   <option value="RESTOCK">RESTOCK (add units)</option>
                   <option value="RETURN">RETURN (add returned units)</option>
@@ -1305,7 +1305,7 @@ export function AdminInventory({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                   {adjustmentType === 'CORRECTION'
                     ? 'Quantity Delta (use negative to subtract)'
                     : 'Quantity'}
@@ -1317,12 +1317,12 @@ export function AdminInventory({
                   max={100000}
                   value={quantityInput}
                   onChange={(e) => setQuantityInput(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono tabular-nums text-white"
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-sm font-mono tabular-nums text-zinc-900 dark:text-white"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                   Reason / Reference Note
                 </label>
                 <input
@@ -1331,20 +1331,20 @@ export function AdminInventory({
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   placeholder="e.g. Supplier delivery batch #HH-14"
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white placeholder:text-zinc-500"
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
                 />
               </div>
             </div>
 
-            <div className="p-3 rounded-lg bg-obsidian-950 border border-zinc-800 space-y-1 text-xs">
+            <div className="p-3 rounded-lg bg-obsidian-950 border border-zinc-200 dark:border-zinc-800 space-y-1 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-zinc-400">
+                <span className="text-zinc-600 dark:text-zinc-400">
                   {modalTracksVariants ? `${modalVariantSku} balance` : 'Resulting stock balance'}
                 </span>
                 <span
                   className={`font-mono tabular-nums font-semibold ${
                     previewNewStock < 0 || previewNewStock > 100_000
-                      ? 'text-rose-400'
+                      ? 'text-rose-600 dark:text-rose-400'
                       : 'text-gold-300'
                   }`}
                 >
@@ -1356,7 +1356,7 @@ export function AdminInventory({
                   <span>Combined product total</span>
                   <span
                     className={`font-mono tabular-nums ${
-                      previewTotalStock > 100_000 ? 'text-rose-400' : 'text-zinc-300'
+                      previewTotalStock > 100_000 ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-700 dark:text-zinc-300'
                     }`}
                   >
                     {modalProduct.stock} → {previewTotalStock} units
@@ -1369,7 +1369,7 @@ export function AdminInventory({
               <button
                 type="button"
                 onClick={() => setModalProduct(null)}
-                className="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-zinc-500 cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 cursor-pointer"
               >
                 Cancel
               </button>
@@ -1382,7 +1382,7 @@ export function AdminInventory({
                   previewTotalStock > 100_000 ||
                   previewDelta === 0
                 }
-                className="px-4 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 disabled:opacity-50 cursor-pointer"
               >
                 {busyId === modalProduct.id ? 'Saving...' : 'Apply Adjustment'}
               </button>
@@ -1409,12 +1409,12 @@ export function AdminInventory({
             <div className="absolute inset-0 bg-black/75" onClick={() => setWaModalOpen(false)} />
             <form
               onSubmit={handleWaSaleSubmit}
-              className="relative z-10 w-full max-w-md bg-obsidian-900 border border-zinc-800 rounded-xl p-6 space-y-4 shadow-2xl"
+              className="relative z-10 w-full max-w-md bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4 shadow-2xl"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-semibold text-white">Log WhatsApp Sale</h2>
-                  <p className="text-xs text-zinc-400 mt-0.5">
+                  <h2 className="text-base font-semibold text-zinc-900 dark:text-white">Log WhatsApp Sale</h2>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                     Deduct units sold directly via WhatsApp or walk-in and tag the movement log.
                   </p>
                 </div>
@@ -1422,21 +1422,21 @@ export function AdminInventory({
                   type="button"
                   onClick={() => setWaModalOpen(false)}
                   aria-label="Close modal"
-                  className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+                  className="p-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               {waError && (
-                <div className="p-3 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
+                <div className="p-3 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-800 dark:text-rose-200">
                   {waError}
                 </div>
               )}
 
               <div className="space-y-3">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                     Product
                   </label>
                   <select
@@ -1450,7 +1450,7 @@ export function AdminInventory({
                       setWaError('');
                     }}
                     required
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-sm text-zinc-900 dark:text-white"
                   >
                     {sellableProducts.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -1462,7 +1462,7 @@ export function AdminInventory({
 
                 {selectedWaProduct && waTracksVariants && selectedWaProduct.variantStock && (
                   <div>
-                    <label className="block text-xs font-medium text-zinc-300 mb-1">
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                       Variant SKU (required)
                     </label>
                     <select
@@ -1472,7 +1472,7 @@ export function AdminInventory({
                         setWaVariantSku(e.target.value);
                         setWaError('');
                       }}
-                      className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-mono text-white"
+                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs font-mono text-zinc-900 dark:text-white"
                     >
                       {Object.entries(selectedWaProduct.variantStock).map(([skuKey, count]) => (
                         <option key={skuKey} value={skuKey} disabled={count <= 0}>
@@ -1484,7 +1484,7 @@ export function AdminInventory({
                 )}
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                     Quantity Sold
                   </label>
                   <input
@@ -1494,12 +1494,12 @@ export function AdminInventory({
                     max={Math.max(1, waCurrentStock)}
                     value={waQuantity}
                     onChange={(e) => setWaQuantity(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono tabular-nums text-white"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-sm font-mono tabular-nums text-zinc-900 dark:text-white"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                     Customer / WhatsApp Phone (optional)
                   </label>
                   <input
@@ -1508,12 +1508,12 @@ export function AdminInventory({
                     value={waCustomerRef}
                     onChange={(e) => setWaCustomerRef(e.target.value)}
                     placeholder="e.g. Amina · 0712 345 678"
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white placeholder:text-zinc-500"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                     Delivery / Payment Note (optional)
                   </label>
                   <input
@@ -1522,19 +1522,19 @@ export function AdminInventory({
                     value={waNote}
                     onChange={(e) => setWaNote(e.target.value)}
                     placeholder="e.g. M-Pesa Till, Nyali boda rider"
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white placeholder:text-zinc-500"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
                   />
                 </div>
               </div>
 
               {selectedWaProduct && (
-                <div className="p-3 rounded-lg bg-obsidian-950 border border-zinc-800 flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">
+                <div className="p-3 rounded-lg bg-obsidian-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs">
+                  <span className="text-zinc-600 dark:text-zinc-400">
                     {waTracksVariants ? `${waVariantSku} balance` : 'Resulting stock balance'}
                   </span>
                   <span
                     className={`font-mono tabular-nums font-semibold ${
-                      waNextStock < 0 ? 'text-rose-400' : 'text-emerald-300'
+                      waNextStock < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'
                     }`}
                   >
                     {waCurrentStock} → {waNextStock} units
@@ -1546,7 +1546,7 @@ export function AdminInventory({
                 <button
                   type="button"
                   onClick={() => setWaModalOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-zinc-500 cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1558,7 +1558,7 @@ export function AdminInventory({
                     waQuantity < 1 ||
                     waNextStock < 0
                   }
-                  className="px-4 py-2 rounded-lg bg-emerald-500 text-obsidian-950 text-xs font-semibold hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-emerald-500 text-[#09090B] text-xs font-semibold hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
                 >
                   {waSaving ? 'Logging Sale...' : 'Deduct Sale'}
                 </button>

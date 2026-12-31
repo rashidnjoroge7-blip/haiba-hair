@@ -5,6 +5,7 @@ import { mapFirebaseAuthError } from '../../lib/authUtils';
 import { auth, googleProvider } from '../../lib/firebase';
 import { checkAdminAccess } from '../../lib/storeService';
 import { GoogleSignInButton } from '../GoogleSignInButton';
+import { ThemeToggle } from '../ThemeToggle';
 
 interface AdminLoginProps {
   onSuccess: () => void;
@@ -72,16 +73,19 @@ export function AdminLogin({
   };
 
   return (
-    <div className="min-h-screen bg-obsidian-950 flex flex-col items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md bg-obsidian-900 border border-zinc-800 rounded-xl p-8 space-y-6">
+    <div className="relative min-h-screen bg-obsidian-950 flex flex-col items-center justify-center px-4 py-12">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
+        <ThemeToggle />
+      </div>
+      <div className="w-full max-w-md bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-8 space-y-6">
         <div className="space-y-2">
           <div className="w-10 h-10 rounded-lg bg-gold-500/15 border border-gold-500/35 flex items-center justify-center text-gold-400">
             <Lock className="w-5 h-5" />
           </div>
-          <h1 className="font-display text-2xl font-medium text-white pt-1">
+          <h1 className="font-display text-2xl font-medium text-zinc-900 dark:text-white pt-1">
             Haiba<span className="text-gold-400">Hair</span> Admin
           </h1>
-          <p className="text-sm text-zinc-400 leading-relaxed">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
             Sign in with your verified administrator Google account to manage haibahair.co.ke inventory, orders, delivery rates, and Pesapal settings.
           </p>
         </div>
@@ -89,7 +93,7 @@ export function AdminLogin({
         {errorMsg && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 p-3.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-200 leading-relaxed"
+            className="flex items-start gap-2.5 p-3.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-800 dark:text-rose-200 leading-relaxed"
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
@@ -108,11 +112,11 @@ export function AdminLogin({
           On mobile, open this page in Chrome or Safari if an in-app browser blocks the Google sign-in popup.
         </p>
 
-        <div className="pt-4 border-t border-zinc-800 flex items-center justify-between text-xs text-zinc-500">
+        <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-500">
           <button
             type="button"
             onClick={onBackToStore}
-            className="inline-flex items-center gap-1.5 text-zinc-300 hover:text-gold-300 cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-zinc-700 dark:text-zinc-300 hover:text-gold-300 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Storefront</span>

@@ -56,14 +56,14 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
     return (
       <main className="max-w-xl mx-auto px-4 sm:px-6 lg:px-8 py-28 text-center">
         <p className="font-mono text-xs text-gold-400 tracking-widest uppercase mb-3">Error 404</p>
-        <h1 className="font-display text-4xl font-medium text-white mb-3">Page not found</h1>
-        <p className="text-sm text-zinc-400 leading-relaxed mb-7">
+        <h1 className="font-display text-4xl font-medium text-zinc-900 dark:text-white mb-3">Page not found</h1>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed mb-7">
           The page you are looking for may have moved, been archived, or no longer exists.
         </p>
         <button
           type="button"
           onClick={onBackToShop}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-sm font-semibold hover:bg-gold-400 cursor-pointer"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-gold-500 text-[#09090B] text-sm font-semibold hover:bg-gold-400 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Collection</span>
@@ -161,29 +161,29 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
       <button
         type="button"
         onClick={onBackToShop}
-        className="inline-flex items-center gap-2 text-xs font-medium text-zinc-400 hover:text-gold-300 mb-8 cursor-pointer"
+        className="inline-flex items-center gap-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-gold-300 mb-8 cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" />
         <span>Back to Collection</span>
       </button>
 
-      <h1 className="font-display text-3xl sm:text-4xl font-medium text-white">{pageData.title}</h1>
-      <p className="text-sm text-zinc-400 mt-2">{pageData.subtitle}</p>
+      <h1 className="font-display text-3xl sm:text-4xl font-medium text-zinc-900 dark:text-white">{pageData.title}</h1>
+      <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-2">{pageData.subtitle}</p>
 
-      <div className="mt-10 space-y-8 border-t border-zinc-800 pt-8">
+      <div className="mt-10 space-y-8 border-t border-zinc-200 dark:border-zinc-800 pt-8">
         {pageData.sections.map((section) => (
           <section key={section.heading} className="space-y-2">
             <h2 className="text-base font-semibold text-gold-300">{section.heading}</h2>
-            <p className="text-sm text-zinc-300 leading-relaxed">{section.body}</p>
+            <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">{section.body}</p>
           </section>
         ))}
 
         {page === 'privacy' && (
-          <section className="space-y-4 pt-6 border-t border-zinc-800">
+          <section className="space-y-4 pt-6 border-t border-zinc-200 dark:border-zinc-800">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-gold-400 shrink-0" />
-                <h2 className="text-base font-semibold text-white">Submit a Data Rights Request</h2>
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-white">Submit a Data Rights Request</h2>
               </div>
               <button
                 type="button"
@@ -193,23 +193,23 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
                 Manage browser storage
               </button>
             </div>
-            <p className="text-xs text-zinc-400 leading-relaxed">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
               Exercise your rights under the Kenya Data Protection Act (2019). Requests are reviewed privately by our team—we will verify your contact details before sharing or modifying any record.
             </p>
 
             {submittedRef ? (
               <div className="p-5 rounded-xl bg-emerald-500/10 border border-emerald-500/35 space-y-2">
-                <div className="flex items-center gap-2 text-emerald-300">
+                <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
                   <CheckCircle2 className="w-5 h-5 shrink-0" />
                   <p className="text-sm font-semibold">Request received</p>
                 </div>
-                <p className="text-xs text-zinc-200 leading-relaxed">
+                <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed">
                   Reference ID: <span className="font-mono text-gold-300">{submittedRef}</span>. Please keep this reference for follow-up via WhatsApp or phone.
                 </p>
                 <button
                   type="button"
                   onClick={() => setSubmittedRef('')}
-                  className="mt-1 text-xs font-medium text-zinc-300 hover:text-white underline cursor-pointer"
+                  className="mt-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white underline cursor-pointer"
                 >
                   Submit another request
                 </button>
@@ -217,17 +217,17 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
             ) : (
               <form
                 onSubmit={handleSubmitDataRequest}
-                className="rounded-xl bg-obsidian-900 border border-zinc-800 p-5 space-y-4"
+                className="rounded-xl bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 p-5 space-y-4"
               >
                 <div className="space-y-1.5">
-                  <label htmlFor="dsar-type" className="block text-xs font-medium text-zinc-300">
+                  <label htmlFor="dsar-type" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                     Request Type
                   </label>
                   <select
                     id="dsar-type"
                     value={requestType}
                     onChange={(e) => setRequestType(e.target.value as DataRequestType)}
-                    className="w-full px-3 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-700 text-sm text-white focus:outline-none focus:border-gold-500"
+                    className="w-full px-3 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-300 dark:border-zinc-700 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-gold-500"
                   >
                     {REQUEST_TYPE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -242,7 +242,7 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label htmlFor="dsar-contact" className="block text-xs font-medium text-zinc-300">
+                    <label htmlFor="dsar-contact" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                       Email or Kenyan Phone *
                     </label>
                     <input
@@ -253,11 +253,11 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
                       value={contact}
                       onChange={(e) => setContact(e.target.value)}
                       placeholder="0712345678 or name@example.com"
-                      className="w-full px-3 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-700 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+                      className="w-full px-3 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-300 dark:border-zinc-700 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label htmlFor="dsar-ref" className="block text-xs font-medium text-zinc-300">
+                    <label htmlFor="dsar-ref" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                       Order Reference (optional)
                     </label>
                     <input
@@ -267,13 +267,13 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
                       value={orderReference}
                       onChange={(e) => setOrderReference(e.target.value.toUpperCase())}
                       placeholder="e.g. HBH-..."
-                      className="w-full px-3 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-700 text-sm font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+                      className="w-full px-3 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-300 dark:border-zinc-700 text-sm font-mono text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="dsar-details" className="block text-xs font-medium text-zinc-300">
+                  <label htmlFor="dsar-details" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                     Additional Details (optional)
                   </label>
                   <textarea
@@ -283,7 +283,7 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
                     value={details}
                     onChange={(e) => setDetails(e.target.value)}
                     placeholder="Tell us what you would like updated, exported, or removed..."
-                    className="w-full px-3 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-700 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500 resize-y"
+                    className="w-full px-3 py-2.5 rounded-lg bg-obsidian-950 border border-zinc-300 dark:border-zinc-700 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-gold-500 resize-y"
                   />
                   <p className="text-[11px] text-zinc-500 text-right tabular-nums">
                     {details.length}/500
@@ -291,7 +291,7 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
                 </div>
 
                 {formError && (
-                  <p role="alert" className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
+                  <p role="alert" className="text-xs text-rose-700 dark:text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
                     {formError}
                   </p>
                 )}
@@ -303,7 +303,7 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-4 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 transition-colors cursor-pointer"
+                    className="px-4 py-2.5 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 transition-colors cursor-pointer"
                   >
                     {submitting ? 'Submitting...' : 'Submit Request'}
                   </button>
@@ -314,7 +314,7 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
         )}
 
         {page === 'shipping' && (
-          <section className="space-y-3 pt-4 border-t border-zinc-800">
+          <section className="space-y-3 pt-4 border-t border-zinc-200 dark:border-zinc-800">
             <h2 className="text-base font-semibold text-gold-300">Current Delivery Zones &amp; Fees</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {settings.deliveryZones
@@ -322,10 +322,10 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
                 .map((zone) => (
                   <div
                     key={zone.id}
-                    className="p-3.5 rounded-lg bg-obsidian-900 border border-zinc-800 flex items-baseline justify-between gap-3"
+                    className="p-3.5 rounded-lg bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 flex items-baseline justify-between gap-3"
                   >
                     <div>
-                      <p className="text-sm font-medium text-white">{zone.name}</p>
+                      <p className="text-sm font-medium text-zinc-900 dark:text-white">{zone.name}</p>
                       <p className="text-xs text-zinc-500 mt-0.5">{zone.eta}</p>
                     </div>
                     <span className="text-xs font-mono tabular-nums text-gold-300 shrink-0">
@@ -337,7 +337,7 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
           </section>
         )}
 
-        <div className="pt-6 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-4">
+        <div className="pt-6 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-4">
           <p className="text-xs text-zinc-500">Questions about your order or fit?</p>
           <a
             href={getWhatsAppHref(
@@ -346,9 +346,9 @@ export function InfoPages({ page, settings, onBackToShop }: InfoPagesProps) {
             )}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300"
           >
-            <MessageCircle className="w-4 h-4 text-[#4ade80]" />
+            <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-[#4ade80]" />
             <span>Chat on WhatsApp</span>
           </a>
         </div>

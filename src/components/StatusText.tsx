@@ -6,11 +6,11 @@ export function StatusBadge({
   tone: 'success' | 'warning' | 'danger' | 'neutral' | 'info';
 }) {
   const styles: Record<typeof tone, string> = {
-    success: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    success: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
     warning: 'bg-gold-500/15 text-gold-300 border-gold-500/35',
-    danger: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+    danger: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
     info: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
-    neutral: 'bg-zinc-800 text-zinc-300 border-zinc-700',
+    neutral: 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700',
   };
 
   return (

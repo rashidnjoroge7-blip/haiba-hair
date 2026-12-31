@@ -249,10 +249,10 @@ export function AdminProducts({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-zinc-900 dark:text-white">
             Products Catalog
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
             Create, edit, publish, and organize HaibaHair units synced live to the storefront API.
           </p>
         </div>
@@ -261,7 +261,7 @@ export function AdminProducts({
             type="button"
             onClick={handleExportCsv}
             disabled={filtered.length === 0}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-4 h-4" />
             <span>Export CSV</span>
@@ -269,7 +269,7 @@ export function AdminProducts({
           <button
             type="button"
             onClick={() => setCsvImportOpen(true)}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Upload className="w-4 h-4" />
             <span>Import CSV</span>
@@ -277,7 +277,7 @@ export function AdminProducts({
           <button
             type="button"
             onClick={onNewProduct}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>New Product</span>
@@ -289,11 +289,11 @@ export function AdminProducts({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 rounded-xl bg-gold-500/10 border border-gold-500/35">
           <div className="flex items-start gap-3">
             <Database className="w-4 h-4 text-gold-300 shrink-0 mt-0.5" />
-            <div className="text-xs text-zinc-200">
+            <div className="text-xs text-zinc-800 dark:text-zinc-200">
               <span className="font-semibold text-gold-300">Firestore products collection is empty.</span>{' '}
               Showing starter preview items until you seed them into your live database.
               {databaseStatus.lastError && (
-                <p className="text-rose-300 mt-1 break-words">{databaseStatus.lastError}</p>
+                <p className="text-rose-700 dark:text-rose-300 mt-1 break-words">{databaseStatus.lastError}</p>
               )}
             </div>
           </div>
@@ -301,7 +301,7 @@ export function AdminProducts({
             type="button"
             disabled={seeding}
             onClick={handleSeed}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Database className="w-3.5 h-3.5" />
             <span>{seeding ? 'Seeding...' : 'Seed Products to Database'}</span>
@@ -310,7 +310,7 @@ export function AdminProducts({
       )}
 
       {/* Filters Toolbar */}
-      <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
+      <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
         <div className="flex flex-col sm:flex-row gap-3 flex-1">
           <div className="relative flex-1 max-w-xs">
             <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -319,14 +319,14 @@ export function AdminProducts({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search title, SKU, texture, tag..."
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-950 text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35"
             />
           </div>
 
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="px-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-950 text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+            className="px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
           >
             {availableCategories.map((c) => (
               <option key={c} value={c}>
@@ -336,7 +336,7 @@ export function AdminProducts({
           </select>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-obsidian-950 border border-zinc-800 rounded-lg overflow-x-auto">
+        <div className="flex items-center gap-1 p-1 bg-obsidian-950 border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-x-auto">
           {(
             [
               { id: 'ALL', label: `All (${products.length})` },
@@ -351,8 +351,8 @@ export function AdminProducts({
               onClick={() => setStatusTab(tab.id)}
               className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                 statusTab === tab.id
-                  ? 'bg-gold-500 text-obsidian-950 font-semibold'
-                  : 'text-zinc-400 hover:text-white'
+                  ? 'bg-gold-500 text-[#09090B] font-semibold'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
               {tab.label}
@@ -362,11 +362,11 @@ export function AdminProducts({
       </div>
 
       {/* Table */}
-      <div className="bg-obsidian-900 border border-zinc-800 rounded-xl overflow-hidden">
+      <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-400">
+              <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                 <th className="py-3 px-4">Product</th>
                 <th className="py-3 px-4">Category</th>
                 <th className="py-3 px-4">Price</th>
@@ -376,18 +376,18 @@ export function AdminProducts({
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/80 text-xs">
+            <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80 text-xs">
               {loading ? (
                 Array.from({ length: 4 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
                     <td className="py-4 px-4" colSpan={7}>
-                      <div className="h-8 bg-zinc-800/60 rounded" />
+                      <div className="h-8 bg-zinc-200/60 dark:bg-zinc-800/60 rounded" />
                     </td>
                   </tr>
                 ))
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-zinc-400">
+                  <td colSpan={7} className="py-12 text-center text-sm text-zinc-600 dark:text-zinc-400">
                     No products match your current filter.
                   </td>
                 </tr>
@@ -397,10 +397,10 @@ export function AdminProducts({
                   const busy = busyId === product.id;
 
                   return (
-                    <tr key={product.id} className="hover:bg-zinc-800/35">
+                    <tr key={product.id} className="hover:bg-zinc-200/35 dark:hover:bg-zinc-800/35">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-12 h-9 rounded-md overflow-hidden bg-obsidian-950 border border-zinc-800 shrink-0">
+                          <div className="w-12 h-9 rounded-md overflow-hidden bg-obsidian-950 border border-zinc-200 dark:border-zinc-800 shrink-0">
                             <ProductMedia
                               src={product.images?.[0] || ''}
                               alt={product.title}
@@ -409,19 +409,19 @@ export function AdminProducts({
                             />
                           </div>
                           <div className="min-w-0">
-                            <p className="font-medium text-white truncate max-w-[230px]">
+                            <p className="font-medium text-zinc-900 dark:text-white truncate max-w-[230px]">
                               {product.title}
                             </p>
                             <p className="text-[11px] font-mono text-zinc-500">
                               {product.sku}
                               {(product.images?.length || 0) > 1 && (
-                                <span className="ml-2 font-sans text-[10px] text-zinc-400">
+                                <span className="ml-2 font-sans text-[10px] text-zinc-600 dark:text-zinc-400">
                                   · {product.images.length} photos
                                 </span>
                               )}
                             </p>
                             {(product.texture || product.densities?.length || product.colors?.length) && (
-                              <p className="text-[10px] text-zinc-400 truncate max-w-[230px] mt-0.5">
+                              <p className="text-[10px] text-zinc-600 dark:text-zinc-400 truncate max-w-[230px] mt-0.5">
                                 {[
                                   product.texture,
                                   product.densities?.length ? product.densities.join('/') : '',
@@ -435,7 +435,7 @@ export function AdminProducts({
                         </div>
                       </td>
 
-                      <td className="py-3 px-4 text-zinc-300 whitespace-nowrap">
+                      <td className="py-3 px-4 text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
                         {product.category}
                       </td>
 
@@ -466,13 +466,13 @@ export function AdminProducts({
                               value={stockDraft}
                               onChange={(e) => setStockDraft(e.target.value)}
                               aria-label={`New stock for ${product.title}`}
-                              className="w-16 px-2 py-1 text-xs font-mono tabular-nums rounded border border-gold-500/70 bg-obsidian-950 text-white focus:outline-none focus:ring-1 focus:ring-gold-500"
+                              className="w-16 px-2 py-1 text-xs font-mono tabular-nums rounded border border-gold-500/70 bg-obsidian-950 text-zinc-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-gold-500"
                             />
                             <button
                               type="submit"
                               disabled={busy}
                               aria-label="Save stock"
-                              className="p-1 rounded bg-gold-500 text-obsidian-950 hover:bg-gold-400 disabled:opacity-50 cursor-pointer"
+                              className="p-1 rounded bg-gold-500 text-[#09090B] hover:bg-gold-400 disabled:opacity-50 cursor-pointer"
                             >
                               <Check className="w-3 h-3" />
                             </button>
@@ -480,7 +480,7 @@ export function AdminProducts({
                               type="button"
                               onClick={() => setEditingStockId(null)}
                               aria-label="Cancel stock edit"
-                              className="p-1 rounded border border-zinc-700 text-zinc-400 hover:text-white cursor-pointer"
+                              className="p-1 rounded border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -560,7 +560,7 @@ export function AdminProducts({
                             type="button"
                             disabled={busy}
                             onClick={() => runUpdate(product.id, { status: 'DRAFT' })}
-                            className="px-2.5 py-1 rounded border border-zinc-700 text-[11px] font-medium text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                            className="px-2.5 py-1 rounded border border-zinc-300 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
                           >
                             Restore Draft
                           </button>
@@ -588,7 +588,7 @@ export function AdminProducts({
                           <button
                             type="button"
                             onClick={() => onEditProduct(product.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-zinc-700 text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                             <span>Edit</span>
@@ -600,7 +600,7 @@ export function AdminProducts({
                               onClick={() => onDuplicateProduct(product)}
                               title="Duplicate as draft"
                               aria-label={`Duplicate ${product.title}`}
-                              className="p-1.5 rounded-md border border-zinc-700 text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                              className="p-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
                             >
                               <Copy className="w-3.5 h-3.5" />
                             </button>
@@ -612,7 +612,7 @@ export function AdminProducts({
                               onClick={() => onViewLive(product.slug)}
                               title="View live product page"
                               aria-label={`View live ${product.title}`}
-                              className="p-1.5 rounded-md border border-zinc-700 text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                              className="p-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                             </button>
@@ -622,7 +622,7 @@ export function AdminProducts({
                               onClick={() => onViewLive(product.slug)}
                               title={`Preview ${product.status.toLowerCase()} product`}
                               aria-label={`Preview ${product.title}`}
-                              className="p-1.5 rounded-md border border-zinc-700 text-gold-300 hover:border-gold-500 hover:text-gold-200 cursor-pointer"
+                              className="p-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-gold-300 hover:border-gold-500 hover:text-gold-200 cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
@@ -635,7 +635,7 @@ export function AdminProducts({
                               onClick={() => setArchiveTarget(product)}
                               title="Archive product"
                               aria-label={`Archive ${product.title}`}
-                              className="p-1.5 rounded-md border border-zinc-700 text-zinc-400 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer"
+                              className="p-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer"
                             >
                               <Archive className="w-3.5 h-3.5" />
                             </button>
@@ -660,19 +660,19 @@ export function AdminProducts({
           aria-label="Confirm archive product"
         >
           <div className="absolute inset-0 bg-black/75" onClick={() => setArchiveTarget(null)} />
-          <div className="relative z-10 w-full max-w-md bg-obsidian-900 border border-zinc-800 rounded-xl p-6 space-y-4 shadow-2xl">
+          <div className="relative z-10 w-full max-w-md bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-white">Archive Product?</h2>
-                <p className="text-xs text-zinc-400 mt-1">
-                  This hides <span className="text-white font-medium">{archiveTarget.title}</span> from the storefront while preserving historical order records.
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-white">Archive Product?</h2>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
+                  This hides <span className="text-zinc-900 dark:text-white font-medium">{archiveTarget.title}</span> from the storefront while preserving historical order records.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setArchiveTarget(null)}
                 aria-label="Close modal"
-                className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+                className="p-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -681,7 +681,7 @@ export function AdminProducts({
               <button
                 type="button"
                 onClick={() => setArchiveTarget(null)}
-                className="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-zinc-500 cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-zinc-500 cursor-pointer"
               >
                 Cancel
               </button>

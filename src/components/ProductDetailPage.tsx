@@ -242,12 +242,12 @@ export function ProductDetailPage({
   if (!effectiveProduct) {
     return (
       <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-24 text-center">
-        <h1 className="font-display text-3xl text-white mb-3">Piece not found</h1>
-        <p className="text-sm text-zinc-400 mb-6">This unit may have been archived or sold through.</p>
+        <h1 className="font-display text-3xl text-zinc-900 dark:text-white mb-3">Piece not found</h1>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-6">This unit may have been archived or sold through.</p>
         <button
           type="button"
           onClick={onBack}
-          className="px-5 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-sm font-semibold hover:bg-gold-400 cursor-pointer"
+          className="px-5 py-2.5 rounded-lg bg-gold-500 text-[#09090B] text-sm font-semibold hover:bg-gold-400 cursor-pointer"
         >
           Back to Collection
         </button>
@@ -444,7 +444,7 @@ export function ProductDetailPage({
             <button
               type="button"
               onClick={onBackToAdmin}
-              className="px-3 py-1.5 rounded-lg bg-gold-500 text-obsidian-950 font-semibold hover:bg-gold-400 cursor-pointer shrink-0"
+              className="px-3 py-1.5 rounded-lg bg-gold-500 text-[#09090B] font-semibold hover:bg-gold-400 cursor-pointer shrink-0"
             >
               Back to Products
             </button>
@@ -455,7 +455,7 @@ export function ProductDetailPage({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-2 text-xs font-medium text-zinc-400 hover:text-gold-300 mb-8 cursor-pointer"
+        className="inline-flex items-center gap-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-gold-300 mb-8 cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" />
         <span>Back to Collection</span>
@@ -473,7 +473,7 @@ export function ProductDetailPage({
             category={effectiveProduct.category}
           />
           {specRows.length > 0 && (
-            <div className="pt-5 border-t border-zinc-800 space-y-2.5">
+            <div className="pt-5 border-t border-zinc-200 dark:border-zinc-800 space-y-2.5">
               <h2 className="text-xs font-semibold text-gold-300 tracking-wide">
                 Hair Specifications
               </h2>
@@ -481,7 +481,7 @@ export function ProductDetailPage({
                 {specRows.map((row) => (
                   <div
                     key={row.label}
-                    className="px-3.5 py-2.5 rounded-lg bg-obsidian-900 border border-zinc-800/80"
+                    className="px-3.5 py-2.5 rounded-lg bg-obsidian-900 border border-zinc-200/80 dark:border-zinc-800/80"
                   >
                     <dt className="text-[11px] text-zinc-500">{row.label}</dt>
                     <dd className="text-zinc-100 font-medium mt-0.5">{row.value}</dd>
@@ -491,14 +491,14 @@ export function ProductDetailPage({
             </div>
           )}
           {effectiveProduct.details && (
-            <div className="pt-5 border-t border-zinc-800 text-xs text-zinc-400 leading-relaxed">
+            <div className="pt-5 border-t border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
               <span className="font-semibold text-gold-300">Specifications: </span>
               {effectiveProduct.details}
             </div>
           )}
 
           {/* Buyer Care, Cap Fit & Delivery Guides */}
-          <div className="border-t border-zinc-800 divide-y divide-zinc-800">
+          <div className="border-t border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
             {BUYER_GUIDES.map((guide) => {
               const isOpen = openGuideId === guide.id;
               const body =
@@ -511,7 +511,7 @@ export function ProductDetailPage({
                     type="button"
                     onClick={() => setOpenGuideId(isOpen ? null : guide.id)}
                     aria-expanded={isOpen}
-                    className="w-full py-4 flex items-center justify-between gap-4 text-left text-sm font-medium text-white hover:text-gold-300 transition-colors cursor-pointer"
+                    className="w-full py-4 flex items-center justify-between gap-4 text-left text-sm font-medium text-zinc-900 dark:text-white hover:text-gold-300 transition-colors cursor-pointer"
                   >
                     <span>{guide.title}</span>
                     <ChevronDown
@@ -521,7 +521,7 @@ export function ProductDetailPage({
                     />
                   </button>
                   {isOpen && (
-                    <p className="pb-4 text-xs sm:text-[13px] text-zinc-400 leading-relaxed max-w-2xl">
+                    <p className="pb-4 text-xs sm:text-[13px] text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
                       {body}
                     </p>
                   )}
@@ -534,7 +534,7 @@ export function ProductDetailPage({
         <div className="lg:col-span-5 lg:sticky lg:top-28 space-y-6">
           <div>
             <div className="flex items-center justify-between gap-3 mb-2">
-              <span className="text-xs text-zinc-400">
+              <span className="text-xs text-zinc-600 dark:text-zinc-400">
                 {effectiveProduct.category} · <span className="font-mono text-zinc-500">{activeSku}</span>
               </span>
               <StatusBadge
@@ -549,7 +549,7 @@ export function ProductDetailPage({
               />
             </div>
 
-            <h1 className="font-display text-3xl sm:text-4xl font-medium text-white leading-tight text-balance">
+            <h1 className="font-display text-3xl sm:text-4xl font-medium text-zinc-900 dark:text-white leading-tight text-balance">
               {effectiveProduct.title}
             </h1>
 
@@ -562,7 +562,7 @@ export function ProductDetailPage({
                   <span className="text-sm font-mono tabular-nums text-zinc-500 line-through">
                     {formatKes(activeCompareAtKes)}
                   </span>
-                  <span className="text-xs font-semibold text-emerald-300 tabular-nums">
+                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
                     Save {Math.round(((activeCompareAtKes - activePriceKes) / activeCompareAtKes) * 100)}%
                   </span>
                 </>
@@ -575,15 +575,15 @@ export function ProductDetailPage({
             </div>
           </div>
 
-          <p className="text-sm text-zinc-300 leading-relaxed">{effectiveProduct.description}</p>
+          <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">{effectiveProduct.description}</p>
 
           {/* Interactive Length / Lace / Size Selectors */}
           {variantConfig && (
-            <div className="space-y-4 pt-1 border-t border-zinc-800/80">
+            <div className="space-y-4 pt-1 border-t border-zinc-200/80 dark:border-zinc-800/80">
               <div className="pt-3">
                 <div className="flex items-baseline justify-between gap-2 mb-2">
                   <div className="flex items-center gap-3">
-                    <span className="text-xs font-medium text-zinc-300">
+                    <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
                       {variantConfig.primaryLabel}
                     </span>
                     <button
@@ -612,8 +612,8 @@ export function ProductDetailPage({
                         onClick={() => setPrimaryId(option.id)}
                         className={`min-h-10 px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           active
-                            ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
-                            : 'bg-obsidian-900 border-zinc-700 text-zinc-200 hover:border-gold-500/60 hover:text-white'
+                            ? 'bg-gold-500 border-gold-500 text-[#09090B] font-semibold'
+                            : 'bg-obsidian-900 border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-gold-500/60 hover:text-zinc-950 dark:hover:text-white'
                         }`}
                       >
                         {option.label}
@@ -626,7 +626,7 @@ export function ProductDetailPage({
               {variantConfig.secondaryOptions && variantConfig.secondaryLabel && (
                 <div>
                   <div className="flex items-baseline justify-between gap-2 mb-2">
-                    <span className="text-xs font-medium text-zinc-300">
+                    <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
                       {variantConfig.secondaryLabel}
                     </span>
                     {selectedSecondaryOption && (
@@ -646,8 +646,8 @@ export function ProductDetailPage({
                           onClick={() => setSecondaryId(option.id)}
                           className={`min-h-10 px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                             active
-                              ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
-                              : 'bg-obsidian-900 border-zinc-700 text-zinc-200 hover:border-gold-500/60 hover:text-white'
+                              ? 'bg-gold-500 border-gold-500 text-[#09090B] font-semibold'
+                              : 'bg-obsidian-900 border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-gold-500/60 hover:text-zinc-950 dark:hover:text-white'
                           }`}
                         >
                           {option.label}
@@ -662,11 +662,11 @@ export function ProductDetailPage({
 
           {/* Product-Specific Color & Density Selectors */}
           {(resolvedColors.length > 0 || resolvedDensities.length > 0) && (
-            <div className="space-y-4 pt-3 border-t border-zinc-800/80">
+            <div className="space-y-4 pt-3 border-t border-zinc-200/80 dark:border-zinc-800/80">
               {resolvedColors.length > 0 && (
                 <div>
                   <div className="flex items-baseline justify-between gap-2 mb-2">
-                    <span className="text-xs font-medium text-zinc-300">Color / Shade</span>
+                    <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Color / Shade</span>
                     <span className="text-xs font-mono text-gold-300">
                       {selectedColor || resolvedColors[0]}
                     </span>
@@ -682,8 +682,8 @@ export function ProductDetailPage({
                           onClick={() => setSelectedColor(shade)}
                           className={`min-h-9 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
-                              : 'bg-obsidian-900 border-zinc-700 text-zinc-200 hover:border-gold-500/60 hover:text-white'
+                              ? 'bg-gold-500 border-gold-500 text-[#09090B] font-semibold'
+                              : 'bg-obsidian-900 border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-gold-500/60 hover:text-zinc-950 dark:hover:text-white'
                           }`}
                         >
                           {shade}
@@ -697,7 +697,7 @@ export function ProductDetailPage({
               {resolvedDensities.length > 0 && (
                 <div>
                   <div className="flex items-baseline justify-between gap-2 mb-2">
-                    <span className="text-xs font-medium text-zinc-300">Density</span>
+                    <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Density</span>
                     <span className="text-xs font-mono text-gold-300">
                       {selectedDensity || resolvedDensities[0]}
                     </span>
@@ -713,8 +713,8 @@ export function ProductDetailPage({
                           onClick={() => setSelectedDensity(density)}
                           className={`min-h-9 px-3 py-1.5 rounded-lg text-xs font-mono font-medium border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
-                              : 'bg-obsidian-900 border-zinc-700 text-zinc-200 hover:border-gold-500/60 hover:text-white'
+                              ? 'bg-gold-500 border-gold-500 text-[#09090B] font-semibold'
+                              : 'bg-obsidian-900 border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-gold-500/60 hover:text-zinc-950 dark:hover:text-white'
                           }`}
                         >
                           {density}
@@ -736,12 +736,12 @@ export function ProductDetailPage({
                     key={tag}
                     type="button"
                     onClick={() => onSearchTag(tag)}
-                    className="px-2 py-0.5 rounded border border-zinc-800 bg-obsidian-900 text-zinc-300 hover:border-gold-500/60 hover:text-gold-300 transition-colors cursor-pointer"
+                    className="px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-800 bg-obsidian-900 text-zinc-700 dark:text-zinc-300 hover:border-gold-500/60 hover:text-gold-300 transition-colors cursor-pointer"
                   >
                     {tag}
                   </button>
                 ) : (
-                  <span key={tag} className="text-zinc-400">
+                  <span key={tag} className="text-zinc-600 dark:text-zinc-400">
                     {tag}
                   </span>
                 ),
@@ -752,17 +752,17 @@ export function ProductDetailPage({
           {/* Quantity, Add to Bag & WhatsApp Checkout */}
           <div className="pt-2 space-y-3">
             <div className="flex items-center gap-3">
-              <div className="inline-flex items-center border border-zinc-700 rounded-lg bg-obsidian-900 h-12">
+              <div className="inline-flex items-center border border-zinc-300 dark:border-zinc-700 rounded-lg bg-obsidian-900 h-12">
                 <button
                   type="button"
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
                   disabled={maxAddable <= 0 || qty <= 1}
                   aria-label="Decrease quantity"
-                  className="px-3.5 h-full text-zinc-300 hover:text-white disabled:opacity-35 cursor-pointer"
+                  className="px-3.5 h-full text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white disabled:opacity-35 cursor-pointer"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
-                <span className="w-10 text-center text-sm font-mono tabular-nums font-medium text-white">
+                <span className="w-10 text-center text-sm font-mono tabular-nums font-medium text-zinc-900 dark:text-white">
                   {maxAddable > 0 ? Math.min(qty, maxAddable) : 0}
                 </span>
                 <button
@@ -770,7 +770,7 @@ export function ProductDetailPage({
                   onClick={() => setQty((q) => Math.min(maxAddable, q + 1))}
                   disabled={maxAddable <= 0 || qty >= maxAddable}
                   aria-label="Increase quantity"
-                  className="px-3.5 h-full text-zinc-300 hover:text-white disabled:opacity-35 cursor-pointer"
+                  className="px-3.5 h-full text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white disabled:opacity-35 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -782,10 +782,10 @@ export function ProductDetailPage({
                 onClick={handleAdd}
                 className={`flex-1 h-12 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
                   maxAddable <= 0 || isUnpublishedPreview
-                    ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                    ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500 cursor-not-allowed'
                     : addedFlash
                     ? 'bg-emerald-600 text-white cursor-pointer'
-                    : 'bg-gold-500 text-obsidian-950 hover:bg-gold-400 cursor-pointer'
+                    : 'bg-gold-500 text-[#09090B] hover:bg-gold-400 cursor-pointer'
                 }`}
               >
                 {isUnpublishedPreview ? (
@@ -813,7 +813,7 @@ export function ProductDetailPage({
                 className={`w-12 h-12 rounded-lg border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                   isSaved
                     ? 'bg-gold-500/15 border-gold-400/70 text-gold-400'
-                    : 'bg-obsidian-900 border-zinc-700 text-zinc-200 hover:border-gold-400/70 hover:text-gold-300'
+                    : 'bg-obsidian-900 border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-gold-400/70 hover:text-gold-300'
                 }`}
               >
                 <Heart className={`w-4 h-4 ${isSaved ? 'fill-gold-400' : ''}`} />
@@ -821,7 +821,7 @@ export function ProductDetailPage({
             </div>
 
             {usedInCartForSelection > 0 && (
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 You already have {usedInCartForSelection} unit{usedInCartForSelection === 1 ? '' : 's'} of{' '}
                 {hasVariantStockMap ? 'this option' : 'this piece'} in your bag.
               </p>
@@ -834,8 +834,8 @@ export function ProductDetailPage({
                 className="rounded-xl border border-gold-500/35 bg-obsidian-900 p-4 space-y-3 scroll-mt-24"
               >
                 {alternativeInStockVariants.length > 0 && (
-                  <div className="pb-3 border-b border-zinc-800 space-y-2">
-                    <p className="text-[11px] font-medium text-emerald-300">
+                  <div className="pb-3 border-b border-zinc-200 dark:border-zinc-800 space-y-2">
+                    <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                       In stock in other options — tap to switch:
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -847,7 +847,7 @@ export function ProductDetailPage({
                             setPrimaryId(alt.primaryId);
                             if (alt.secondaryId) setSecondaryId(alt.secondaryId);
                           }}
-                          className="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20 cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 cursor-pointer"
                         >
                           {alt.label} · {formatKes(alt.unitPriceKes)}
                         </button>
@@ -866,7 +866,7 @@ export function ProductDetailPage({
                     className={`flex-1 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer ${
                       alertChannel === 'WHATSAPP'
                         ? 'bg-gold-500/15 border-gold-500/60 text-gold-200'
-                        : 'bg-obsidian-950 border-zinc-700 text-zinc-400'
+                        : 'bg-obsidian-950 border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400'
                     }`}
                   >
                     WhatsApp
@@ -877,7 +877,7 @@ export function ProductDetailPage({
                     className={`flex-1 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer ${
                       alertChannel === 'EMAIL'
                         ? 'bg-gold-500/15 border-gold-500/60 text-gold-200'
-                        : 'bg-obsidian-950 border-zinc-700 text-zinc-400'
+                        : 'bg-obsidian-950 border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400'
                     }`}
                   >
                     Email
@@ -892,12 +892,12 @@ export function ProductDetailPage({
                     placeholder={
                       alertChannel === 'EMAIL' ? 'you@example.com' : '0712 345 678'
                     }
-                    className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
                   />
                   <button
                     type="submit"
                     disabled={alertSaving}
-                    className="px-4 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-50 cursor-pointer shrink-0"
+                    className="px-4 py-2 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 disabled:opacity-50 cursor-pointer shrink-0"
                   >
                     {alertSaving ? 'Saving...' : 'Notify Me'}
                   </button>
@@ -905,7 +905,7 @@ export function ProductDetailPage({
                 {alertMessage && (
                   <p
                     className={`text-[11px] ${
-                      alertMessage.tone === 'success' ? 'text-emerald-300' : 'text-rose-300'
+                      alertMessage.tone === 'success' ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'
                     }`}
                   >
                     {alertMessage.text}
@@ -928,15 +928,15 @@ export function ProductDetailPage({
             />
           </div>
 
-          <div className="pt-5 border-t border-zinc-800 space-y-3">
+          <div className="pt-5 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
             <div className="flex items-center gap-2 rounded-lg border border-gold-500/25 bg-gold-500/10 px-3 py-2 text-[11px] text-gold-100">
               <Clock className="w-3.5 h-3.5 text-gold-400 shrink-0" />
               <span>{dispatchEta.label}</span>
             </div>
-            <div className="flex items-start gap-2.5 text-xs text-zinc-400">
+            <div className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-400">
               <Truck className="w-4 h-4 text-gold-400 shrink-0 mt-0.5" />
               <div>
-                <p className="font-medium text-white">Dispatched from {settings.storeLocation}</p>
+                <p className="font-medium text-zinc-900 dark:text-white">Dispatched from {settings.storeLocation}</p>
                 <p className="text-zinc-500 mt-0.5">
                   Same-day executive delivery in Mombasa. Next-day tracked courier to Nairobi &amp; across Kenya.
                 </p>
@@ -949,13 +949,13 @@ export function ProductDetailPage({
 
       {/* Dynamic Related Products Engine */}
       {relatedProducts.length > 0 && (
-        <section className="mt-20 pt-12 border-t border-zinc-800">
+        <section className="mt-20 pt-12 border-t border-zinc-200 dark:border-zinc-800">
           <div className="flex items-end justify-between gap-4 mb-8">
             <div>
-              <h2 className="font-display text-2xl font-medium text-white">
+              <h2 className="font-display text-2xl font-medium text-zinc-900 dark:text-white">
                 Complete the Look
               </h2>
-              <p className="text-xs text-zinc-400 mt-1">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
                 Matched by texture, lace construction, and stylist pairings
               </p>
             </div>
@@ -966,7 +966,7 @@ export function ProductDetailPage({
               const itemSaved = wishlistIds.includes(item.id);
               return (
                 <article key={item.id} className="group flex flex-col">
-                  <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-obsidian-900 border border-zinc-800 group-hover:border-gold-500/45 mb-3">
+                  <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 group-hover:border-gold-500/45 mb-3">
                     <button
                       type="button"
                       onClick={() => {
@@ -996,7 +996,7 @@ export function ProductDetailPage({
                       className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center border backdrop-blur-sm transition-colors cursor-pointer ${
                         itemSaved
                           ? 'bg-obsidian-950/90 border-gold-400/70 text-gold-400'
-                          : 'bg-obsidian-950/75 border-zinc-700/80 text-zinc-200 hover:border-gold-400/70 hover:text-gold-300'
+                          : 'bg-obsidian-950/75 border-zinc-300/80 dark:border-zinc-700/80 text-zinc-800 dark:text-zinc-200 hover:border-gold-400/70 hover:text-gold-300'
                       }`}
                     >
                       <Heart className={`w-3.5 h-3.5 ${itemSaved ? 'fill-gold-400' : ''}`} />
@@ -1009,7 +1009,7 @@ export function ProductDetailPage({
                     setQty(1);
                     onViewProduct(item.slug);
                   }}
-                  className="text-left text-sm font-semibold text-white group-hover:text-gold-300 mt-0.5 cursor-pointer"
+                  className="text-left text-sm font-semibold text-zinc-900 dark:text-white group-hover:text-gold-300 mt-0.5 cursor-pointer"
                 >
                   {item.title}
                 </button>
@@ -1023,11 +1023,11 @@ export function ProductDetailPage({
         </section>
       )}
       {/* Customer Reviews (Moderated) */}
-      <section className="mt-16 pt-12 border-t border-zinc-800 space-y-6">
+      <section className="mt-16 pt-12 border-t border-zinc-200 dark:border-zinc-800 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h2 className="font-display text-2xl font-medium text-white">Customer Reviews</h2>
-            <p className="text-xs text-zinc-400 mt-1">
+            <h2 className="font-display text-2xl font-medium text-zinc-900 dark:text-white">Customer Reviews</h2>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
               {reviewStats ? (
                 <span className="inline-flex items-center gap-1.5">
                   <Star className="w-3.5 h-3.5 fill-gold-400 text-gold-400" />
@@ -1058,8 +1058,8 @@ export function ProductDetailPage({
             role="status"
             className={`px-4 py-3 rounded-lg border text-xs ${
               reviewNotice.tone === 'success'
-                ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
-                : 'bg-rose-500/10 border-rose-500/35 text-rose-200'
+                ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-800 dark:text-emerald-200'
+                : 'bg-rose-500/10 border-rose-500/35 text-rose-800 dark:text-rose-200'
             }`}
           >
             {reviewNotice.text}
@@ -1069,10 +1069,10 @@ export function ProductDetailPage({
         {reviewFormOpen && (
           <form
             onSubmit={handleReviewSubmit}
-            className="rounded-xl border border-zinc-800 bg-obsidian-900 p-5 space-y-4 max-w-2xl"
+            className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-obsidian-900 p-5 space-y-4 max-w-2xl"
           >
             <div className="flex items-center gap-2">
-              <span className="text-xs text-zinc-300 font-medium mr-1">Rating:</span>
+              <span className="text-xs text-zinc-700 dark:text-zinc-300 font-medium mr-1">Rating:</span>
               {[1, 2, 3, 4, 5].map((n) => (
                 <button
                   key={n}
@@ -1098,7 +1098,7 @@ export function ProductDetailPage({
                 value={reviewAuthor}
                 onChange={(e) => setReviewAuthor(e.target.value)}
                 placeholder="Your name"
-                className="px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+                className="px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
               />
               <input
                 type="text"
@@ -1108,7 +1108,7 @@ export function ProductDetailPage({
                 value={reviewTitle}
                 onChange={(e) => setReviewTitle(e.target.value)}
                 placeholder="Short review headline"
-                className="px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+                className="px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
               />
             </div>
             <textarea
@@ -1119,7 +1119,7 @@ export function ProductDetailPage({
               value={reviewComment}
               onChange={(e) => setReviewComment(e.target.value)}
               placeholder="Share details on lace blend, density, shedding, or delivery experience..."
-              className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
             />
             <div className="flex items-center justify-between gap-3">
               <p className="text-[11px] text-zinc-500">
@@ -1128,7 +1128,7 @@ export function ProductDetailPage({
               <button
                 type="submit"
                 disabled={reviewSubmitting}
-                className="px-4 py-2 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-50 cursor-pointer shrink-0"
+                className="px-4 py-2 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 disabled:opacity-50 cursor-pointer shrink-0"
               >
                 {reviewSubmitting ? 'Submitting...' : 'Submit Review'}
               </button>
@@ -1145,7 +1145,7 @@ export function ProductDetailPage({
             {reviews.map((rev) => (
               <article
                 key={rev.id}
-                className="rounded-xl border border-zinc-800 bg-obsidian-900 p-5 space-y-2"
+                className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-obsidian-900 p-5 space-y-2"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-0.5">
@@ -1162,12 +1162,12 @@ export function ProductDetailPage({
                     {formatDateTime(rev.createdAt)}
                   </span>
                 </div>
-                <h3 className="text-sm font-semibold text-white">{rev.title}</h3>
-                <p className="text-xs text-zinc-300 leading-relaxed">{rev.comment}</p>
-                <p className="text-[11px] text-zinc-400 pt-1">
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">{rev.title}</h3>
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">{rev.comment}</p>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400 pt-1">
                   {rev.authorName}
                   {rev.verifiedPurchase && (
-                    <span className="ml-2 text-emerald-300 font-medium">· Verified Buyer</span>
+                    <span className="ml-2 text-emerald-700 dark:text-emerald-300 font-medium">· Verified Buyer</span>
                   )}
                 </p>
               </article>
@@ -1180,9 +1180,9 @@ export function ProductDetailPage({
 
       {/* Sticky Mobile Bottom Purchase Bar */}
       {!isUnpublishedPreview && (
-        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-800 bg-obsidian-950/95 backdrop-blur-md px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3">
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-200 dark:border-zinc-800 bg-obsidian-950/95 backdrop-blur-md px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[11px] text-zinc-400 truncate">
+            <p className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
               {selectedVariant.variantLabel || effectiveProduct.title}
             </p>
             <p className="text-sm font-mono tabular-nums font-semibold text-gold-300">
@@ -1209,10 +1209,10 @@ export function ProductDetailPage({
               onClick={handleAdd}
               className={`min-h-[42px] px-5 py-2.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors ${
                 maxAddable <= 0
-                  ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                  ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500 cursor-not-allowed'
                   : addedFlash
                   ? 'bg-emerald-600 text-white cursor-pointer'
-                  : 'bg-gold-500 text-obsidian-950 hover:bg-gold-400 cursor-pointer'
+                  : 'bg-gold-500 text-[#09090B] hover:bg-gold-400 cursor-pointer'
               }`}
             >
               {addedFlash ? (

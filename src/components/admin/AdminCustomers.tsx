@@ -51,9 +51,9 @@ const SEGMENT_LABELS: Record<CustomerSegment, string> = {
 
 const SEGMENT_STYLES: Record<CustomerSegment, string> = {
   VIP: 'bg-gold-500/15 text-gold-300 border-gold-500/40',
-  REPEAT: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-  NEEDS_FOLLOW_UP: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
-  NEW: 'bg-zinc-800/80 text-zinc-300 border-zinc-700',
+  REPEAT: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35',
+  NEEDS_FOLLOW_UP: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35',
+  NEW: 'bg-zinc-200/80 dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700',
 };
 
 export function AdminCustomers({
@@ -215,10 +215,10 @@ export function AdminCustomers({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-zinc-900 dark:text-white">
             Customers &amp; CRM
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
             Deduplicated buyer profiles, verified revenue, pending follow-ups, and restock leads.
           </p>
         </div>
@@ -228,7 +228,7 @@ export function AdminCustomers({
               type="button"
               onClick={() => void loadLeads()}
               disabled={leadsLoading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-200 hover:border-gold-500/60 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500/60 disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${leadsLoading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -238,7 +238,7 @@ export function AdminCustomers({
             type="button"
             onClick={handleExportCsv}
             disabled={tab !== 'buyers' || filtered.length === 0 || loading}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-semibold text-white hover:border-gold-500 hover:text-gold-300 disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-xs font-semibold text-zinc-900 dark:text-white hover:border-gold-500 hover:text-gold-300 disabled:opacity-40 cursor-pointer"
           >
             <Download className="w-4 h-4" />
             <span>Export CSV</span>
@@ -248,34 +248,34 @@ export function AdminCustomers({
 
       {/* Accurate CRM KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4">
-          <p className="text-xs text-zinc-400">Active Buyers</p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-white mt-1.5">
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Active Buyers</p>
+          <p className="text-2xl font-mono tabular-nums font-semibold text-zinc-900 dark:text-white mt-1.5">
             {crm.customers.length}
           </p>
           <p className="text-[11px] text-zinc-500 mt-0.5">
             {crm.vipBuyerCount} VIP (KES {VIP_SPEND_THRESHOLD_KES.toLocaleString()}+)
           </p>
         </div>
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4">
-          <p className="text-xs text-zinc-400">Verified Revenue</p>
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Verified Revenue</p>
           <p className="text-xl sm:text-2xl font-mono tabular-nums font-semibold text-gold-300 mt-1.5">
             {formatKes(crm.totalVerifiedRevenueKes)}
           </p>
           <p className="text-[11px] text-zinc-500 mt-0.5">Paid, non-cancelled orders</p>
         </div>
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4">
-          <p className="text-xs text-zinc-400">Repeat Buyers</p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-emerald-300 mt-1.5">
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Repeat Buyers</p>
+          <p className="text-2xl font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-300 mt-1.5">
             {crm.repeatBuyerCount}
           </p>
           <p className="text-[11px] text-zinc-500 mt-0.5">
             {crm.pendingFollowUpCount} awaiting payment
           </p>
         </div>
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-4">
-          <p className="text-xs text-zinc-400">WhatsApp Sales Logged</p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-white mt-1.5">
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">WhatsApp Sales Logged</p>
+          <p className="text-2xl font-mono tabular-nums font-semibold text-zinc-900 dark:text-white mt-1.5">
             {whatsappSalesStats.units}
           </p>
           <p className="text-[11px] text-zinc-500 mt-0.5">
@@ -285,7 +285,7 @@ export function AdminCustomers({
       </div>
 
       {crm.redactedOrderCount > 0 && (
-        <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg border border-zinc-800 bg-obsidian-900/70 text-xs text-zinc-400">
+        <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-obsidian-900/70 text-xs text-zinc-600 dark:text-zinc-400">
           <ShieldCheck className="w-4 h-4 text-gold-400 shrink-0" />
           <span>
             {crm.redactedOrderCount} KDPA-anonymized {crm.redactedOrderCount === 1 ? 'order is' : 'orders are'} excluded from customer profiles, outreach buttons, and CSV exports.
@@ -294,14 +294,14 @@ export function AdminCustomers({
       )}
 
       {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-3">
         <button
           type="button"
           onClick={() => setTab('buyers')}
           className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
             tab === 'buyers'
-              ? 'bg-gold-500 text-obsidian-950'
-              : 'bg-obsidian-900 border border-zinc-800 text-zinc-300 hover:border-zinc-600 hover:text-white'
+              ? 'bg-gold-500 text-[#09090B]'
+              : 'bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-600 hover:text-zinc-950 dark:hover:text-white'
           }`}
         >
           Checkout Buyers ({crm.customers.length})
@@ -311,8 +311,8 @@ export function AdminCustomers({
           onClick={() => setTab('leads')}
           className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
             tab === 'leads'
-              ? 'bg-gold-500 text-obsidian-950'
-              : 'bg-obsidian-900 border border-zinc-800 text-zinc-300 hover:border-zinc-600 hover:text-white'
+              ? 'bg-gold-500 text-[#09090B]'
+              : 'bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-600 hover:text-zinc-950 dark:hover:text-white'
           }`}
         >
           Restock Leads{leads !== null ? ` (${leads.length})` : ''}
@@ -332,7 +332,7 @@ export function AdminCustomers({
                 ? 'Search name, 07xx/+254 phone, email, zone, unit, or ref...'
                 : 'Search contact, product title, or SKU...'
             }
-            className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-700 bg-obsidian-900 text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
+            className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-gold-500"
           />
         </div>
 
@@ -342,7 +342,7 @@ export function AdminCustomers({
               value={segmentFilter}
               onChange={(e) => setSegmentFilter(e.target.value as SegmentFilter)}
               aria-label="Filter by segment"
-              className="px-3 py-2 text-xs rounded-lg border border-zinc-700 bg-obsidian-900 text-zinc-200 focus:outline-none focus:border-gold-500"
+              className="px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-gold-500"
             >
               <option value="ALL">All Segments</option>
               <option value="VIP">VIP (KES {VIP_SPEND_THRESHOLD_KES.toLocaleString()}+)</option>
@@ -355,7 +355,7 @@ export function AdminCustomers({
               value={zoneFilter}
               onChange={(e) => setZoneFilter(e.target.value)}
               aria-label="Filter by delivery zone"
-              className="px-3 py-2 text-xs rounded-lg border border-zinc-700 bg-obsidian-900 text-zinc-200 focus:outline-none focus:border-gold-500"
+              className="px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-gold-500"
             >
               <option value="ALL">All Zones</option>
               {crm.zones.map((z) => (
@@ -369,7 +369,7 @@ export function AdminCustomers({
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
               aria-label="Sort customers"
-              className="px-3 py-2 text-xs rounded-lg border border-zinc-700 bg-obsidian-900 text-zinc-200 focus:outline-none focus:border-gold-500"
+              className="px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-gold-500"
             >
               <option value="verifiedSpend">Sort: Verified Spend</option>
               <option value="orders">Sort: Paid Orders</option>
@@ -382,18 +382,18 @@ export function AdminCustomers({
 
       {/* Buyers Tab */}
       {tab === 'buyers' && (
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl overflow-hidden">
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
           {loading ? (
             <div className="p-8 space-y-3">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="h-12 rounded-lg bg-zinc-800/60 animate-pulse" />
+                <div key={i} className="h-12 rounded-lg bg-zinc-200/60 dark:bg-zinc-800/60 animate-pulse" />
               ))}
             </div>
           ) : filtered.length === 0 ? (
             <div className="p-10 text-center space-y-2">
               <Users className="w-7 h-7 text-gold-400/70 mx-auto" />
-              <p className="text-sm font-medium text-white">No customer profiles found</p>
-              <p className="text-xs text-zinc-400">
+              <p className="text-sm font-medium text-zinc-900 dark:text-white">No customer profiles found</p>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 {crm.customers.length > 0
                   ? 'Try clearing your search or segment filter.'
                   : 'Checkout orders are grouped automatically by normalized phone number and email.'}
@@ -403,7 +403,7 @@ export function AdminCustomers({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-400">
+                  <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                     <th className="py-3 px-4">Customer</th>
                     <th className="py-3 px-4">Segment</th>
                     <th className="py-3 px-4">Zone</th>
@@ -414,16 +414,16 @@ export function AdminCustomers({
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/80">
+                <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
                   {filtered.map((customer) => (
                     <tr
                       key={customer.key}
                       onClick={() => setSelectedKey(customer.key)}
-                      className="hover:bg-zinc-800/35 cursor-pointer transition-colors"
+                      className="hover:bg-zinc-200/35 dark:hover:bg-zinc-800/35 cursor-pointer transition-colors"
                     >
                       <td className="py-3 px-4">
-                        <p className="font-medium text-white">{customer.name}</p>
-                        <div className="text-[11px] text-zinc-400 space-y-0.5 mt-0.5">
+                        <p className="font-medium text-zinc-900 dark:text-white">{customer.name}</p>
+                        <div className="text-[11px] text-zinc-600 dark:text-zinc-400 space-y-0.5 mt-0.5">
                           {customer.phone && <p className="font-mono">{customer.phone}</p>}
                           {customer.email && <p className="truncate max-w-[200px]">{customer.email}</p>}
                         </div>
@@ -435,14 +435,14 @@ export function AdminCustomers({
                           {SEGMENT_LABELS[customer.segment]}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-zinc-300 whitespace-nowrap">
+                      <td className="py-3 px-4 text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
                         {customer.zone || '—'}
                       </td>
-                      <td className="py-3 px-4 text-zinc-400 max-w-[210px] truncate">
+                      <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400 max-w-[210px] truncate">
                         {customer.preferredItems.join(', ') || '—'}
                       </td>
                       <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <p className="font-mono tabular-nums text-white">
+                        <p className="font-mono tabular-nums text-zinc-900 dark:text-white">
                           {customer.completedOrderCount} paid
                         </p>
                         {(customer.pendingOrderCount > 0 || customer.cancelledOrFailedCount > 0) && (
@@ -464,12 +464,12 @@ export function AdminCustomers({
                           {formatKes(customer.verifiedSpendKes)}
                         </p>
                         {customer.pendingSpendKes > 0 && (
-                          <p className="text-[10px] font-mono tabular-nums text-amber-300/90">
+                          <p className="text-[10px] font-mono tabular-nums text-amber-700 dark:text-amber-300/90">
                             +{formatKes(customer.pendingSpendKes)} pend.
                           </p>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-zinc-400 whitespace-nowrap">
+                      <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
                         {formatDateTime(customer.lastOrderAt)}
                       </td>
                       <td
@@ -484,7 +484,7 @@ export function AdminCustomers({
                             )}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
                           >
                             <MessageCircle className="w-3.5 h-3.5" />
                             <span>WhatsApp</span>
@@ -494,7 +494,7 @@ export function AdminCustomers({
                           <button
                             type="button"
                             onClick={() => onEmailCustomer(customer.email, customer.name)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-700 text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
                           >
                             <Mail className="w-3.5 h-3.5" />
                             <span>Email</span>
@@ -512,20 +512,20 @@ export function AdminCustomers({
 
       {/* Restock Leads Tab */}
       {tab === 'leads' && (
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl overflow-hidden">
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
           {leadsError ? (
-            <div className="p-6 text-xs text-rose-200 bg-rose-500/10">{leadsError}</div>
+            <div className="p-6 text-xs text-rose-800 dark:text-rose-200 bg-rose-500/10">{leadsError}</div>
           ) : leadsLoading || leads === null ? (
             <div className="p-8 space-y-3">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="h-11 rounded-lg bg-zinc-800/60 animate-pulse" />
+                <div key={i} className="h-11 rounded-lg bg-zinc-200/60 dark:bg-zinc-800/60 animate-pulse" />
               ))}
             </div>
           ) : filteredLeads.length === 0 ? (
             <div className="p-10 text-center space-y-2">
               <Users className="w-7 h-7 text-gold-400/70 mx-auto" />
-              <p className="text-sm font-medium text-white">No restock alert leads found</p>
-              <p className="text-xs text-zinc-400">
+              <p className="text-sm font-medium text-zinc-900 dark:text-white">No restock alert leads found</p>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Shoppers who request back-in-stock notifications on product pages appear here for follow-up.
               </p>
             </div>
@@ -533,7 +533,7 @@ export function AdminCustomers({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-400">
+                  <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                     <th className="py-3 px-4">Contact</th>
                     <th className="py-3 px-4">Channel</th>
                     <th className="py-3 px-4">Requested Unit</th>
@@ -542,13 +542,13 @@ export function AdminCustomers({
                     <th className="py-3 px-4 text-right">Follow-Up</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/80">
+                <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
                   {filteredLeads.map((alert) => (
-                    <tr key={alert.id} className="hover:bg-zinc-800/30">
-                      <td className="py-3 px-4 font-mono text-white break-all">{alert.contact}</td>
-                      <td className="py-3 px-4 text-zinc-300">{alert.channel}</td>
-                      <td className="py-3 px-4 text-zinc-300">
-                        <p className="font-medium text-white">{alert.productTitle}</p>
+                    <tr key={alert.id} className="hover:bg-zinc-200/30 dark:hover:bg-zinc-800/30">
+                      <td className="py-3 px-4 font-mono text-zinc-900 dark:text-white break-all">{alert.contact}</td>
+                      <td className="py-3 px-4 text-zinc-700 dark:text-zinc-300">{alert.channel}</td>
+                      <td className="py-3 px-4 text-zinc-700 dark:text-zinc-300">
+                        <p className="font-medium text-zinc-900 dark:text-white">{alert.productTitle}</p>
                         <p className="text-[11px] font-mono text-zinc-500">
                           {alert.variantSku || alert.sku}
                         </p>
@@ -559,7 +559,7 @@ export function AdminCustomers({
                           tone={alert.status === 'NOTIFIED' ? 'success' : 'warning'}
                         />
                       </td>
-                      <td className="py-3 px-4 text-zinc-400 whitespace-nowrap">
+                      <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
                         {formatDateTime(alert.createdAt)}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
@@ -571,7 +571,7 @@ export function AdminCustomers({
                             )}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
                           >
                             <MessageCircle className="w-3.5 h-3.5" />
                             <span>Notify</span>
@@ -581,7 +581,7 @@ export function AdminCustomers({
                           <button
                             type="button"
                             onClick={() => onEmailCustomer(alert.contact, 'Valued Client')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-700 text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
                           >
                             <Mail className="w-3.5 h-3.5" />
                             <span>Email</span>
@@ -591,7 +591,7 @@ export function AdminCustomers({
                           type="button"
                           disabled={busyLeadId === alert.id}
                           onClick={() => void handleToggleLeadStatus(alert)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-700 text-zinc-300 hover:border-gold-500 hover:text-gold-300 disabled:opacity-50 cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-gold-500 hover:text-gold-300 disabled:opacity-50 cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>{alert.status === 'PENDING' ? 'Mark Notified' : 'Reopen'}</span>
@@ -616,13 +616,13 @@ export function AdminCustomers({
           onClick={() => setSelectedKey(null)}
         >
           <div
-            className="w-full max-w-lg h-full bg-obsidian-950 border-l border-zinc-800 flex flex-col shadow-2xl"
+            className="w-full max-w-lg h-full bg-obsidian-950 border-l border-zinc-200 dark:border-zinc-800 flex flex-col shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-zinc-800 flex items-start justify-between gap-3 bg-obsidian-900">
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-start justify-between gap-3 bg-obsidian-900">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="font-display text-xl text-white truncate">
+                  <h2 className="font-display text-xl text-zinc-900 dark:text-white truncate">
                     {selectedCustomer.name}
                   </h2>
                   <span
@@ -631,7 +631,7 @@ export function AdminCustomers({
                     {SEGMENT_LABELS[selectedCustomer.segment]}
                   </span>
                 </div>
-                <p className="text-xs font-mono text-zinc-400 mt-1">
+                <p className="text-xs font-mono text-zinc-600 dark:text-zinc-400 mt-1">
                   {selectedCustomer.phone || 'No phone'}
                   {selectedCustomer.email ? ` · ${selectedCustomer.email}` : ''}
                 </p>
@@ -640,7 +640,7 @@ export function AdminCustomers({
                 type="button"
                 aria-label="Close customer profile"
                 onClick={() => setSelectedKey(null)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
+                className="p-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -648,32 +648,32 @@ export function AdminCustomers({
 
             <div className="flex-1 overflow-y-auto p-5 space-y-5">
               <div className="grid grid-cols-3 gap-3 text-xs">
-                <div className="rounded-lg border border-zinc-800 bg-obsidian-900 p-3">
+                <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-obsidian-900 p-3">
                   <p className="text-zinc-500">Verified Spend</p>
                   <p className="font-mono tabular-nums text-gold-300 font-semibold mt-1">
                     {formatKes(selectedCustomer.verifiedSpendKes)}
                   </p>
                 </div>
-                <div className="rounded-lg border border-zinc-800 bg-obsidian-900 p-3">
+                <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-obsidian-900 p-3">
                   <p className="text-zinc-500">Pending Value</p>
-                  <p className="font-mono tabular-nums text-amber-300 font-semibold mt-1">
+                  <p className="font-mono tabular-nums text-amber-700 dark:text-amber-300 font-semibold mt-1">
                     {formatKes(selectedCustomer.pendingSpendKes)}
                   </p>
                 </div>
-                <div className="rounded-lg border border-zinc-800 bg-obsidian-900 p-3">
+                <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-obsidian-900 p-3">
                   <p className="text-zinc-500">Paid / Total</p>
-                  <p className="font-mono tabular-nums text-white font-semibold mt-1">
+                  <p className="font-mono tabular-nums text-zinc-900 dark:text-white font-semibold mt-1">
                     {selectedCustomer.completedOrderCount} / {selectedCustomer.orderCount}
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-lg border border-zinc-800 bg-obsidian-900 p-4 space-y-1.5 text-xs">
-                <p className="font-semibold text-white">Latest Delivery Details</p>
-                <p className="text-zinc-300">{selectedCustomer.zone || '—'}</p>
-                <p className="text-zinc-400">{selectedCustomer.lastAddress || '—'}</p>
+              <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-obsidian-900 p-4 space-y-1.5 text-xs">
+                <p className="font-semibold text-zinc-900 dark:text-white">Latest Delivery Details</p>
+                <p className="text-zinc-700 dark:text-zinc-300">{selectedCustomer.zone || '—'}</p>
+                <p className="text-zinc-600 dark:text-zinc-400">{selectedCustomer.lastAddress || '—'}</p>
                 {selectedCustomer.preferredItems.length > 0 && (
-                  <p className="text-zinc-400 pt-1">
+                  <p className="text-zinc-600 dark:text-zinc-400 pt-1">
                     <span className="text-zinc-500">Preferred units: </span>
                     {selectedCustomer.preferredItems.join(', ')}
                   </p>
@@ -689,7 +689,7 @@ export function AdminCustomers({
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-xs font-medium text-emerald-200 hover:bg-emerald-600/30"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-xs font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-600/30"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
                     <span>Message on WhatsApp</span>
@@ -699,7 +699,7 @@ export function AdminCustomers({
                   <button
                     type="button"
                     onClick={() => onEmailCustomer(selectedCustomer.email, selectedCustomer.name)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
                   >
                     <Mail className="w-3.5 h-3.5" />
                     <span>Send Email</span>
@@ -712,7 +712,7 @@ export function AdminCustomers({
                       setSelectedKey(null);
                       onOpenOrders();
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>Open Orders</span>
@@ -721,17 +721,17 @@ export function AdminCustomers({
               </div>
 
               <div className="space-y-2.5">
-                <h3 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">
+                <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
                   Order History ({selectedCustomer.orders.length})
                 </h3>
                 {selectedCustomer.orders.map((order) => (
                   <div
                     key={order.merchantReference}
-                    className="rounded-lg border border-zinc-800 bg-obsidian-900 p-3.5 space-y-2 text-xs"
+                    className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-obsidian-900 p-3.5 space-y-2 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-gold-300">{order.merchantReference}</span>
-                      <span className="font-mono tabular-nums font-semibold text-white">
+                      <span className="font-mono tabular-nums font-semibold text-zinc-900 dark:text-white">
                         {formatKes(order.totalKes)}
                       </span>
                     </div>
@@ -760,13 +760,13 @@ export function AdminCustomers({
                         {formatDateTime(order.createdAt)}
                       </span>
                     </div>
-                    <ul className="text-[11px] text-zinc-400 space-y-0.5 pt-1 border-t border-zinc-800/80">
+                    <ul className="text-[11px] text-zinc-600 dark:text-zinc-400 space-y-0.5 pt-1 border-t border-zinc-200/80 dark:border-zinc-800/80">
                       {order.items.map((item, idx) => (
                         <li key={`${item.sku || item.productId}-${idx}`} className="flex justify-between gap-2">
                           <span className="truncate">
                             {item.quantity}× {item.title}
                           </span>
-                          <span className="font-mono tabular-nums shrink-0 text-zinc-300">
+                          <span className="font-mono tabular-nums shrink-0 text-zinc-700 dark:text-zinc-300">
                             {formatKes(item.lineTotalKes)}
                           </span>
                         </li>

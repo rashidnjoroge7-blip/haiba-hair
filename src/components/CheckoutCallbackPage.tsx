@@ -127,12 +127,12 @@ export function CheckoutCallbackPage({
 
   return (
     <main className="max-w-xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
-      <div className="bg-obsidian-900 border border-zinc-800 rounded-2xl p-8 sm:p-10 space-y-6">
+      <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 sm:p-10 space-y-6">
         {loading ? (
           <div className="text-center py-8 space-y-3">
             <RefreshCw className="w-8 h-8 text-gold-400 animate-spin mx-auto" />
-            <h1 className="font-display text-2xl text-white">Verifying payment</h1>
-            <p className="text-sm text-zinc-400">
+            <h1 className="font-display text-2xl text-zinc-900 dark:text-white">Verifying payment</h1>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
               Confirming your transaction directly with Pesapal...
             </p>
           </div>
@@ -140,14 +140,14 @@ export function CheckoutCallbackPage({
           <>
             <div className="flex items-start gap-4">
               {paymentState === 'COMPLETED' ? (
-                <CheckCircle2 className="w-9 h-9 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-9 h-9 text-emerald-600 dark:text-emerald-400 shrink-0" />
               ) : paymentState === 'FAILED' || paymentState === 'REVERSED' ? (
-                <XCircle className="w-9 h-9 text-rose-400 shrink-0" />
+                <XCircle className="w-9 h-9 text-rose-600 dark:text-rose-400 shrink-0" />
               ) : (
                 <Clock className="w-9 h-9 text-gold-400 shrink-0" />
               )}
               <div>
-                <h1 className="font-display text-2xl sm:text-3xl text-white">
+                <h1 className="font-display text-2xl sm:text-3xl text-zinc-900 dark:text-white">
                   {paymentState === 'COMPLETED'
                     ? 'Payment Confirmed'
                     : paymentState === 'FAILED'
@@ -158,7 +158,7 @@ export function CheckoutCallbackPage({
                     ? 'Payment Under Review'
                     : 'Payment Pending'}
                 </h1>
-                <p className="text-sm text-zinc-300 mt-1 leading-relaxed">
+                <p className="text-sm text-zinc-700 dark:text-zinc-300 mt-1 leading-relaxed">
                   {paymentState === 'COMPLETED'
                     ? 'Thank you for choosing HaibaHair. Your order is being prepared in signature matte packaging for discreet dispatch.'
                     : paymentState === 'FAILED'
@@ -176,22 +176,22 @@ export function CheckoutCallbackPage({
               </div>
             )}
 
-            <dl className="divide-y divide-zinc-800 border-t border-b border-zinc-800 text-sm">
+            <dl className="divide-y divide-zinc-200 dark:divide-zinc-800 border-t border-b border-zinc-200 dark:border-zinc-800 text-sm">
               <div className="py-3 flex items-center justify-between gap-4">
-                <dt className="text-zinc-400">Order Reference</dt>
+                <dt className="text-zinc-600 dark:text-zinc-400">Order Reference</dt>
                 <dd className="flex items-center gap-2">
-                  <span className="font-mono text-white">{displayRef}</span>
+                  <span className="font-mono text-zinc-900 dark:text-white">{displayRef}</span>
                   {displayRef && displayRef !== '—' && (
                     <button
                       type="button"
                       onClick={() => void handleCopyRef()}
                       aria-label="Copy order reference"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-zinc-700 text-[11px] text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 text-[11px] text-zinc-700 dark:text-zinc-300 hover:border-gold-500 hover:text-gold-300 cursor-pointer"
                     >
                       {copiedRef ? (
                         <>
-                          <Check className="w-3 h-3 text-emerald-400" />
-                          <span className="text-emerald-300">Copied</span>
+                          <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                          <span className="text-emerald-700 dark:text-emerald-300">Copied</span>
                         </>
                       ) : (
                         <>
@@ -205,13 +205,13 @@ export function CheckoutCallbackPage({
               </div>
               {trackingId && (
                 <div className="py-3 flex justify-between gap-4">
-                  <dt className="text-zinc-400">Pesapal Tracking ID</dt>
-                  <dd className="font-mono text-xs text-zinc-300 truncate max-w-[220px]">{trackingId}</dd>
+                  <dt className="text-zinc-600 dark:text-zinc-400">Pesapal Tracking ID</dt>
+                  <dd className="font-mono text-xs text-zinc-700 dark:text-zinc-300 truncate max-w-[220px]">{trackingId}</dd>
                 </div>
               )}
               {(statusResult?.amount || receipt?.totalKes) ? (
                 <div className="py-3 flex justify-between gap-4">
-                  <dt className="text-zinc-400">Amount</dt>
+                  <dt className="text-zinc-600 dark:text-zinc-400">Amount</dt>
                   <dd className="font-mono tabular-nums font-medium text-gold-300">
                     {formatKes(statusResult?.amount || receipt?.totalKes || 0)}
                   </dd>
@@ -219,20 +219,20 @@ export function CheckoutCallbackPage({
               ) : null}
               {statusResult?.paymentMethod && (
                 <div className="py-3 flex justify-between gap-4">
-                  <dt className="text-zinc-400">Payment Method</dt>
-                  <dd className="text-white">{statusResult.paymentMethod}</dd>
+                  <dt className="text-zinc-600 dark:text-zinc-400">Payment Method</dt>
+                  <dd className="text-zinc-900 dark:text-white">{statusResult.paymentMethod}</dd>
                 </div>
               )}
               {statusResult?.confirmationCode && (
                 <div className="py-3 flex justify-between gap-4">
-                  <dt className="text-zinc-400">Confirmation Code</dt>
-                  <dd className="font-mono text-white">{statusResult.confirmationCode}</dd>
+                  <dt className="text-zinc-600 dark:text-zinc-400">Confirmation Code</dt>
+                  <dd className="font-mono text-zinc-900 dark:text-white">{statusResult.confirmationCode}</dd>
                 </div>
               )}
               {receipt?.deliveryZoneName && (
                 <div className="py-3 flex justify-between gap-4">
-                  <dt className="text-zinc-400">Delivery Area</dt>
-                  <dd className="text-white">{receipt.deliveryZoneName}</dd>
+                  <dt className="text-zinc-600 dark:text-zinc-400">Delivery Area</dt>
+                  <dd className="text-zinc-900 dark:text-white">{receipt.deliveryZoneName}</dd>
                 </div>
               )}
             </dl>
@@ -251,19 +251,19 @@ export function CheckoutCallbackPage({
                 <button
                   type="button"
                   onClick={onTrackOrder}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-sm font-semibold hover:bg-gold-400 transition-colors cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-[#09090B] text-sm font-semibold hover:bg-gold-400 transition-colors cursor-pointer"
                 >
                   <span>Track This Order</span>
                 </button>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-zinc-800">
+            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-zinc-200 dark:border-zinc-800">
               {trackingId && paymentState === 'PENDING' && (
                 <button
                   type="button"
                   onClick={verifyPayment}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-white hover:border-gold-500 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-900 dark:text-white hover:border-gold-500 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Check Status Again</span>
@@ -272,7 +272,7 @@ export function CheckoutCallbackPage({
               <button
                 type="button"
                 onClick={onContinueShopping}
-                className="px-4 py-2 rounded-lg border border-zinc-800 text-zinc-300 text-xs font-medium hover:border-zinc-600 hover:text-white cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium hover:border-zinc-600 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
               >
                 Continue Shopping
               </button>

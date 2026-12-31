@@ -82,11 +82,11 @@ export function LengthLaceGuideModal({
       aria-modal="true"
       aria-label="Length, Lace and Density Guide"
     >
-      <div className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-zinc-800 bg-obsidian-900 p-6 sm:p-7 shadow-2xl">
-        <div className="flex items-start justify-between gap-4 border-b border-zinc-800 pb-4">
+      <div className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-obsidian-900 p-6 sm:p-7 shadow-2xl">
+        <div className="flex items-start justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-4">
           <div>
-            <h2 className="font-display text-2xl text-white">Length, Lace &amp; Density Guide</h2>
-            <p className="text-xs text-zinc-400 mt-1">
+            <h2 className="font-display text-2xl text-zinc-900 dark:text-white">Length, Lace &amp; Density Guide</h2>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
               Find your exact fit before checkout. All lengths are measured stretched from root to tip.
             </p>
           </div>
@@ -94,13 +94,13 @@ export function LengthLaceGuideModal({
             type="button"
             onClick={onClose}
             aria-label="Close guide"
-            className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
+            className="p-2 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex gap-2 mt-5 border-b border-zinc-800 pb-3">
+        <div className="flex gap-2 mt-5 border-b border-zinc-200 dark:border-zinc-800 pb-3">
           {[
             { id: 'length' as const, label: 'Length Chart', icon: Ruler },
             { id: 'lace' as const, label: 'Lace Types', icon: Scissors },
@@ -112,8 +112,8 @@ export function LengthLaceGuideModal({
               onClick={() => setTab(id)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                 tab === id
-                  ? 'bg-gold-500 text-obsidian-950 font-semibold'
-                  : 'bg-obsidian-950 text-zinc-300 border border-zinc-800 hover:border-zinc-700'
+                  ? 'bg-gold-500 text-[#09090B] font-semibold'
+                  : 'bg-obsidian-950 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-700'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -124,7 +124,7 @@ export function LengthLaceGuideModal({
 
         {tab === 'length' && (
           <div className="mt-5 space-y-4">
-            <div className="rounded-xl border border-zinc-800 bg-obsidian-950 p-4 flex items-center gap-6">
+            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-obsidian-950 p-4 flex items-center gap-6">
               <div className="w-24 shrink-0 flex flex-col items-center">
                 <svg viewBox="0 0 100 180" className="w-20 h-36 text-gold-400" fill="none">
                   <circle cx="50" cy="24" r="14" stroke="#71717A" strokeWidth="1.5" />
@@ -152,12 +152,12 @@ export function LengthLaceGuideModal({
               </div>
               <div className="space-y-2.5 text-xs flex-1">
                 {LENGTH_ROWS.map((row) => (
-                  <div key={row.inches} className="border-b border-zinc-800/80 pb-2 last:border-b-0 last:pb-0">
+                  <div key={row.inches} className="border-b border-zinc-200/80 dark:border-zinc-800/80 pb-2 last:border-b-0 last:pb-0">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono font-semibold text-gold-300 tabular-nums">{row.inches}</span>
-                      <span className="text-white font-medium">{row.placement}</span>
+                      <span className="text-zinc-900 dark:text-white font-medium">{row.placement}</span>
                     </div>
-                    <p className="text-zinc-400 mt-0.5">{row.idealFor}</p>
+                    <p className="text-zinc-600 dark:text-zinc-400 mt-0.5">{row.idealFor}</p>
                   </div>
                 ))}
               </div>
@@ -173,11 +173,11 @@ export function LengthLaceGuideModal({
             {LACE_ROWS.map((row) => (
               <div
                 key={row.name}
-                className="rounded-xl border border-zinc-800 bg-obsidian-950 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-obsidian-950 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
               >
                 <div>
-                  <p className="text-sm font-semibold text-white">{row.name}</p>
-                  <p className="text-xs text-zinc-400 mt-0.5">{row.styling}</p>
+                  <p className="text-sm font-semibold text-zinc-900 dark:text-white">{row.name}</p>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">{row.styling}</p>
                 </div>
                 <div className="text-left sm:text-right shrink-0">
                   <p className="font-mono text-[11px] text-gold-300">{row.coverage}</p>
@@ -191,14 +191,14 @@ export function LengthLaceGuideModal({
         {tab === 'density' && (
           <div className="mt-5 space-y-3">
             {DENSITY_ROWS.map((row) => (
-              <div key={row.density} className="rounded-xl border border-zinc-800 bg-obsidian-950 p-4">
+              <div key={row.density} className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-obsidian-950 p-4">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-base font-semibold text-gold-300 tabular-nums">
                     {row.density}
                   </span>
-                  <span className="text-xs font-medium text-white">{row.feel}</span>
+                  <span className="text-xs font-medium text-zinc-900 dark:text-white">{row.feel}</span>
                 </div>
-                <p className="text-xs text-zinc-400 mt-1.5">{row.bestFor}</p>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5">{row.bestFor}</p>
               </div>
             ))}
           </div>

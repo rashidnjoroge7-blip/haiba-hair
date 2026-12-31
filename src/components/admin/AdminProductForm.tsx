@@ -147,11 +147,11 @@ export function AdminProductForm({
   const fieldRing = (key: string) =>
     fieldErrors[key]
       ? 'border-rose-500/70 focus:ring-rose-500/35 focus:border-rose-400'
-      : 'border-zinc-700 focus:ring-gold-500/35 focus:border-gold-500';
+      : 'border-zinc-300 dark:border-zinc-700 focus:ring-gold-500/35 focus:border-gold-500';
 
   const renderFieldError = (key: string) =>
     fieldErrors[key] ? (
-      <p role="alert" className="mt-1 text-[11px] text-rose-300 leading-snug">
+      <p role="alert" className="mt-1 text-[11px] text-rose-700 dark:text-rose-300 leading-snug">
         {fieldErrors[key]}
       </p>
     ) : null;
@@ -547,12 +547,12 @@ export function AdminProductForm({
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-gold-300 mb-2 cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-gold-300 mb-2 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Products</span>
           </button>
-          <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-zinc-900 dark:text-white">
             {isNew ? 'Add New Product' : `Edit ${existingProduct?.title}`}
           </h1>
         </div>
@@ -560,7 +560,7 @@ export function AdminProductForm({
         <button
           type="submit"
           disabled={saving || uploadingImages}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Save className="w-4 h-4" />
           <span>{saving ? 'Saving...' : uploadingImages ? 'Uploading...' : 'Save & Revalidate'}</span>
@@ -568,7 +568,7 @@ export function AdminProductForm({
       </div>
 
       {errorMsg && (
-        <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-200">
+        <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-800 dark:text-rose-200">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{errorMsg}</span>
         </div>
@@ -576,9 +576,9 @@ export function AdminProductForm({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Main Form Column */}
-        <div className="lg:col-span-8 space-y-5 bg-obsidian-900 border border-zinc-800 rounded-xl p-6">
+        <div className="lg:col-span-8 space-y-5 bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6">
           <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1.5">Product Title</label>
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Product Title</label>
             <input
               type="text"
               required
@@ -586,14 +586,14 @@ export function AdminProductForm({
               value={title}
               onChange={(e) => handleTitleChange(e.target.value)}
               placeholder='22" Body Wave HD Lace Unit'
-              className={`w-full px-3.5 py-2.5 rounded-lg border bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('title')}`}
+              className={`w-full px-3.5 py-2.5 rounded-lg border bg-obsidian-950 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 ${fieldRing('title')}`}
             />
             {renderFieldError('title')}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 URL Slug (auto-generated)
               </label>
               <input
@@ -606,12 +606,12 @@ export function AdminProductForm({
                   setSlug(e.target.value);
                   clearFieldError('slug');
                 }}
-                className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 ${fieldRing('slug')}`}
+                className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 ${fieldRing('slug')}`}
               />
               {renderFieldError('slug')}
             </div>
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Unique SKU {isNew && !skuEdited ? '(auto-generated)' : ''}
               </label>
               <div className="flex items-center gap-2">
@@ -626,14 +626,14 @@ export function AdminProductForm({
                     clearFieldError('sku');
                   }}
                   placeholder="HH-WIG-002"
-                  className={`flex-1 min-w-0 px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 ${fieldRing('sku')}`}
+                  className={`flex-1 min-w-0 px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 ${fieldRing('sku')}`}
                 />
                 <button
                   type="button"
                   onClick={handleGenerateSku}
                   title="Generate a unique SKU"
                   aria-label="Generate unique SKU"
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-medium text-gold-300 hover:border-gold-500 hover:bg-gold-500/10 cursor-pointer shrink-0 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs font-medium text-gold-300 hover:border-gold-500 hover:bg-gold-500/10 cursor-pointer shrink-0 transition-colors"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Generate</span>
@@ -645,12 +645,12 @@ export function AdminProductForm({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Category</label>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Category</label>
               <select
                 aria-invalid={Boolean(fieldErrors.category)}
                 value={category}
                 onChange={(e) => handleCategoryChange(e.target.value)}
-                className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('category')}`}
+                className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 ${fieldRing('category')}`}
               >
                 {categoryOptions.map((c) => (
                   <option key={c} value={c}>
@@ -662,7 +662,7 @@ export function AdminProductForm({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Tags (press Enter to add)
               </label>
               <div className="flex items-center gap-2">
@@ -677,12 +677,12 @@ export function AdminProductForm({
                     }
                   }}
                   placeholder="hd-lace, executive"
-                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
                 />
                 <button
                   type="button"
                   onClick={() => addTag(tagInput)}
-                  className="px-3 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
+                  className="px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
                 >
                   Add
                 </button>
@@ -692,14 +692,14 @@ export function AdminProductForm({
                   {tags.map((tag) => (
                     <span
                       key={tag}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-obsidian-950 border border-zinc-700 text-[11px] font-mono text-gold-300"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-obsidian-950 border border-zinc-300 dark:border-zinc-700 text-[11px] font-mono text-gold-300"
                     >
                       <span>{tag}</span>
                       <button
                         type="button"
                         onClick={() => setTags((prev) => prev.filter((t) => t !== tag))}
                         aria-label={`Remove tag ${tag}`}
-                        className="text-zinc-500 hover:text-white cursor-pointer"
+                        className="text-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -711,7 +711,7 @@ export function AdminProductForm({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
               Short Description (summary line)
             </label>
             <input
@@ -724,13 +724,13 @@ export function AdminProductForm({
                 clearFieldError('shortDescription');
               }}
               placeholder="Signature 180% density body wave unit with pre-plucked HD lace."
-              className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('shortDescription')}`}
+              className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 ${fieldRing('shortDescription')}`}
             />
             {renderFieldError('shortDescription')}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
               Full Description
             </label>
             <textarea
@@ -741,17 +741,17 @@ export function AdminProductForm({
                 setDescription(e.target.value);
                 clearFieldError('description');
               }}
-              className={`w-full px-3.5 py-2.5 rounded-lg border bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('description')}`}
+              className={`w-full px-3.5 py-2.5 rounded-lg border bg-obsidian-950 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 ${fieldRing('description')}`}
             />
             {renderFieldError('description')}
           </div>
 
           {/* Hair Attributes Section */}
-          <div className="pt-4 border-t border-zinc-800 space-y-5">
+          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-white">Hair Attributes &amp; Specifications</h2>
-                <p className="text-[11px] text-zinc-400">
+                <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">Hair Attributes &amp; Specifications</h2>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
                   Select available lengths, shades, density, and texture/style shown on the product page.
                 </p>
               </div>
@@ -777,7 +777,7 @@ export function AdminProductForm({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Texture / Styling
                 </label>
                 <input
@@ -786,7 +786,7 @@ export function AdminProductForm({
                   onChange={(e) => setTexture(e.target.value)}
                   maxLength={60}
                   placeholder="e.g. Body Wave, Straight, Curly"
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
                 />
                 <datalist id="haiba-texture-options">
                   {TEXTURE_PRESETS.map((t) => (
@@ -796,7 +796,7 @@ export function AdminProductForm({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Lace / Construction
                 </label>
                 <input
@@ -805,7 +805,7 @@ export function AdminProductForm({
                   onChange={(e) => setLaceType(e.target.value)}
                   maxLength={60}
                   placeholder="e.g. 13×4 HD Frontal"
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
                 />
                 <datalist id="haiba-lace-options">
                   {LACE_TYPE_PRESETS.map((l) => (
@@ -815,7 +815,7 @@ export function AdminProductForm({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Hair Origin / Quality
                 </label>
                 <input
@@ -824,7 +824,7 @@ export function AdminProductForm({
                   onChange={(e) => setHairOrigin(e.target.value)}
                   maxLength={80}
                   placeholder="e.g. 100% Virgin Human Hair"
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
                 />
                 <datalist id="haiba-origin-options">
                   {HAIR_ORIGIN_PRESETS.map((o) => (
@@ -834,7 +834,7 @@ export function AdminProductForm({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Cap Size / Fit
                 </label>
                 <input
@@ -843,7 +843,7 @@ export function AdminProductForm({
                   onChange={(e) => setCapSize(e.target.value)}
                   maxLength={60}
                   placeholder='e.g. Medium (22"–22.5")'
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
                 />
                 <datalist id="haiba-cap-options">
                   {CAP_SIZE_PRESETS.map((s) => (
@@ -856,7 +856,7 @@ export function AdminProductForm({
             {/* Lengths (inches) */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-zinc-300">
+                <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
                   Lengths in Inches ({lengths.length}/12)
                 </label>
               </div>
@@ -878,8 +878,8 @@ export function AdminProductForm({
                       }
                       className={`px-2.5 py-1 rounded-md text-xs font-mono border cursor-pointer transition-colors ${
                         selected
-                          ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
-                          : 'bg-obsidian-950 border-zinc-800 text-zinc-300 hover:border-gold-500/60'
+                          ? 'bg-gold-500 border-gold-500 text-[#09090B] font-semibold'
+                          : 'bg-obsidian-950 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-gold-500/60'
                       }`}
                     >
                       {len}
@@ -903,7 +903,7 @@ export function AdminProductForm({
                     }
                   }}
                   placeholder='Custom length (e.g. 32" or 18/20/22")'
-                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white"
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white"
                 />
                 <button
                   type="button"
@@ -914,7 +914,7 @@ export function AdminProductForm({
                     }
                     setCustomLength('');
                   }}
-                  className="px-3 py-1.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
+                  className="px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
                 >
                   Add
                 </button>
@@ -933,7 +933,7 @@ export function AdminProductForm({
                           type="button"
                           onClick={() => setLengths((prev) => prev.filter((x) => x !== l))}
                           aria-label={`Remove length ${l}`}
-                          className="cursor-pointer hover:text-white"
+                          className="cursor-pointer hover:text-zinc-950 dark:hover:text-white"
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -945,7 +945,7 @@ export function AdminProductForm({
 
             {/* Density */}
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-zinc-300">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                 Hair Density ({densities.length}/8)
               </label>
               <div className="flex flex-wrap gap-1.5">
@@ -966,8 +966,8 @@ export function AdminProductForm({
                       }
                       className={`px-2.5 py-1 rounded-md text-xs font-mono border cursor-pointer transition-colors ${
                         selected
-                          ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
-                          : 'bg-obsidian-950 border-zinc-800 text-zinc-300 hover:border-gold-500/60'
+                          ? 'bg-gold-500 border-gold-500 text-[#09090B] font-semibold'
+                          : 'bg-obsidian-950 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-gold-500/60'
                       }`}
                     >
                       {d}
@@ -991,7 +991,7 @@ export function AdminProductForm({
                     }
                   }}
                   placeholder="Custom density (e.g. 300%)"
-                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white"
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white"
                 />
                 <button
                   type="button"
@@ -1002,7 +1002,7 @@ export function AdminProductForm({
                     }
                     setCustomDensity('');
                   }}
-                  className="px-3 py-1.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
+                  className="px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
                 >
                   Add
                 </button>
@@ -1021,7 +1021,7 @@ export function AdminProductForm({
                           type="button"
                           onClick={() => setDensities((prev) => prev.filter((x) => x !== d))}
                           aria-label={`Remove density ${d}`}
-                          className="cursor-pointer hover:text-white"
+                          className="cursor-pointer hover:text-zinc-950 dark:hover:text-white"
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -1033,7 +1033,7 @@ export function AdminProductForm({
 
             {/* Colors / Shades */}
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-zinc-300">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                 Available Colors / Shades ({colors.length}/12)
               </label>
               <div className="flex flex-wrap gap-1.5">
@@ -1054,8 +1054,8 @@ export function AdminProductForm({
                       }
                       className={`px-2.5 py-1 rounded-md text-xs border cursor-pointer transition-colors ${
                         selected
-                          ? 'bg-gold-500 border-gold-500 text-obsidian-950 font-semibold'
-                          : 'bg-obsidian-950 border-zinc-800 text-zinc-300 hover:border-gold-500/60'
+                          ? 'bg-gold-500 border-gold-500 text-[#09090B] font-semibold'
+                          : 'bg-obsidian-950 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-gold-500/60'
                       }`}
                     >
                       {c}
@@ -1079,7 +1079,7 @@ export function AdminProductForm({
                     }
                   }}
                   placeholder="Custom shade (e.g. Ombre 1B/30)"
-                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white"
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white"
                 />
                 <button
                   type="button"
@@ -1090,7 +1090,7 @@ export function AdminProductForm({
                     }
                     setCustomColor('');
                   }}
-                  className="px-3 py-1.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
+                  className="px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
                 >
                   Add
                 </button>
@@ -1109,7 +1109,7 @@ export function AdminProductForm({
                           type="button"
                           onClick={() => setColors((prev) => prev.filter((x) => x !== c))}
                           aria-label={`Remove color ${c}`}
-                          className="cursor-pointer hover:text-white"
+                          className="cursor-pointer hover:text-zinc-950 dark:hover:text-white"
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -1121,7 +1121,7 @@ export function AdminProductForm({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
               Specifications Line
             </label>
             <input
@@ -1133,15 +1133,15 @@ export function AdminProductForm({
                 clearFieldError('details');
               }}
               placeholder="22 inches · 180% density · 13×4 HD lace · 100% Virgin Human Hair"
-              className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm text-white focus:outline-none focus:ring-2 ${fieldRing('details')}`}
+              className={`w-full px-3.5 py-2 rounded-lg border bg-obsidian-950 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 ${fieldRing('details')}`}
             />
             {renderFieldError('details')}
           </div>
 
           {/* Media Section */}
-          <div className="pt-3 border-t border-zinc-800 space-y-3">
+          <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-white">Media</h2>
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">Media</h2>
               <span className="text-[11px] text-zinc-500 font-mono">
                 {[primaryImageUrl.trim(), ...galleryUrls].filter(Boolean).length}/8 images
               </span>
@@ -1195,25 +1195,25 @@ export function AdminProductForm({
                   ? 'border-gold-500/60 bg-gold-500/10 cursor-wait'
                   : isDraggingOver
                   ? 'border-gold-400 bg-gold-500/15 cursor-copy'
-                  : 'border-zinc-700 bg-obsidian-950 hover:border-gold-500/70 hover:bg-obsidian-900/60 cursor-pointer'
+                  : 'border-zinc-300 dark:border-zinc-700 bg-obsidian-950 hover:border-gold-500/70 hover:bg-obsidian-900/60 cursor-pointer'
               }`}
             >
               {uploadingImages ? (
                 <div className="space-y-2.5 max-w-xs mx-auto">
                   <Loader2 className="w-6 h-6 text-gold-400 animate-spin mx-auto" />
                   <p className="text-xs font-medium text-gold-200 truncate">{uploadStatusText}</p>
-                  <div className="w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
                     <div
                       className="h-full bg-gold-400 transition-all duration-150"
                       style={{ width: `${uploadProgress}%` }}
                     />
                   </div>
-                  <p className="text-[11px] font-mono text-zinc-400">{uploadProgress}%</p>
+                  <p className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400">{uploadProgress}%</p>
                 </div>
               ) : (
                 <div className="space-y-1.5">
                   <ImagePlus className="w-6 h-6 text-gold-400 mx-auto" />
-                  <p className="text-xs font-medium text-white">
+                  <p className="text-xs font-medium text-zinc-900 dark:text-white">
                     Drag &amp; drop product photos here, or{' '}
                     <span className="text-gold-300 underline underline-offset-2">click to browse</span>
                   </p>
@@ -1227,15 +1227,15 @@ export function AdminProductForm({
             {mediaError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 p-3 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200"
+                className="flex items-start gap-2.5 p-3 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-800 dark:text-rose-200"
               >
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                 <span className="flex-1 leading-relaxed">{mediaError}</span>
                 <button
                   type="button"
                   onClick={() => setMediaError('')}
                   aria-label="Dismiss image error"
-                  className="text-rose-300 hover:text-white cursor-pointer shrink-0"
+                  className="text-rose-700 dark:text-rose-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1243,7 +1243,7 @@ export function AdminProductForm({
             )}
 
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Primary Image URL
               </label>
               <div className="flex gap-2">
@@ -1255,7 +1255,7 @@ export function AdminProductForm({
                     setPrimaryImageUrl(e.target.value);
                   }}
                   placeholder="https://... or /images/your-photo.jpg"
-                  className="flex-1 min-w-0 px-3.5 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                  className="flex-1 min-w-0 px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-sm font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
                 />
                 {primaryImageUrl.trim() && (
                   <button
@@ -1265,7 +1265,7 @@ export function AdminProductForm({
                       setPrimaryImageUrl('');
                     }}
                     aria-label="Clear primary image URL"
-                    className="px-3 py-2 rounded-lg border border-zinc-700 text-xs text-zinc-400 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer shrink-0"
+                    className="px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs text-zinc-600 dark:text-zinc-400 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -1274,7 +1274,7 @@ export function AdminProductForm({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Additional Gallery URLs (optional)
               </label>
               <div className="flex gap-2">
@@ -1289,12 +1289,12 @@ export function AdminProductForm({
                     }
                   }}
                   placeholder="https://... or /images/side-view.jpg"
-                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs font-mono text-white"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs font-mono text-zinc-900 dark:text-white"
                 />
                 <button
                   type="button"
                   onClick={handleAddGalleryUrl}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500 cursor-pointer shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add URL</span>
@@ -1305,19 +1305,19 @@ export function AdminProductForm({
                   {galleryUrls.map((url, idx) => (
                     <li
                       key={`${url}-${idx}`}
-                      className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-obsidian-950 border border-zinc-800 text-xs"
+                      className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-obsidian-950 border border-zinc-200 dark:border-zinc-800 text-xs"
                     >
-                      <div className="w-10 h-10 rounded overflow-hidden bg-obsidian-900 border border-zinc-800 shrink-0">
+                      <div className="w-10 h-10 rounded overflow-hidden bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 shrink-0">
                         <ProductMedia src={url} alt={`Gallery ${idx + 1}`} category={category} />
                       </div>
-                      <span className="flex-1 min-w-0 font-mono text-zinc-300 truncate">{url}</span>
+                      <span className="flex-1 min-w-0 font-mono text-zinc-700 dark:text-zinc-300 truncate">{url}</span>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={() => promoteGalleryItemToPrimary(idx)}
                           title="Make primary image"
                           aria-label={`Make gallery image ${idx + 1} primary`}
-                          className="p-1.5 rounded border border-zinc-800 text-zinc-400 hover:text-gold-300 hover:border-gold-500/50 cursor-pointer"
+                          className="p-1.5 rounded border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-gold-300 hover:border-gold-500/50 cursor-pointer"
                         >
                           <Star className="w-3.5 h-3.5" />
                         </button>
@@ -1327,7 +1327,7 @@ export function AdminProductForm({
                           onClick={() => moveGalleryItem(idx, -1)}
                           title="Move up"
                           aria-label={`Move gallery image ${idx + 1} up`}
-                          className="p-1.5 rounded border border-zinc-800 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                          className="p-1.5 rounded border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white disabled:opacity-30 cursor-pointer"
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -1337,14 +1337,14 @@ export function AdminProductForm({
                           onClick={() => moveGalleryItem(idx, 1)}
                           title="Move down"
                           aria-label={`Move gallery image ${idx + 1} down`}
-                          className="p-1.5 rounded border border-zinc-800 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                          className="p-1.5 rounded border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white disabled:opacity-30 cursor-pointer"
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => setGalleryUrls((prev) => prev.filter((_, i) => i !== idx))}
-                          className="p-1.5 rounded border border-zinc-800 text-zinc-500 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer"
+                          className="p-1.5 rounded border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer"
                           aria-label="Remove gallery URL"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1362,9 +1362,9 @@ export function AdminProductForm({
 
           {/* Related Products Picker (max 6) */}
           {otherProducts.length > 0 && (
-            <div className="pt-3 border-t border-zinc-800">
+            <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800">
               <div className="flex items-center justify-between mb-2">
-                <p className="text-xs font-medium text-zinc-300">
+                <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
                   Pinned Related Products ({relatedProductIds.length}/6)
                 </p>
                 <span className="text-[11px] text-zinc-500">
@@ -1382,8 +1382,8 @@ export function AdminProductForm({
                         checked
                           ? 'border-gold-500 bg-gold-500/15 text-gold-200 cursor-pointer'
                           : disabled
-                          ? 'border-zinc-800 bg-obsidian-950 text-zinc-600 cursor-not-allowed'
-                          : 'border-zinc-800 bg-obsidian-950 text-zinc-300 hover:border-zinc-700 cursor-pointer'
+                          ? 'border-zinc-200 dark:border-zinc-800 bg-obsidian-950 text-zinc-600 cursor-not-allowed'
+                          : 'border-zinc-200 dark:border-zinc-800 bg-obsidian-950 text-zinc-700 dark:text-zinc-300 hover:border-zinc-700 cursor-pointer'
                       }`}
                     >
                       <input
@@ -1404,9 +1404,9 @@ export function AdminProductForm({
 
         {/* Right Preview & Publishing Column */}
         <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-24">
-          <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-white">Live Preview</h2>
-            <div className="aspect-[4/3] rounded-lg overflow-hidden bg-obsidian-950 border border-zinc-800">
+          <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">Live Preview</h2>
+            <div className="aspect-[4/3] rounded-lg overflow-hidden bg-obsidian-950 border border-zinc-200 dark:border-zinc-800">
               <ProductMedia
                 src={primaryImageUrl}
                 alt={title || 'Product preview'}
@@ -1416,7 +1416,7 @@ export function AdminProductForm({
               />
             </div>
             {primaryImageUrl.trim() && primaryPreviewFailed && (
-              <p className="text-[11px] text-rose-300 leading-snug">
+              <p className="text-[11px] text-rose-700 dark:text-rose-300 leading-snug">
                 Could not load this image URL. Confirm the link is publicly reachable or matches a file in <span className="font-mono">/images/</span>.
               </p>
             )}
@@ -1428,7 +1428,7 @@ export function AdminProductForm({
                     type="button"
                     onClick={() => promoteGalleryItemToPrimary(i)}
                     title="Click to set as primary"
-                    className="aspect-square rounded overflow-hidden bg-obsidian-950 border border-zinc-800 hover:border-gold-500 cursor-pointer"
+                    className="aspect-square rounded overflow-hidden bg-obsidian-950 border border-zinc-200 dark:border-zinc-800 hover:border-gold-500 cursor-pointer"
                   >
                     <ProductMedia src={url} alt={`Gallery ${i + 1}`} category={category} />
                   </button>
@@ -1437,10 +1437,10 @@ export function AdminProductForm({
             )}
           </div>
 
-          <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-white">Pricing &amp; Inventory</h2>
+          <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 space-y-4">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">Pricing &amp; Inventory</h2>
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 Regular Price (KES)
               </label>
               <input
@@ -1453,12 +1453,12 @@ export function AdminProductForm({
                   setPrice(Number(e.target.value));
                   clearFieldError('price');
                 }}
-                className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-white focus:outline-none focus:ring-2 ${fieldRing('price')}`}
+                className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-zinc-900 dark:text-white focus:outline-none focus:ring-2 ${fieldRing('price')}`}
               />
               {renderFieldError('price')}
             </div>
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 Compare-at Price (KES, 0 for none)
               </label>
               <input
@@ -1470,17 +1470,17 @@ export function AdminProductForm({
                   setCompareAtPrice(Number(e.target.value));
                   clearFieldError('compareAtPrice');
                 }}
-                className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-white focus:outline-none focus:ring-2 ${fieldRing('compareAtPrice')}`}
+                className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-zinc-900 dark:text-white focus:outline-none focus:ring-2 ${fieldRing('compareAtPrice')}`}
               />
               {renderFieldError('compareAtPrice')}
               {compareAtPrice > 0 && compareAtPrice < price && (
-                <p className="mt-1 text-[11px] text-amber-300 leading-snug">
+                <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300 leading-snug">
                   Compare-at price is lower than regular price, so no discount badge will appear.
                 </p>
               )}
             </div>
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 Cost Price (KES · Admin-only)
               </label>
               <input
@@ -1488,12 +1488,12 @@ export function AdminProductForm({
                 min={0}
                 value={costPriceKes}
                 onChange={(e) => setCostPriceKes(Math.max(0, Number(e.target.value) || 0))}
-                className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm font-mono tabular-nums text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-sm font-mono tabular-nums text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35"
               />
               <p className="text-[11px] text-zinc-500 mt-1">
                 Stored privately in admin records — never shown to shoppers.
                 {price > 0 && costPriceKes > 0 && (
-                  <span className="text-emerald-300 font-mono ml-1">
+                  <span className="text-emerald-700 dark:text-emerald-300 font-mono ml-1">
                     Margin: KES {(price - costPriceKes).toLocaleString()} (
                     {Math.round(((price - costPriceKes) / price) * 100)}%)
                   </span>
@@ -1502,7 +1502,7 @@ export function AdminProductForm({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                   {trackVariantStock ? 'Total Stock (auto)' : 'Stock Qty'}
                 </label>
                 <input
@@ -1519,12 +1519,12 @@ export function AdminProductForm({
                     setStock(Number(e.target.value));
                     clearFieldError('stock');
                   }}
-                  className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-white disabled:opacity-60 focus:outline-none focus:ring-2 ${fieldRing('stock')}`}
+                  className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-zinc-900 dark:text-white disabled:opacity-60 focus:outline-none focus:ring-2 ${fieldRing('stock')}`}
                 />
                 {renderFieldError('stock')}
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1">Low Alert</label>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Low Alert</label>
                 <input
                   type="number"
                   min={0}
@@ -1534,12 +1534,12 @@ export function AdminProductForm({
                     setLowStockThreshold(Number(e.target.value));
                     clearFieldError('lowStockThreshold');
                   }}
-                  className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-white focus:outline-none focus:ring-2 ${fieldRing('lowStockThreshold')}`}
+                  className={`w-full px-3 py-2 rounded-lg border bg-obsidian-950 text-sm font-mono tabular-nums text-zinc-900 dark:text-white focus:outline-none focus:ring-2 ${fieldRing('lowStockThreshold')}`}
                 />
                 {renderFieldError('lowStockThreshold')}
               </div>
             </div>
-            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer pt-1">
+            <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer pt-1">
               <input
                 type="checkbox"
                 checked={trackVariantStock}
@@ -1549,9 +1549,9 @@ export function AdminProductForm({
               <span>Track stock separately per length / lace variant</span>
             </label>
             {trackVariantStock && (
-              <div className="space-y-2 border-t border-zinc-800 pt-3">
+              <div className="space-y-2 border-t border-zinc-200 dark:border-zinc-800 pt-3">
                 {totalVariantCount > 40 && (
-                  <p className="text-[11px] text-amber-300 leading-snug">
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-snug">
                     Showing first 40 of {totalVariantCount} combinations (max 40 tracked variant SKUs per product).
                   </p>
                 )}
@@ -1562,7 +1562,7 @@ export function AdminProductForm({
                       className="flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0">
-                        <p className="text-zinc-200 truncate">{variant.label}</p>
+                        <p className="text-zinc-800 dark:text-zinc-200 truncate">{variant.label}</p>
                         <p className="text-[10px] font-mono text-zinc-500 truncate">{variant.sku}</p>
                       </div>
                       <input
@@ -1576,7 +1576,7 @@ export function AdminProductForm({
                             [variant.sku]: Math.min(100_000, Math.max(0, Math.round(Number(e.target.value) || 0))),
                           }))
                         }
-                        className="w-16 px-2 py-1 text-right font-mono tabular-nums rounded border border-zinc-700 bg-obsidian-950 text-white shrink-0"
+                        className="w-16 px-2 py-1 text-right font-mono tabular-nums rounded border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-900 dark:text-white shrink-0"
                       />
                     </div>
                   ))}
@@ -1586,15 +1586,15 @@ export function AdminProductForm({
             {existingProduct && (
               <p className="text-[11px] text-zinc-500 leading-snug">
                 Stock changes saved here are automatically logged in Inventory Control as a{' '}
-                <span className="font-mono text-zinc-400">CORRECTION</span>.
+                <span className="font-mono text-zinc-600 dark:text-zinc-400">CORRECTION</span>.
               </p>
             )}
           </div>
 
-          <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-white">Publishing</h2>
+          <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 space-y-4">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">Publishing</h2>
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1">Status</label>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Status</label>
               <select
                 value={status}
                 onChange={(e) => {
@@ -1602,7 +1602,7 @@ export function AdminProductForm({
                   setStatus(next);
                   if (next === 'ARCHIVED') setFeatured(false);
                 }}
-                className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-sm text-white"
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-sm text-zinc-900 dark:text-white"
               >
                 <option value="ACTIVE">Active (Visible on Storefront)</option>
                 <option value="DRAFT">Draft (Hidden)</option>
@@ -1611,7 +1611,7 @@ export function AdminProductForm({
             </div>
             <label
               className={`flex items-center gap-2 text-xs ${
-                status === 'ARCHIVED' ? 'text-zinc-500 cursor-not-allowed' : 'text-zinc-300 cursor-pointer'
+                status === 'ARCHIVED' ? 'text-zinc-500 cursor-not-allowed' : 'text-zinc-700 dark:text-zinc-300 cursor-pointer'
               }`}
             >
               <input

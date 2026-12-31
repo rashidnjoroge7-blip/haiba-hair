@@ -1,38 +1,74 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Fraunces", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Luxury Obsidian & Brushed Champagne Gold Palette */
-  --color-obsidian-950: #09090b;
-  --color-obsidian-900: #111114;
-  --color-obsidian-800: #19191d;
-  --color-obsidian-700: #27272c;
+  /* Theme-aware Luxury Surfaces & Antique/Champagne Gold */
+  --color-obsidian-950: var(--hh-surface-canvas);
+  --color-obsidian-900: var(--hh-surface-card);
+  --color-obsidian-800: var(--hh-surface-elevated);
+  --color-obsidian-700: var(--hh-surface-border);
 
-  --color-gold-100: #f7eed6;
-  --color-gold-200: #ecdaa8;
-  --color-gold-300: #e0c376;
-  --color-gold-400: #d5b259;
+  --color-gold-100: var(--hh-gold-100);
+  --color-gold-200: var(--hh-gold-200);
+  --color-gold-300: var(--hh-gold-300);
+  --color-gold-400: var(--hh-gold-400);
   --color-gold-500: #c8a24a;
   --color-gold-600: #ad8835;
   --color-gold-700: #8a6a26;
+}
+
+/* Light Mode — Warm Alabaster, Pure Ivory & Antique Bronze-Gold */
+:root {
+  color-scheme: light;
+  --hh-surface-canvas: #faf9f6;
+  --hh-surface-card: #ffffff;
+  --hh-surface-elevated: #f3f0e9;
+  --hh-surface-border: #e2ddd1;
+
+  --hh-gold-100: #4a350a;
+  --hh-gold-200: #66490f;
+  --hh-gold-300: #7f5d17;
+  --hh-gold-400: #997321;
+}
+
+/* Dark Mode — Signature Deep Obsidian & Brushed Champagne Gold */
+.dark {
+  color-scheme: dark;
+  --hh-surface-canvas: #09090b;
+  --hh-surface-card: #111114;
+  --hh-surface-elevated: #19191d;
+  --hh-surface-border: #27272c;
+
+  --hh-gold-100: #f7eed6;
+  --hh-gold-200: #ecdaa8;
+  --hh-gold-300: #e0c376;
+  --hh-gold-400: #d5b259;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    background-color: #09090b;
-    color: #ffffff;
+    background-color: var(--hh-surface-canvas);
+    color: #18181b;
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
   }
 
+  html.dark {
+    color: #ffffff;
+  }
+
   body {
+    background-color: var(--hh-surface-canvas);
+    color: inherit;
     overflow-x: clip;
     min-height: 100dvh;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1, h2, .font-display {
@@ -41,7 +77,7 @@
 
   /* Accessible champagne-gold keyboard focus ring */
   :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline: 2px solid var(--color-gold-400);
+    outline: 2px solid var(--hh-gold-400);
     outline-offset: 2px;
   }
 }

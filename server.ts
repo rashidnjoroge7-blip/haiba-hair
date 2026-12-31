@@ -1413,6 +1413,9 @@ export async function createApp(options: { attachStatic?: boolean } = {}): Promi
             /^workbox-.*\.js$/i.test(baseName);
 
           if (isServiceWorkerOrManifest || filePath.endsWith('.html')) {
+            if (baseName === 'manifest.webmanifest') {
+              res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            }
             res.setHeader(
               'Cache-Control',
               'no-store, no-cache, must-revalidate, proxy-revalidate',

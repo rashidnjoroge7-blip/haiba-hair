@@ -98,16 +98,16 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
   ];
 
   return (
-    <footer className="border-t border-zinc-800 bg-obsidian-900 mt-20">
+    <footer className="border-t border-zinc-200 dark:border-zinc-800 bg-obsidian-900 mt-20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid grid-cols-1 md:grid-cols-3 gap-10">
         <div>
-          <p className="font-display text-2xl text-white mb-3">
+          <p className="font-display text-2xl text-zinc-900 dark:text-white mb-3">
             Haiba<span className="text-gold-400">Hair</span>
           </p>
-          <p className="text-sm text-zinc-400 leading-relaxed max-w-xs">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-xs">
             Midrange 100% human hair units, virgin bundles, and invisible HD closures tailored for career women, public figures, and discerning buyers across Kenya.
           </p>
-          <div className="mt-5 space-y-2 text-xs text-zinc-400">
+          <div className="mt-5 space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
             <div className="flex items-center gap-2">
               <MapPin className="w-4 h-4 text-gold-400 shrink-0" />
               <span>{settings.storeLocation}</span>
@@ -134,7 +134,7 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
                     rel="noopener noreferrer"
                     aria-label={`Follow HaibaHair on ${item.label}`}
                     title={item.label}
-                    className="w-10 h-10 rounded-lg border border-zinc-700 bg-obsidian-950 text-zinc-300 inline-flex items-center justify-center hover:border-gold-500/60 hover:text-gold-300 transition-colors"
+                    className="w-10 h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-700 dark:text-zinc-300 inline-flex items-center justify-center hover:border-gold-500/60 hover:text-gold-300 transition-colors"
                   >
                     {item.icon}
                   </a>
@@ -145,8 +145,8 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
         </div>
 
         <div>
-          <h3 className="text-sm font-semibold text-white mb-3">Private Concierge &amp; Policies</h3>
-          <div className="space-y-2.5 text-sm text-zinc-300">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-3">Private Concierge &amp; Policies</h3>
+          <div className="space-y-2.5 text-sm text-zinc-700 dark:text-zinc-300">
             <a
               href={getWhatsAppHref(
                 settings.whatsappPhone,
@@ -156,7 +156,7 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
               rel="noopener noreferrer"
               className="flex items-center gap-2 hover:text-gold-300 transition-colors"
             >
-              <MessageCircle className="w-4 h-4 text-[#4ade80] shrink-0" />
+              <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-[#4ade80] shrink-0" />
               <span>WhatsApp: {settings.whatsappPhone}</span>
             </a>
             <a
@@ -175,7 +175,7 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
                   key={link.path}
                   type="button"
                   onClick={() => onNavigate(link.path)}
-                  className="py-1 text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
+                  className="py-1 text-zinc-600 dark:text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
                 >
                   {link.label}
                 </button>
@@ -183,14 +183,14 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
               <button
                 type="button"
                 onClick={() => setGuideOpen(true)}
-                className="py-1 text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
+                className="py-1 text-zinc-600 dark:text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
               >
                 Length &amp; Lace Guide
               </button>
               <button
                 type="button"
                 onClick={() => openPrivacyPreferences()}
-                className="py-1 text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
+                className="py-1 text-zinc-600 dark:text-zinc-400 hover:text-gold-300 transition-colors cursor-pointer"
               >
                 Privacy Preferences
               </button>
@@ -199,9 +199,9 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
         </div>
 
         <div>
-          <h3 className="text-sm font-semibold text-white mb-3">Payment Options</h3>
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-3">Payment Options</h3>
           <PaymentBadges />
-          <p className="text-xs text-zinc-400 mt-3 leading-relaxed">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-3 leading-relaxed">
             {onlinePaymentsLive
               ? 'Direct WhatsApp ordering and instant M-Pesa, Visa, and Mastercard checkout via Pesapal are both active.'
               : onlinePaymentsLive === false
@@ -213,7 +213,7 @@ export function StoreFooter({ settings, onNavigate }: StoreFooterProps) {
           </div>
         </div>
       </div>
-      <div className="border-t border-zinc-800/80 py-5">
+      <div className="border-t border-zinc-200/80 dark:border-zinc-800/80 py-5">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
           <span>© {new Date().getFullYear()} HaibaHair · haibahair.co.ke. All prices in Kenyan Shillings (KES).</span>
           <span>Mombasa same-day dispatch · Nationwide Kenya courier</span>

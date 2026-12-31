@@ -13,13 +13,16 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: false,
-        includeAssets: ['og-image.jpg'],
+        includeManifestIcons: false,
         manifest: {
           id: '/',
           name: 'HaibaHair — Executive Human Hair',
           short_name: 'HaibaHair',
           description:
             '100% human hair wigs, virgin bundles, and HD closures with same-day Mombasa delivery and nationwide Kenya courier.',
+          lang: 'en-KE',
+          dir: 'ltr',
+          categories: ['shopping', 'beauty'],
           theme_color: '#09090B',
           background_color: '#09090B',
           display: 'standalone',
@@ -45,6 +48,26 @@ export default defineConfig(() => {
               purpose: 'maskable',
             },
           ],
+          shortcuts: [
+            {
+              name: 'Shop Collection',
+              short_name: 'Shop',
+              url: '/',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Track Order',
+              short_name: 'Track',
+              url: '/track',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Shopping Bag',
+              short_name: 'Bag',
+              url: '/cart',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
@@ -52,10 +75,21 @@ export default defineConfig(() => {
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           navigateFallback: null,
+          additionalManifestEntries: [{ url: '/offline.html', revision: '1' }],
           globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/aistudio/**'],
           runtimeCaching: [
             {
-              urlPattern: ({ request }) => request.mode === 'navigate',
+              // Never cache authenticated admin, checkout, cart, or API HTML responses.
+              urlPattern: ({ request, url }) =>
+                request.mode === 'navigate' &&
+                /^\/(?:admin|checkout|cart|api)(?:\/|$)/i.test(url.pathname),
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: ({ request, url }) =>
+                request.mode === 'navigate' &&
+                !/^\/(?:admin|checkout|cart|api)(?:\/|$)/i.test(url.pathname),
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'haibahair-pages-cache',
@@ -63,6 +97,28 @@ export default defineConfig(() => {
                 expiration: {
                   maxEntries: 20,
                   maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: { statuses: [0, 200] },
+                plugins: [
+                  {
+                    handlerDidError: async () =>
+                      (await caches.match('/offline.html')) || Response.error(),
+                  },
+                ],
+              },
+            },
+            {
+              // Cache same-origin product and hero photography for offline catalog browsing.
+              urlPattern: ({ sameOrigin, url }) =>
+                sameOrigin &&
+                /\.(?:jpg|jpeg|webp|avif)$/i.test(url.pathname) &&
+                url.pathname !== '/og-image.jpg',
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'haibahair-images-cache',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: { statuses: [0, 200] },
               },
@@ -92,13 +148,13 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /\/api\/products(?:\?.*)?$/i,
+              urlPattern: /\/api\/(?:products(?:\/[^/?]+)?|categories)(?:\?.*)?$/i,
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'haibahair-catalog-cache',
                 networkTimeoutSeconds: 4,
                 expiration: {
-                  maxEntries: 20,
+                  maxEntries: 30,
                   maxAgeSeconds: 60 * 60 * 24,
                 },
                 cacheableResponse: { statuses: [0, 200] },

@@ -10,7 +10,7 @@ import { ConsentBanner } from './components/ConsentBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { InfoPages } from './components/InfoPages';
 import { ProductDetailPage } from './components/ProductDetailPage';
-import { OfflineIndicator } from './components/PWAInstallButton';
+import { OfflineIndicator, SWUpdateToast } from './components/PWAInstallButton';
 import { StoreFooter } from './components/StoreFooter';
 import { StoreHeader } from './components/StoreHeader';
 import { StorefrontHome } from './components/StorefrontHome';
@@ -1742,7 +1742,7 @@ export default function App() {
   if (isAdminRoute) {
     if (!authReady || !adminChecked) {
       return (
-        <div className="min-h-screen bg-obsidian-950 flex items-center justify-center text-sm text-zinc-400">
+        <div className="min-h-screen bg-obsidian-950 flex items-center justify-center text-sm text-zinc-600 dark:text-zinc-400">
           Checking admin session...
         </div>
       );
@@ -1751,17 +1751,17 @@ export default function App() {
     if (adminCheckError && user) {
       return (
         <div className="min-h-screen bg-obsidian-950 flex flex-col items-center justify-center px-4 py-12">
-          <div className="w-full max-w-md bg-obsidian-900 border border-zinc-800 rounded-xl p-8 space-y-5 text-center">
+          <div className="w-full max-w-md bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-8 space-y-5 text-center">
             <WifiOff className="w-8 h-8 text-gold-400 mx-auto" />
             <div className="space-y-2">
-              <h1 className="font-display text-xl text-white">Unable to Verify Admin Session</h1>
-              <p className="text-sm text-zinc-400 leading-relaxed">{adminCheckError}</p>
+              <h1 className="font-display text-xl text-zinc-900 dark:text-white">Unable to Verify Admin Session</h1>
+              <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">{adminCheckError}</p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => void verifyUserAdminStatus(user)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Retry</span>
@@ -1769,7 +1769,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void handleSessionExpiredSignIn()}
-                className="px-4 py-2.5 rounded-lg border border-zinc-700 text-xs font-medium text-zinc-200 hover:border-gold-500/60 cursor-pointer"
+                className="px-4 py-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-gold-500/60 cursor-pointer"
               >
                 Sign in again
               </button>
@@ -1784,7 +1784,7 @@ export default function App() {
         <ErrorBoundary>
           <Suspense
             fallback={
-              <div className="min-h-screen bg-obsidian-950 flex items-center justify-center text-sm text-zinc-400">
+              <div className="min-h-screen bg-obsidian-950 flex items-center justify-center text-sm text-zinc-600 dark:text-zinc-400">
                 Loading admin sign-in...
               </div>
             }
@@ -1808,7 +1808,7 @@ export default function App() {
 
     if (!user || !isAdminAuthorized) {
       return (
-        <div className="min-h-screen bg-obsidian-950 flex items-center justify-center text-sm text-zinc-400">
+        <div className="min-h-screen bg-obsidian-950 flex items-center justify-center text-sm text-zinc-600 dark:text-zinc-400">
           Redirecting to admin sign-in...
         </div>
       );
@@ -1827,7 +1827,7 @@ export default function App() {
       <ErrorBoundary>
         <Suspense
           fallback={
-            <div className="min-h-screen bg-obsidian-950 flex items-center justify-center text-sm text-zinc-400">
+            <div className="min-h-screen bg-obsidian-950 flex items-center justify-center text-sm text-zinc-600 dark:text-zinc-400">
               Loading admin workspace...
             </div>
           }
@@ -1874,14 +1874,14 @@ export default function App() {
           {adminError && (
             <div
               role="alert"
-              className="mb-6 flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200"
+              className="mb-6 flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-800 dark:text-rose-200"
             >
               <span>{adminError}</span>
               <button
                 type="button"
                 onClick={loadAdminData}
                 disabled={loadingAdminData}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-rose-400/40 text-rose-100 font-medium hover:bg-rose-500/20 disabled:opacity-60 cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-rose-400/40 text-rose-900 dark:text-rose-100 font-medium hover:bg-rose-500/20 disabled:opacity-60 cursor-pointer shrink-0"
               >
                 <RefreshCw className={`w-3 h-3 ${loadingAdminData ? 'animate-spin' : ''}`} />
                 <span>Retry</span>
@@ -1891,7 +1891,7 @@ export default function App() {
 
           <Suspense
             fallback={
-              <div className="p-8 rounded-xl border border-zinc-800 bg-obsidian-900 text-sm text-zinc-400">
+              <div className="p-8 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-obsidian-900 text-sm text-zinc-600 dark:text-zinc-400">
                 Loading section...
               </div>
             }
@@ -1919,11 +1919,11 @@ export default function App() {
                 />
               </ErrorBoundary>
             ) : loadingAdminData ? (
-              <div className="p-8 bg-obsidian-900 border border-zinc-800 rounded-xl text-sm text-zinc-400">
+              <div className="p-8 bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-600 dark:text-zinc-400">
                 Loading product details...
               </div>
             ) : (
-              <div className="p-8 bg-obsidian-900 border border-zinc-800 rounded-xl text-sm text-zinc-300">
+              <div className="p-8 bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-700 dark:text-zinc-300">
                 Product not found.{' '}
                 <button
                   type="button"
@@ -2072,16 +2072,18 @@ export default function App() {
           </Suspense>
         </AdminLayout>
         </Suspense>
+        <OfflineIndicator routePath={path} />
+        <SWUpdateToast />
         {toast && (
           <div
             className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 px-4 py-2.5 rounded-lg border text-xs font-medium shadow-xl ${
               toast.tone === 'error'
-                ? 'bg-rose-950 border-rose-500/45 text-rose-100'
-                : 'bg-obsidian-900 border-gold-500/40 text-white'
+                ? 'bg-rose-50 dark:bg-rose-950 border-rose-500/45 text-rose-900 dark:text-rose-100'
+                : 'bg-obsidian-900 border-gold-500/40 text-zinc-900 dark:text-white'
             }`}
           >
             {toast.tone === 'error' ? (
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
             ) : (
               <Check className="w-4 h-4 text-gold-400 shrink-0" />
             )}
@@ -2108,7 +2110,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen flex flex-col bg-[#09090B] text-white">
+      <div className="min-h-screen flex flex-col bg-obsidian-950 text-zinc-900 dark:text-white">
         <StoreHeader
           currentPath={path}
           selectedCategory={selectedCategory}
@@ -2277,7 +2279,11 @@ export default function App() {
           onClearAll={handleClearWishlist}
         />
 
-        <OfflineIndicator />
+        <OfflineIndicator
+          avoidBottomBar={Boolean(productMatch)}
+          routePath={path}
+        />
+        <SWUpdateToast />
 
         <ConsentBanner
           onOpenPrivacyPolicy={() => navigate('/privacy')}
@@ -2288,12 +2294,12 @@ export default function App() {
           <div
             className={`fixed bottom-20 lg:bottom-5 right-4 sm:right-5 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-lg border text-xs font-medium shadow-xl max-w-[calc(100vw-2rem)] ${
               toast.tone === 'error'
-                ? 'bg-rose-950 border-rose-500/45 text-rose-100'
-                : 'bg-obsidian-900 border-gold-500/40 text-white'
+                ? 'bg-rose-50 dark:bg-rose-950 border-rose-500/45 text-rose-900 dark:text-rose-100'
+                : 'bg-obsidian-900 border-gold-500/40 text-zinc-900 dark:text-white'
             }`}
           >
             {toast.tone === 'error' ? (
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
             ) : (
               <Check className="w-4 h-4 text-gold-400 shrink-0" />
             )}
@@ -2306,7 +2312,7 @@ export default function App() {
                   setToast(null);
                   fn?.();
                 }}
-                className="ml-1 px-2.5 py-1 rounded bg-gold-500 text-obsidian-950 text-[11px] font-semibold hover:bg-gold-400 whitespace-nowrap shrink-0 cursor-pointer"
+                className="ml-1 px-2.5 py-1 rounded bg-gold-500 text-[#09090B] text-[11px] font-semibold hover:bg-gold-400 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {toast.actionLabel}
               </button>

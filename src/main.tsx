@@ -10,11 +10,20 @@ if ('serviceWorker' in navigator) {
       }
     });
   } else {
+    const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+    let lastUpdateCheck = 0;
     let reloadingForUpdate = false;
     const hadController = Boolean(navigator.serviceWorker.controller);
 
+    const isProtectedRoute = () =>
+      /^\/(?:admin|checkout|cart)(?:\/|$)/i.test(window.location.pathname);
+
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || reloadingForUpdate) return;
+      if (isProtectedRoute()) {
+        window.dispatchEvent(new CustomEvent('haibahair:sw-update-ready'));
+        return;
+      }
       reloadingForUpdate = true;
       window.location.reload();
     });
@@ -23,14 +32,19 @@ if ('serviceWorker' in navigator) {
       navigator.serviceWorker
         .register('/sw.js', { scope: '/', updateViaCache: 'none' })
         .then((registration) => {
-          registration.update().catch(() => {
-            // ignore offline update check failures
-          });
+          const checkForUpdate = () => {
+            if (!navigator.onLine) return;
+            const now = Date.now();
+            if (now - lastUpdateCheck < UPDATE_CHECK_INTERVAL_MS) return;
+            lastUpdateCheck = now;
+            registration.update().catch(() => {
+              // ignore offline update check failures
+            });
+          };
+          checkForUpdate();
           document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
-              registration.update().catch(() => {
-                // ignore offline update check failures
-              });
+              checkForUpdate();
             }
           });
         })

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Heart, Menu, ShoppingBag, X } from 'lucide-react';
 import type { StorefrontSettings } from '../lib/types';
+import { PWAInstallButton } from './PWAInstallButton';
+import { ThemeToggle } from './ThemeToggle';
 
 interface StoreHeaderProps {
   currentPath: string;
@@ -58,7 +60,7 @@ export function StoreHeader({
     currentPath === '/' && selectedCategory === cat;
 
   return (
-    <div className="sticky top-0 z-40 bg-[#09090B]/95 backdrop-blur-md border-b border-zinc-800/90">
+    <div className="sticky top-0 z-40 bg-obsidian-950/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800/90">
       {showBanner && (
         <div className="bg-obsidian-900 border-b border-gold-500/20 text-gold-200 text-xs">
           <div className="max-w-7xl mx-auto pl-4 pr-2 sm:px-6 lg:px-8 h-8 sm:h-9 flex items-center justify-between gap-2">
@@ -86,7 +88,7 @@ export function StoreHeader({
             onSelectCategory('All');
             onNavigate('/');
           }}
-          className="font-display text-xl sm:text-2xl font-medium tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
+          className="font-display text-xl sm:text-2xl font-medium tracking-tight text-zinc-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
         >
           Haiba<span className="text-gold-400">Hair</span>
         </button>
@@ -94,7 +96,7 @@ export function StoreHeader({
         {/* Zone 2: Concise single-line text nav links */}
         <nav
           aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-7 text-sm font-medium text-zinc-300"
+          className="hidden md:flex items-center gap-7 text-sm font-medium text-zinc-700 dark:text-zinc-300"
         >
           {[
             { label: 'Shop', category: 'All' },
@@ -109,9 +111,9 @@ export function StoreHeader({
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => navigateCatalog(item.category)}
-                className={`py-1 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`py-1 hover:text-zinc-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'text-white underline underline-offset-8 decoration-gold-400 decoration-2'
+                    ? 'text-zinc-900 dark:text-white underline underline-offset-8 decoration-gold-400 decoration-2'
                     : ''
                 }`}
               >
@@ -123,9 +125,9 @@ export function StoreHeader({
             type="button"
             aria-current={currentPath === '/track' ? 'page' : undefined}
             onClick={() => onNavigate('/track')}
-            className={`py-1 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`py-1 hover:text-zinc-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               currentPath === '/track'
-                ? 'text-white underline underline-offset-8 decoration-gold-400 decoration-2'
+                ? 'text-zinc-900 dark:text-white underline underline-offset-8 decoration-gold-400 decoration-2'
                 : ''
             }`}
           >
@@ -133,13 +135,14 @@ export function StoreHeader({
           </button>
         </nav>
 
-        {/* Zone 3: Wishlist, Cart, and Mobile Menu */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {/* Zone 3: Theme, Wishlist, Cart, and Mobile Menu */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <ThemeToggle />
           <button
             type="button"
             onClick={onOpenWishlist}
             aria-label={`Open wishlist (${wishlistCount} saved)`}
-            className="inline-flex items-center justify-center gap-1.5 min-w-[40px] min-h-[40px] px-2.5 sm:px-3 rounded-lg border border-zinc-700 bg-obsidian-900 text-zinc-200 text-xs font-medium hover:border-gold-500/60 hover:text-gold-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 min-w-[40px] min-h-[40px] px-2.5 sm:px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-800 dark:text-zinc-200 text-xs font-medium hover:border-gold-500/60 hover:text-gold-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Heart
               className={`w-4 h-4 shrink-0 ${
@@ -155,7 +158,7 @@ export function StoreHeader({
             type="button"
             onClick={onOpenCart}
             aria-label={`Open shopping bag (${cartCount} items)`}
-            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[40px] px-3 sm:px-4 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[40px] px-3 sm:px-4 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
             <span>
@@ -169,7 +172,7 @@ export function StoreHeader({
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-nav-drawer"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="md:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-zinc-700 bg-obsidian-900 text-zinc-200 hover:border-gold-500/60 hover:text-gold-300 transition-colors cursor-pointer"
+            className="md:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-900 text-zinc-800 dark:text-zinc-200 hover:border-gold-500/60 hover:text-gold-300 transition-colors cursor-pointer"
           >
             {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
@@ -186,7 +189,7 @@ export function StoreHeader({
           <nav
             id="mobile-nav-drawer"
             aria-label="Mobile navigation"
-            className="md:hidden relative z-40 border-t border-zinc-800 bg-obsidian-950 px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-1 text-sm max-h-[calc(100dvh-5.5rem)] overflow-y-auto shadow-2xl"
+            className="md:hidden relative z-40 border-t border-zinc-200 dark:border-zinc-800 bg-obsidian-950 px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-1 text-sm max-h-[calc(100dvh-5.5rem)] overflow-y-auto shadow-2xl"
           >
             <p className="px-3 pt-1 pb-1.5 text-[11px] font-medium text-zinc-500">
               Shop Categories
@@ -208,7 +211,7 @@ export function StoreHeader({
                   className={`w-full text-left px-3 min-h-[44px] flex items-center justify-between rounded-lg font-medium transition-colors cursor-pointer ${
                     active
                       ? 'bg-gold-500/15 text-gold-300'
-                      : 'text-zinc-200 hover:bg-zinc-900 hover:text-gold-300'
+                      : 'text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-gold-300'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -217,7 +220,7 @@ export function StoreHeader({
               );
             })}
 
-            <div className="my-2 border-t border-zinc-800/80" />
+            <div className="my-2 border-t border-zinc-200/80 dark:border-zinc-800/80" />
             <p className="px-3 pt-1 pb-1.5 text-[11px] font-medium text-zinc-500">
               Support &amp; Orders
             </p>
@@ -239,13 +242,16 @@ export function StoreHeader({
                   className={`w-full text-left px-3 min-h-[44px] flex items-center rounded-lg font-medium transition-colors cursor-pointer ${
                     active
                       ? 'bg-gold-500/15 text-gold-300'
-                      : 'text-zinc-200 hover:bg-zinc-900 hover:text-gold-300'
+                      : 'text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-gold-300'
                   }`}
                 >
                   {item.label}
                 </button>
               );
             })}
+            <div className="empty:hidden pt-2 px-3">
+              <PWAInstallButton compact className="w-full min-h-[40px]" />
+            </div>
           </nav>
         </>
       )}

@@ -73,15 +73,15 @@ export function AdminReviews({ onNotify }: AdminReviewsProps) {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-zinc-900 dark:text-white">
             Review Moderation
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
             Customer reviews stay hidden from the storefront until approved here.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-obsidian-900 border border-zinc-800 rounded-lg self-start sm:self-auto">
+        <div className="flex items-center gap-1 p-1 bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-lg self-start sm:self-auto">
           {([
             { id: 'PENDING', label: `Pending (${pendingCount})` },
             { id: 'APPROVED', label: `Approved (${approvedCount})` },
@@ -93,8 +93,8 @@ export function AdminReviews({ onNotify }: AdminReviewsProps) {
               onClick={() => setFilter(tab.id)}
               className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer ${
                 filter === tab.id
-                  ? 'bg-gold-500 text-obsidian-950 font-semibold'
-                  : 'text-zinc-400 hover:text-white'
+                  ? 'bg-gold-500 text-[#09090B] font-semibold'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
               {tab.label}
@@ -104,18 +104,18 @@ export function AdminReviews({ onNotify }: AdminReviewsProps) {
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
+        <div className="p-3.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-800 dark:text-rose-200">
           {error}
         </div>
       )}
 
       {loading ? (
-        <p className="text-sm text-zinc-400">Loading reviews...</p>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">Loading reviews...</p>
       ) : filtered.length === 0 ? (
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-10 text-center space-y-2">
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-10 text-center space-y-2">
           <MessageSquare className="w-7 h-7 text-gold-400/70 mx-auto" />
-          <p className="text-sm font-medium text-white">No reviews in this queue</p>
-          <p className="text-xs text-zinc-400">
+          <p className="text-sm font-medium text-zinc-900 dark:text-white">No reviews in this queue</p>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
             New submissions from product pages appear in Pending for approval.
           </p>
         </div>
@@ -124,7 +124,7 @@ export function AdminReviews({ onNotify }: AdminReviewsProps) {
           {filtered.map((rev) => (
             <article
               key={rev.id}
-              className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5 flex flex-col md:flex-row md:items-start justify-between gap-4"
+              className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 flex flex-col md:flex-row md:items-start justify-between gap-4"
             >
               <div className="space-y-2 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -151,10 +151,10 @@ export function AdminReviews({ onNotify }: AdminReviewsProps) {
                       }`}
                     />
                   ))}
-                  <span className="ml-2 text-xs font-semibold text-white">{rev.title}</span>
+                  <span className="ml-2 text-xs font-semibold text-zinc-900 dark:text-white">{rev.title}</span>
                 </div>
-                <p className="text-xs text-zinc-300 leading-relaxed max-w-2xl">{rev.comment}</p>
-                <p className="text-[11px] text-zinc-400">By {rev.authorName}</p>
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed max-w-2xl">{rev.comment}</p>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400">By {rev.authorName}</p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -169,8 +169,8 @@ export function AdminReviews({ onNotify }: AdminReviewsProps) {
                   }
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
                     rev.approved
-                      ? 'border border-zinc-700 text-zinc-200 hover:border-gold-500'
-                      : 'bg-gold-500 text-obsidian-950 hover:bg-gold-400'
+                      ? 'border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-gold-500'
+                      : 'bg-gold-500 text-[#09090B] hover:bg-gold-400'
                   }`}
                 >
                   <Check className="w-3.5 h-3.5" />
@@ -185,7 +185,7 @@ export function AdminReviews({ onNotify }: AdminReviewsProps) {
                       rev.verifiedPurchase ? 'Removed Verified Buyer badge' : 'Marked as Verified Buyer',
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-700 text-xs text-zinc-200 hover:border-emerald-500/60 hover:text-emerald-300 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs text-zinc-800 dark:text-zinc-200 hover:border-emerald-500/60 hover:text-emerald-300 cursor-pointer"
                 >
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>{rev.verifiedPurchase ? 'Unverify' : 'Verify Buyer'}</span>
@@ -194,7 +194,7 @@ export function AdminReviews({ onNotify }: AdminReviewsProps) {
                   type="button"
                   onClick={() => void handleDelete(rev.id)}
                   aria-label="Delete review"
-                  className="p-2 rounded-lg border border-zinc-800 text-zinc-500 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer"
+                  className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

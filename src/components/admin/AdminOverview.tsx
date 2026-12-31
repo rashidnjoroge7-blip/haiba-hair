@@ -105,10 +105,10 @@ export function AdminOverview({
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-medium text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-medium text-zinc-900 dark:text-white">
             Dashboard Overview
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
             haibahair.co.ke revenue, live inventory alerts, and customer orders.
           </p>
         </div>
@@ -118,7 +118,7 @@ export function AdminOverview({
             type="button"
             onClick={handleSeed}
             disabled={seeding}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Database className="w-4 h-4" />
             <span>{seeding ? 'Initializing Database...' : 'Initialize & Seed Database'}</span>
@@ -136,30 +136,30 @@ export function AdminOverview({
       >
         <div className="flex items-start gap-3 min-w-0">
           {isFullyInitialized ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
           ) : (
             <Database className="w-4 h-4 text-gold-300 shrink-0 mt-0.5" />
           )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-semibold text-white">Firestore Database Status</p>
+              <p className="text-sm font-semibold text-zinc-900 dark:text-white">Firestore Database Status</p>
               <StatusBadge
                 label={isFullyInitialized ? 'Connected' : 'Empty / Needs Seed'}
                 tone={isFullyInitialized ? 'success' : 'warning'}
               />
             </div>
-            <p className="text-xs text-zinc-300 mt-1 tabular-nums">
+            <p className="text-xs text-zinc-700 dark:text-zinc-300 mt-1 tabular-nums">
               {databaseStatus
                 ? `${databaseStatus.firestoreCount} products · ${databaseStatus.inventoryLogsCount} audit logs · storefront settings ${databaseStatus.settingsInitialized ? 'configured' : 'missing'}`
                 : 'Checking Firestore collections...'}
             </p>
             {databaseStatus && (databaseStatus.usingFallback || databaseStatus.firestoreCount === 0) && (
               <p className="text-[11px] text-gold-200 mt-1">
-                Click <span className="font-semibold text-white">Initialize &amp; Seed Database</span> to write the 6 starter HaibaHair products, opening stock logs, and delivery zone settings into Firestore.
+                Click <span className="font-semibold text-zinc-900 dark:text-white">Initialize &amp; Seed Database</span> to write the 6 starter HaibaHair products, opening stock logs, and delivery zone settings into Firestore.
               </p>
             )}
             {databaseStatus?.lastError && (
-              <p className="text-xs text-rose-300 mt-1 break-words">{databaseStatus.lastError}</p>
+              <p className="text-xs text-rose-700 dark:text-rose-300 mt-1 break-words">{databaseStatus.lastError}</p>
             )}
           </div>
         </div>
@@ -171,8 +171,8 @@ export function AdminOverview({
             disabled={seeding || loading}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold disabled:opacity-60 whitespace-nowrap cursor-pointer ${
               needsSeed
-                ? 'bg-gold-500 text-obsidian-950 hover:bg-gold-400'
-                : 'border border-zinc-700 bg-obsidian-950 text-zinc-200 hover:border-gold-500/60 hover:text-gold-300'
+                ? 'bg-gold-500 text-[#09090B] hover:bg-gold-400'
+                : 'border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-800 dark:text-zinc-200 hover:border-gold-500/60 hover:text-gold-300'
             }`}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${seeding ? 'animate-spin' : ''}`} />
@@ -188,10 +188,10 @@ export function AdminOverview({
       </div>
 
       {/* Pesapal Integration Status */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 rounded-xl bg-obsidian-900 border border-zinc-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 rounded-xl bg-obsidian-900 border border-zinc-200 dark:border-zinc-800">
         <div className="flex items-center gap-3">
           <StatusBadge label="Pending" tone="warning" />
-          <p className="text-xs text-zinc-300">
+          <p className="text-xs text-zinc-700 dark:text-zinc-300">
             <span className="font-semibold text-gold-300">Pesapal Integration:</span> Awaiting final API credentials and IPN activation. Orders saved at checkout remain Pending; WhatsApp checkout is active.
           </p>
         </div>
@@ -206,24 +206,24 @@ export function AdminOverview({
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
-          <p className="text-xs text-zinc-400 font-medium">Total Revenue</p>
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">Total Revenue</p>
           <p className="text-2xl font-mono tabular-nums font-semibold text-gold-300 mt-2">
             {formatKes(totalSalesKes)}
           </p>
           <p className="text-xs text-zinc-500 mt-1">Verified Pesapal payments</p>
         </div>
 
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
-          <p className="text-xs text-zinc-400 font-medium">Pending Orders</p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-white mt-2">
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">Pending Orders</p>
+          <p className="text-2xl font-mono tabular-nums font-semibold text-zinc-900 dark:text-white mt-2">
             {pendingOrdersCount}
           </p>
           <p className="text-xs text-zinc-500 mt-1">Processing or packed orders</p>
         </div>
 
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
-          <p className="text-xs text-zinc-400 font-medium">Low-Stock Products</p>
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">Low-Stock Products</p>
           <p className="text-2xl font-mono tabular-nums font-semibold text-gold-400 mt-2">
             {lowStockCount}
           </p>
@@ -234,9 +234,9 @@ export function AdminOverview({
           </p>
         </div>
 
-        <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
-          <p className="text-xs text-zinc-400 font-medium">Total Active Products</p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-white mt-2">
+        <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">Total Active Products</p>
+          <p className="text-2xl font-mono tabular-nums font-semibold text-zinc-900 dark:text-white mt-2">
             {activeProducts.length}
           </p>
           <p className="text-xs text-zinc-500 mt-1">{products.length} total records</p>
@@ -246,33 +246,33 @@ export function AdminOverview({
       {/* Private Wholesale Cost & Margin Snapshot */}
       {productsWithCost.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
-            <p className="text-xs text-zinc-400 font-medium">Inventory Cost (Private)</p>
-            <p className="text-xl font-mono tabular-nums font-semibold text-white mt-2">
+          <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">Inventory Cost (Private)</p>
+            <p className="text-xl font-mono tabular-nums font-semibold text-zinc-900 dark:text-white mt-2">
               {formatKes(inventoryCostKes)}
             </p>
             <p className="text-[11px] text-zinc-500 mt-1">
               {productsWithCost.length} of {nonArchived.length} SKUs have cost set
             </p>
           </div>
-          <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
-            <p className="text-xs text-zinc-400 font-medium">Potential Revenue</p>
+          <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">Potential Revenue</p>
             <p className="text-xl font-mono tabular-nums font-semibold text-gold-300 mt-2">
               {formatKes(inventoryRetailForCostedKes)}
             </p>
             <p className="text-[11px] text-zinc-500 mt-1">Retail value of costed units</p>
           </div>
-          <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
-            <p className="text-xs text-zinc-400 font-medium">Estimated Gross Margin</p>
-            <p className="text-xl font-mono tabular-nums font-semibold text-emerald-300 mt-2">
+          <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">Estimated Gross Margin</p>
+            <p className="text-xl font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-300 mt-2">
               {grossMarginPct}%
             </p>
             <p className="text-[11px] text-zinc-500 mt-1">
               {formatKes(potentialProfitKes)} projected profit
             </p>
           </div>
-          <div className="bg-obsidian-900 border border-zinc-800 rounded-xl p-5">
-            <p className="text-xs text-zinc-400 font-medium">Low-Stock Reorder Est.</p>
+          <div className="bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">Low-Stock Reorder Est.</p>
             <p className="text-xl font-mono tabular-nums font-semibold text-gold-400 mt-2">
               {formatKes(reorderCostKes)}
             </p>
@@ -283,9 +283,9 @@ export function AdminOverview({
 
       {/* Main Split: Recent Orders + Low Stock Action Widget */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <section className="xl:col-span-7 bg-obsidian-900 border border-zinc-800 rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">Recent Orders</h2>
+        <section className="xl:col-span-7 bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">Recent Orders</h2>
             <button
               type="button"
               onClick={() => onNavigate('/admin/orders')}
@@ -297,14 +297,14 @@ export function AdminOverview({
           </div>
 
           {recentOrders.length === 0 ? (
-            <div className="p-10 text-center text-sm text-zinc-400">
+            <div className="p-10 text-center text-sm text-zinc-600 dark:text-zinc-400">
               No orders placed yet. Completed checkouts will appear here automatically.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-400">
+                  <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-obsidian-950 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                     <th className="py-2.5 px-4">Reference</th>
                     <th className="py-2.5 px-4">Customer</th>
                     <th className="py-2.5 px-4">Payment</th>
@@ -312,22 +312,22 @@ export function AdminOverview({
                     <th className="py-2.5 px-4 text-right">Total</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/80 text-xs">
+                <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80 text-xs">
                   {recentOrders.map((order) => (
                     <tr
                       key={order.merchantReference}
                       onClick={() => onNavigate('/admin/orders')}
-                      className="hover:bg-zinc-800/40 cursor-pointer"
+                      className="hover:bg-zinc-200/40 dark:hover:bg-zinc-800/40 cursor-pointer"
                     >
-                      <td className="py-3 px-4 font-mono text-white whitespace-nowrap">
+                      <td className="py-3 px-4 font-mono text-zinc-900 dark:text-white whitespace-nowrap">
                         <div>{order.merchantReference}</div>
                         <div className="text-[11px] text-zinc-500 font-sans">
                           {formatDateTime(order.createdAt)}
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-medium text-white">{order.customerName}</div>
-                        <div className="text-[11px] text-zinc-400">{order.deliveryZoneName}</div>
+                        <div className="font-medium text-zinc-900 dark:text-white">{order.customerName}</div>
+                        <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{order.deliveryZoneName}</div>
                       </td>
                       <td className="py-3 px-4">
                         <StatusBadge
@@ -352,9 +352,9 @@ export function AdminOverview({
           )}
         </section>
 
-        <section className="xl:col-span-5 bg-obsidian-900 border border-zinc-800 rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">Low-Stock Alerts</h2>
+        <section className="xl:col-span-5 bg-obsidian-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">Low-Stock Alerts</h2>
             <button
               type="button"
               onClick={() => onNavigate('/admin/inventory')}
@@ -365,24 +365,24 @@ export function AdminOverview({
           </div>
 
           {lowStockItems.length === 0 ? (
-            <div className="p-10 text-center text-sm text-zinc-400">
+            <div className="p-10 text-center text-sm text-zinc-600 dark:text-zinc-400">
               All active products are comfortably above their restock threshold.
             </div>
           ) : (
-            <ul className="divide-y divide-zinc-800/80">
+            <ul className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
               {lowStockItems.map((product) => (
                 <li
                   key={product.id}
                   className="px-5 py-3.5 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-white truncate">{product.title}</p>
-                    <p className="text-xs text-zinc-400 mt-0.5">
+                    <p className="text-sm font-medium text-zinc-900 dark:text-white truncate">{product.title}</p>
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                       <span className="font-mono text-zinc-500">{product.sku}</span> ·{' '}
                       <span
                         className={
                           product.stock <= 0
-                            ? 'text-rose-400 font-medium'
+                            ? 'text-rose-600 dark:text-rose-400 font-medium'
                             : 'text-gold-300 font-medium'
                         }
                       >

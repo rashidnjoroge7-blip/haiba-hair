@@ -120,7 +120,7 @@ export function WhatsAppCheckoutPanel({
           compact ? 'py-2.5 px-3 text-xs' : 'py-3 px-4 text-sm'
         }`}
       >
-        <MessageCircle className="w-4 h-4 text-[#4ade80] shrink-0" />
+        <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-[#4ade80] shrink-0" />
         <span>{buttonLabel}</span>
       </button>
     );
@@ -134,9 +134,9 @@ export function WhatsAppCheckoutPanel({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
-          <MessageCircle className="w-4 h-4 text-[#4ade80] shrink-0" />
+          <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-[#4ade80] shrink-0" />
           <div>
-            <p className="text-xs font-semibold text-white">Order via WhatsApp</p>
+            <p className="text-xs font-semibold text-zinc-900 dark:text-white">Order via WhatsApp</p>
             <p className="text-[11px] text-gold-300 font-mono">{supportPhone}</p>
           </div>
         </div>
@@ -144,7 +144,7 @@ export function WhatsAppCheckoutPanel({
           type="button"
           onClick={() => setOpen(false)}
           aria-label="Close WhatsApp checkout"
-          className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
+          className="p-1 rounded text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
@@ -157,7 +157,7 @@ export function WhatsAppCheckoutPanel({
 
       <div className="space-y-2.5">
         <div>
-          <label className="block text-[11px] font-medium text-zinc-300 mb-1">
+          <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
             Your Name (optional)
           </label>
           <input
@@ -169,13 +169,13 @@ export function WhatsAppCheckoutPanel({
               saveCheckoutPrefs({ fullName: e.target.value });
             }}
             placeholder="e.g. Amina Hassan"
-            className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
+            className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
           />
         </div>
 
         {enabledZones.length > 0 && (
           <div>
-            <label className="block text-[11px] font-medium text-zinc-300 mb-1">
+            <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
               Delivery Area
             </label>
             <select
@@ -184,7 +184,7 @@ export function WhatsAppCheckoutPanel({
                 setZoneId(e.target.value);
                 saveCheckoutPrefs({ deliveryZoneId: e.target.value });
               }}
-              className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
+              className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
             >
               {enabledZones.map((zone) => (
                 <option key={zone.id} value={zone.id}>
@@ -196,7 +196,7 @@ export function WhatsAppCheckoutPanel({
         )}
 
         <div>
-          <label className="block text-[11px] font-medium text-zinc-300 mb-1">
+          <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
             Delivery Address / Landmark
           </label>
           <textarea
@@ -208,20 +208,20 @@ export function WhatsAppCheckoutPanel({
               saveCheckoutPrefs({ deliveryAddress: e.target.value });
             }}
             placeholder="Building, estate, street, or courier pickup branch"
-            className="w-full px-3 py-2 rounded-lg border border-zinc-700 bg-obsidian-950 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
+            className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-gold-500/35 focus:border-gold-500"
           />
         </div>
       </div>
 
-      <div className="pt-2 border-t border-zinc-800 space-y-1 text-xs">
+      <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 space-y-1 text-xs">
         {safeDiscountKes > 0 && (
-          <div className="flex items-baseline justify-between text-emerald-300">
+          <div className="flex items-baseline justify-between text-emerald-700 dark:text-emerald-300">
             <span>Promo{promoCode ? ` (${promoCode})` : ''}</span>
             <span className="font-mono tabular-nums">-{formatKes(safeDiscountKes)}</span>
           </div>
         )}
         <div className="flex items-baseline justify-between">
-          <span className="text-zinc-400">
+          <span className="text-zinc-600 dark:text-zinc-400">
             Total ({items.reduce((s, i) => s + i.quantity, 0)} item
             {items.reduce((s, i) => s + i.quantity, 0) === 1 ? '' : 's'} + delivery)
           </span>
@@ -231,11 +231,11 @@ export function WhatsAppCheckoutPanel({
         </div>
       </div>
 
-      <details className="text-[11px] text-zinc-400">
-        <summary className="cursor-pointer hover:text-white font-medium select-none">
+      <details className="text-[11px] text-zinc-600 dark:text-zinc-400">
+        <summary className="cursor-pointer hover:text-zinc-950 dark:hover:text-white font-medium select-none">
           Preview pre-filled message
         </summary>
-        <pre className="mt-2 p-2.5 rounded-lg bg-obsidian-950 border border-zinc-800 text-[11px] font-mono whitespace-pre-wrap text-zinc-300 max-h-40 overflow-y-auto">
+        <pre className="mt-2 p-2.5 rounded-lg bg-obsidian-950 border border-zinc-200 dark:border-zinc-800 text-[11px] font-mono whitespace-pre-wrap text-zinc-700 dark:text-zinc-300 max-h-40 overflow-y-auto">
           {formattedMessage}
         </pre>
       </details>
@@ -245,7 +245,7 @@ export function WhatsAppCheckoutPanel({
           href={whatsappHref}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-gold-500 text-obsidian-950 text-xs font-semibold hover:bg-gold-400 transition-colors whitespace-nowrap"
+          className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-gold-500 text-[#09090B] text-xs font-semibold hover:bg-gold-400 transition-colors whitespace-nowrap"
         >
           <ExternalLink className="w-3.5 h-3.5 shrink-0" />
           <span>{hasAddress ? 'Open WhatsApp Order' : 'Send on WhatsApp'}</span>
@@ -255,9 +255,9 @@ export function WhatsAppCheckoutPanel({
           onClick={handleCopy}
           aria-label="Copy formatted order message"
           title="Copy order message"
-          className="p-2.5 rounded-lg border border-zinc-700 bg-obsidian-950 text-zinc-200 hover:border-gold-500 transition-colors cursor-pointer shrink-0"
+          className="p-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-obsidian-950 text-zinc-800 dark:text-zinc-200 hover:border-gold-500 transition-colors cursor-pointer shrink-0"
         >
-          {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+          {copied ? <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-4 h-4" />}
         </button>
       </div>
 
